@@ -20,6 +20,8 @@ const FOLDER: &str = "Sceneryobjects\\openMapper\\Boulevards";
 /// The outline of such an island (counter-clockwise), each point with the height of its top.
 #[derive(Debug, Clone)]
 pub(super) struct Gap {
+    /// Where the boulevard goes on into it (no kerb across there).
+    pub joint: Option<(DVec2, DVec2)>,
     pub edge: Vec<DVec3>,
     /// The edge from here to the next point is where it ends out along the roads: no kerb there.
     pub open: usize,
@@ -152,12 +154,15 @@ impl Editor {
         }
         if right.len() < 2 { return None }
         let whole = (right[0] - r.at(0.0)).length() < 0.05;
+        // (a boulevard goes on to it even where the two roads still lie over one another)
+        let has = trunk.as_ref().and_then(|(a, _)| self.doc.as_ref()?.spline(a.key, a.id)).and_then(|s| std::fs::read(assets.resolve(&s.file)).ok()).is_some_and(|b| boulevard::island(&crate::sli::Sli::from_bytes(&b)).is_some());
         let (r0, l0) = (right[0], left[0]);
         let origin = (r0 + l0) / 2.0;
         let mut spine: Vec<(DVec3, f64)> = right.iter().zip(&left).map(|(a, b)| ((*a + *b) / 2.0, (*b - *a).truncate().length())).collect();
         // back over the junction's asphalt to the end of the boulevard, or to a point
         let mut nose: Vec<DVec3> = Vec::new();
-        if let Some((arm, t)) = trunk.filter(|_| whole) {
+        let mut joint = None;
+        if let Some((arm, t)) = trunk.filter(|_| whole || has) {
             let doc = self.doc.as_ref()?;
             let s = doc.spline(arm.key, arm.id)?;
             let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(arm.key));
@@ -176,15 +181,33 @@ impl Editor {
             let at = |x: f64| (end.truncate() + side * x - d * if island.is_some() { 0.04 } else { 0.0 }).extend(end.z + t.top.max(KERB_HIGH));
             let ends = [at(b - 0.01), at(a + 0.01)];
             let far = (origin - end).truncate().length();
-            if far > 1.5 && far < 70.0 {
-                let n = ((far / 1.5).ceil() as usize).clamp(4, 30);
-                let rs = bend(r0, -roads::dir(r.out), ends[0], -d, n);
-                let ls = bend(l0, -roads::dir(l.out), ends[1], -d, n);
+            if far > 1.5 && far < if has { 130.0 } else { 70.0 } {
+                let n = ((far / 1.5).ceil() as usize).clamp(4, 60);
+                let mut rs = bend(r0, -roads::dir(r.out), ends[0], -d, n);
+                let mut ls = bend(l0, -roads::dir(l.out), ends[1], -d, n);
+                // (the boulevard goes on through no thinner than it is: where the two edges come
+                // nearer, or cross, it runs its own width down the middle between them)
+                if island.is_some() {
+                    let least = (b - a) * 0.98;
+                    let mid: Vec<DVec3> = rs.iter().zip(&ls).map(|(p, q)| (*p + *q) / 2.0).collect();
+                    let far = mid.len() - 1;
+                    for i in 1..far {
+                        let way = (mid[i + 1] - mid[i - 1]).truncate().normalize_or_zero();
+                        // (looking in to the boulevard, the right-hand road lies left)
+                        let n = way.perp();
+                        let g = (rs[i] - ls[i]).truncate().dot(n);
+                        if g < least {
+                            rs[i] = (mid[i].truncate() + n * least / 2.0).extend(mid[i].z);
+                            ls[i] = (mid[i].truncate() - n * least / 2.0).extend(mid[i].z);
+                        }
+                    }
+                }
                 let gap = |i: usize| (ls[i] - rs[i]).truncate().length();
                 // (without a boulevard it ends in a point where there is no more room for it)
                 let last = if island.is_some() { n } else { (1..=n).take_while(|i| gap(*i) > 0.7 && cross((rs[*i] - rs[i - 1]).truncate(), (ls[*i] - rs[*i]).truncate()) < 0.0).last().unwrap_or(0) };
                 if last > 0 {
                     // (from the right-hand road's end round to the left-hand one's)
+                    if island.is_some() { joint = Some((ls[last].truncate(), rs[last].truncate())) }
                     let mut v: Vec<DVec3> = ls[1..=last].to_vec();
                     if island.is_none() {
                         let (p, q) = (ls[last], rs[last]);
@@ -227,7 +250,7 @@ impl Editor {
         let (mut edge, mut open) = make(&nose);
         if !fine(&edge) { (edge, open) = make(&[]); }
         if !fine(&edge) { return None }
-        Some(Gap { edge, open, origin, spine, trunk: trunk.map(|t| t.0.id), ways: [r.id, l.id], plate })
+        Some(Gap { joint: joint.filter(|_| edge.len() > right.len() + left.len() + 2), edge, open, origin, spine, trunk: trunk.map(|t| t.0.id), ways: [r.id, l.id], plate })
     }
 
     /// The gap a place lies in, or beside.
@@ -254,13 +277,29 @@ impl Editor {
         if look.width < 1.0 && look.top == Top::Concrete { look.top = Top::Grass }
         self.history.begin(tr("Gap filled", "Gap filled"));
         let mut n = 0;
+        // (nobody goes round from the one road into the other over the island: each lane leads on
+        // into the road on its side, as at a fork; its plate is made so first, as its roads may
+        // end elsewhere then)
+        let mut gaps = gaps.to_vec();
+        for g in &mut gaps {
+            if g.trunk.is_none() || self.arms_of_plate(assets, g.plate).len() != 3 { continue }
+            let Some(file) = self.doc.as_ref().and_then(|d| d.tiles.values().flat_map(|t| t.tile.objects.iter()).find(|o| o.id == g.plate)).map(|o| o.file.clone()) else { continue };
+            let mut o = self.junction_options.get(&g.plate).cloned().unwrap_or_else(|| crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &file)));
+            if o.fork || o.lanes.is_some() || !o.turns.is_empty() || o.median.is_some() { continue }
+            o.fork = true;
+            self.pending_options.insert(g.plate, o);
+            self.rebuild_junction(assets, g.plate);
+            if let Some(again) = self.gap_at(assets, g.origin.truncate(), self.boulevard.long) { *g = again }
+        }
+        let gaps = &gaps;
         for g in gaps {
             for (k, id) in self.fills_near(g.origin.truncate(), 14.0) {
                 let Some(doc) = self.doc.as_mut() else { break };
                 self.history.touch_tile(doc, k);
                 if let Some(t) = doc.tiles.get_mut(&k) { t.tile.objects.retain(|o| o.id != id); t.touch_content() }
             }
-            let rel = match write(&content, g, &look) { Ok(r) => r, Err(e) => { self.error(e.to_string()); continue } };
+            let turf = std::iter::once(g.trunk).flatten().chain(g.ways).filter_map(|id| self.doc.as_ref()?.find_spline(id).map(|s| s.1.file.clone())).find_map(|f| boulevard::made(&assets.roots(), &f)?.turf);
+            let rel = match write(&content, g, &look, turf.as_ref()) { Ok(r) => r, Err(e) => { self.error(e.to_string()); continue } };
             let k = tile_of(g.origin.truncate());
             let org = tile_origin(k);
             let Some(doc) = self.doc.as_mut() else { break };
@@ -275,17 +314,16 @@ impl Editor {
             n += 1;
         }
         self.history.commit();
-        // (nobody goes round from the one road into the other over the island: each lane leads on
-        // into the road on its side, as at a fork)
-        for g in gaps {
-            if g.trunk.is_none() || self.arms_of_plate(assets, g.plate).len() != 3 { continue }
-            let Some(file) = self.doc.as_ref().and_then(|d| d.tiles.values().flat_map(|t| t.tile.objects.iter()).find(|o| o.id == g.plate)).map(|o| o.file.clone()) else { continue };
-            let mut o = self.junction_options.get(&g.plate).cloned().unwrap_or_else(|| crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &file)));
-            if o.fork || o.lanes.is_some() || !o.turns.is_empty() || o.median.is_some() { continue }
-            o.fork = true;
-            self.set_junction_options(g.plate, o);
-        }
         n
+    }
+
+    /// The islands an earlier version laid, made again where they are (the boulevard run on into
+    /// them, its own grass on them), in one undo step. How many.
+    pub fn fills_again(&mut self, assets: &mut Assets) -> usize {
+        let old: Vec<DVec2> = self.doc.iter().flat_map(|d| d.tiles.iter()).flat_map(|(k, t)| t.tile.objects.iter().filter(|o| o.file.to_lowercase().contains("\\fill_") && is_fill(&o.file)).map(|o| tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])).collect::<Vec<_>>()).collect();
+        let long = self.boulevard.long;
+        let gaps: Vec<Gap> = old.into_iter().filter_map(|p| self.gap_at(assets, p, long).filter(|g| (g.origin.truncate() - p).length() < 14.0)).collect();
+        self.fill_gaps(assets, &gaps)
     }
 
     /// A click with the tool on the gap between two roads.
@@ -373,7 +411,7 @@ impl Editor {
 }
 
 pub fn is_fill(rel: &str) -> bool {
-    rel.replace('/', "\\").to_lowercase().starts_with(&format!("{}\\fill_", FOLDER.to_lowercase()))
+    rel.replace('/', "\\").to_lowercase().starts_with(&format!("{}\\fill", FOLDER.to_lowercase()))
 }
 
 /// A road type's roadway: its edges, its height, and how high the footway beyond each edge is.
@@ -409,7 +447,7 @@ fn inset(r: &[DVec2], d: f64) -> Vec<DVec2> {
 }
 
 /// Its object written: its relative path.
-fn write(content: &std::path::Path, g: &Gap, look: &Look) -> anyhow::Result<String> {
+fn write(content: &std::path::Path, g: &Gap, look: &Look, turf: Option<&(String, f64)>) -> anyhow::Result<String> {
     let o = g.origin;
     let ring: Vec<DVec2> = g.edge.iter().map(|p| p.truncate() - o.truncate()).collect();
     let z: Vec<f64> = g.edge.iter().map(|p| p.z - o.z).collect();
@@ -417,10 +455,22 @@ fn write(content: &std::path::Path, g: &Gap, look: &Look) -> anyhow::Result<Stri
     let stone = look.border.clamp(0.12, 0.5);
     let inner = inset(&ring, stone);
     let inner = if poly::simple(&[inner.clone()]) && poly::area(&inner) > 0.2 { inner } else { inset(&ring, 0.06) };
+    // (the boulevard goes on there: its grass up to it, with no stones across)
+    let at = |p: DVec2, q: DVec2| (p + o.truncate() - q).length() < 0.05;
+    let joint = g.joint.and_then(|(a, b)| (0..n).find(|i| { let (p, q) = (ring[*i], ring[(*i + 1) % n]); (at(p, a) && at(q, b)) || (at(p, b) && at(q, a)) }));
+    let mut inner = inner;
+    if let Some(i) = joint {
+        let j = (i + 1) % n;
+        let out = -(ring[j] - ring[i]).normalize_or_zero().perp();
+        for k in [i, j] {
+            let d = (ring[k] - inner[k]).dot(out);
+            inner[k] += out * d;
+        }
+    }
     let v3 = |p: DVec2, z: f64| glam::Vec3::new(p.x as f32, p.y as f32, z as f32);
     let v2 = |a: f64, b: f64| glam::Vec2::new(a as f32, b as f32);
     let (kerb, long, wide) = look.kerb_picture();
-    let (top, per) = look.top_picture();
+    let (top, per) = match turf.filter(|_| look.top == Top::Grass) { Some((n, per)) => (n.as_str(), *per), None => look.top_picture() };
     let mut m = Mesh::default();
     let mut far = 0.0;
     for i in 0..n {
@@ -438,6 +488,7 @@ fn write(content: &std::path::Path, g: &Gap, look: &Look) -> anyhow::Result<Stri
         }
         let (s0, s1) = (far, far + l);
         far = s1;
+        if joint == Some(i) { continue }
         let foot = KERB_HIGH + 0.06;
         let p = [v3(ring[i], z[i] - foot), v3(ring[j], z[j] - foot), v3(ring[j], z[j]), v3(ring[i], z[i]), v3(inner[j], z[j]), v3(inner[i], z[i])];
         let ids = p.map(|q| m.add_vertex(q));
@@ -459,11 +510,19 @@ fn write(content: &std::path::Path, g: &Gap, look: &Look) -> anyhow::Result<Stri
         serde_json::to_string(&src)?.hash(&mut h);
         h.finish()
     };
-    let rel = format!("{FOLDER}\\fill_{hash:016x}.sco");
+    let rel = format!("{FOLDER}\\fill2_{hash:016x}.sco");
     let path = omsi_cfg::resolve_path(content, &rel);
     let tex = path.with_file_name("texture");
     std::fs::create_dir_all(&tex)?;
     boulevard::pictures(&tex, look)?;
+    if let Some((n, _)) = turf {
+        let to = tex.join(n);
+        let from = omsi_cfg::resolve_path(content, &format!("Splines\\openMapper\\Boulevard\\texture\\{n}"));
+        if !to.is_file() && from.is_file() {
+            std::fs::create_dir_all(to.parent().unwrap_or(&tex))?;
+            std::fs::copy(&from, &to)?;
+        }
+    }
     if !path.is_file() {
         let roots = crate::install::Roots { omsi: content.to_path_buf(), content: content.to_path_buf() };
         crate::editable::save(&roots, &rel, &src)?;

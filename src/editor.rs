@@ -2159,6 +2159,8 @@ mod aim_tests;
 #[cfg(test)]
 mod together_tests;
 #[cfg(test)]
+mod tight_tests;
+#[cfg(test)]
 mod bridge_tests;
 #[cfg(test)]
 mod chamfer_tests;

@@ -85,6 +85,9 @@ pub struct Profile {
     pub road_z: f64,
     pub lanes: Vec<Lane>,
     pub foot_tex: Option<FootTex>,
+    /// The road's median (a boulevard's strip), which ends rounded in the junction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub median: Option<crate::junction::median::End>,
 }
 
 impl Default for Profile {
@@ -104,6 +107,7 @@ impl Default for Profile {
                 Lane { x: 4.75, z: 0.25, width: 1.2, kind: 1, way: Way::Both },
             ],
             foot_tex: None,
+            median: None,
         }
     }
 }
@@ -213,7 +217,7 @@ impl Profile {
         };
         let (kr, wr, tr) = side(right, 1.0);
         let (kl, wl, tl) = side(left, -1.0);
-        Profile { left, right, walk_left: wl, walk_right: wr, kerb: kr.max(kl), road_z, lanes, foot_tex: tr.or(tl) }
+        Profile { left, right, walk_left: wl, walk_right: wr, kerb: kr.max(kl), road_z, lanes, foot_tex: tr.or(tl), median: crate::junction::median::end(model, mirror, inward) }
     }
 
     pub fn cars(&self, way: Way) -> impl Iterator<Item = &Lane> {

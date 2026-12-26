@@ -24,6 +24,9 @@ pub struct Medians {
     pub(super) looks: Vec<(DVec2, Look)>,
     /// Those of joint junctions about to be made again: the road's place, on or off.
     pub(super) asked: std::collections::HashMap<i64, Vec<(usize, bool)>>,
+    /// The lane for turning asked for at a joint junction, or given up: the end of its road, the
+    /// lane's taper and storage.
+    pub(super) asked_turns: std::collections::HashMap<i64, (DVec2, Option<(f64, f64)>)>,
     /// The roads of the junction selected, for its properties (with the file they were read for).
     pub view: Option<(i64, String, Vec<MedianRoad>)>,
 }
@@ -223,6 +226,32 @@ impl Editor {
         }
         let roads = self.median_roads(assets, k, id);
         self.medians.view = Some((id, file, roads));
+    }
+
+    /// A map just opened: its junctions made before medians ended rounded there are made again,
+    /// in one undo step. How many.
+    pub fn round_ends(&mut self, assets: &mut Assets) -> usize {
+        let Some(content) = self.content_dir.clone() else { return 0 };
+        let Some(doc) = self.doc.as_ref() else { return 0 };
+        // (by the road types alone first: most maps have none with a median)
+        let files: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.splines.iter()).map(|s| s.file.clone()).collect();
+        let with: std::collections::HashSet<String> = files.into_iter().filter(|f| assets.spline_wait(f, 2000).is_some_and(|m| median::has(&m))).collect();
+        if with.is_empty() { return 0 }
+        let mut again = Vec::new();
+        for id in self.own_plates() {
+            let Some(file) = self.doc.as_ref().and_then(|d| d.tiles.values().flat_map(|t| t.tile.objects.iter()).find(|o| o.id == id)).map(|o| o.file.clone()) else { continue };
+            let Ok(b) = std::fs::read(omsi_cfg::resolve_path(&content, &file)) else { continue };
+            if omsi_cfg::decode_text(&b).contains(crate::junction::ROUND_ENDS.trim()) { continue }
+            let arms = self.arms_of_plate(assets, id);
+            if arms.len() >= 3 && arms.iter().any(|a| self.doc.as_ref().and_then(|d| d.spline(a.key, a.id)).is_some_and(|s| with.contains(&s.file))) { again.push(id) }
+        }
+        let n = again.len();
+        if n > 0 {
+            self.history.begin(tr("Boulevards' ends rounded", "Boulevards' ends rounded"));
+            self.pending_rebuild.extend(again);
+            self.toast(tr("Boulevards' ends at the junctions rounded", "Boulevards' ends at the junctions rounded"));
+        }
+        n
     }
 
     /// Before a junction is taken apart: where medians run on through it.

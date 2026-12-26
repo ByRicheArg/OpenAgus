@@ -137,9 +137,25 @@ pub(super) struct Layout {
     /// The lane coming in next to the middle, which the turning lane branches off.
     inner: f64,
     road_z: f64,
+    /// The lanes going out give up the room the median has not: their kerb, here across, keeps
+    /// its place, and they are the narrower for it.
+    far: Option<f64>,
+    /// How many lanes go out.
+    outs: usize,
 }
 
+/// The narrowest the lanes going out are made to leave room for the turning lane (m); in a joint
+/// junction, whose roads keep their width through it, a little more is asked of them.
+const SQUEEZED: f64 = 2.75;
+const SQUEEZED_MOST: f64 = 2.35;
+
 impl Layout {
+    /// The same with the road's far kerb (at `kerb` across) where it is, if its lanes are left
+    /// `least` wide.
+    fn squeezed(self, kerb: f64, least: f64) -> Option<Layout> {
+        ((self.x_a - kerb - self.shift) / self.outs.max(1) as f64 >= least).then_some(Layout { far: Some(kerb), ..self })
+    }
+
     /// The blinker of the turn the lane is for: left where traffic keeps right.
     fn blinker(&self) -> i32 {
         if self.sigma > 0.0 { 2 } else { 3 }
@@ -222,7 +238,7 @@ pub(super) fn layout(model: &SplineModel, mirror: bool, at_end: bool, road_z: f6
     // (a median gives up its width first, down to a narrow island; the far half the rest)
     let shift = if island { (width + NARROWEST_ISLAND - (x_b - x_a)).max(0.0) } else { width };
     let nose = island.then(|| ((x_b - x_a + shift - width) * 0.5).min(NOSE_RADIUS));
-    Ok(Layout { across, sigma, x_a, x_b, width, shift, nose, inner, road_z })
+    Ok(Layout { across, sigma, x_a, x_b, width, shift, nose, inner, road_z, far: None, outs: outs.len() })
 }
 
 /// A profile point across: (x, height, u, v per metre).
@@ -276,6 +292,9 @@ impl Approach {
         }
         let (k, f) = (self.curve(s, l.width), self.curve(s, l.shift));
         if x <= l.x_a || l.x_b - l.x_a < 1e-6 {
+            if let Some(kerb) = l.far {
+                return if x <= kerb { x } else { x - f * ((x - kerb) / (l.x_a - kerb).max(0.1)).min(1.0) };
+            }
             return x - f;
         }
         let t = ((x - l.x_a) / (l.x_b - l.x_a)).clamp(0.0, 1.0);
@@ -369,6 +388,9 @@ pub(super) fn approaches(doc: &Document, assets: &mut Assets, arms: &[Arm], plat
         let g = plate.arms[n].clone();
         let paint = road_paint(&model);
         let Ok(lay) = layout(&model, s.mirror, a.at_end, g.road_z, Some(&paint), t.has_lane()) else { continue };
+        // (a road with a median gives the lane its room without getting wider, where it can)
+        let e = (lay.sigma * g.left_w, -lay.sigma * g.right_w);
+        let lay = if lay.shift > 0.01 && lay.x_b - lay.x_a > 1e-6 { lay.squeezed(e.0.min(e.1), SQUEEZED).unwrap_or(lay) } else { lay };
         let length = t.length();
         let far = (g.end - centre).truncate().length();
         if far < length + 3.0 {
@@ -400,6 +422,60 @@ pub(super) fn approaches(doc: &Document, assets: &mut Assets, arms: &[Arm], plat
     (out, kept)
 }
 
+/// Why a road ending at a joint junction cannot have a turning lane there, else nothing.
+pub(super) fn fits_joint(doc: &Document, assets: &mut Assets, a: &Arm) -> Result<(), &'static str> {
+    joint_layout(doc, assets, a).map(|_| ())
+}
+
+fn joint_layout(doc: &Document, assets: &mut Assets, a: &Arm) -> Result<(Layout, ArmGeo), &'static str> {
+    let g = arm_geometry(doc, assets, a).ok_or("")?;
+    let s = doc.spline(a.key, a.id).ok_or("")?;
+    let model = assets.spline(&s.file).ok_or("")?;
+    let lay = layout(&model, s.mirror, a.at_end, g.road_z, Some(&road_paint(&model)), true)?;
+    let e = (lay.sigma * g.left_w, -lay.sigma * g.right_w);
+    // (such a junction's roads are as wide all through it)
+    let lay = if lay.shift > 0.01 { lay.squeezed(e.0.min(e.1), SQUEEZED_MOST).ok_or(tr("The road is too narrow here for a turning lane: give it a wider boulevard or more lanes", "The road is too narrow here for a turning lane: give it a wider boulevard or more lanes"))? } else { lay };
+    Ok((lay, g))
+}
+
+/// The turning lane before a joint junction, on the arm `n` of `plate`, whose mouth lies at the
+/// height `z`: the arm is then as it is there.
+pub(super) fn before_joint(doc: &Document, assets: &mut Assets, a: &Arm, plate: &mut PlateFrame, n: usize, t: TurnLane, z: f64) -> Option<Approach> {
+    let (lay, _) = joint_layout(doc, assets, a).ok()?;
+    let g = plate.arms[n].clone();
+    let s = doc.spline(a.key, a.id)?;
+    let model = assets.spline(&s.file)?;
+    let length = t.length();
+    let mouth = (g.end.truncate() - roads::dir(g.out) * length).extend(z);
+    let m = if s.mirror { -1.0 } else { 1.0 };
+    let e = (lay.sigma * g.left_w, -lay.sigma * g.right_w);
+    let ap = Approach { arm: n, lay, model, at_end: a.at_end, end: g.end, out: g.out, mouth, length, taper: t.taper, vbase: ((if a.at_end { s.length } else { 0.0 }) + s.tex_offset) * m, vdir: g.vdir, road_tex: g.road_tex.clone(), edges: (e.0.min(e.1), e.0.max(e.1)) };
+    widen(plate, &ap);
+    Some(ap)
+}
+
+impl Approach {
+    /// Which way its lane turns: 1 left, -1 right.
+    pub(super) fn turns(&self) -> f64 {
+        self.lay.sigma
+    }
+
+    /// The turning lane's place right of the way in, its width and height.
+    pub(super) fn lane(&self) -> (f64, f64, f64) {
+        (self.lay.sigma * self.lay.lane_x(), self.lay.width * 0.9, self.lay.road_z)
+    }
+
+    /// Where what lies `right` of the way in on the road lies at the mouth.
+    pub(super) fn at_mouth(&self, right: f64) -> f64 {
+        let x = self.lay.sigma * right;
+        self.lay.sigma * self.at(x, self.length, self.lay.kept(x))
+    }
+
+    pub(super) fn mouth(&self) -> DVec3 {
+        self.mouth
+    }
+}
+
 /// The plate's arm as it is at the approach's mouth: there, wider by the far half's move, its
 /// lanes moved with it and the turning lane one more lane coming in.
 fn widen(plate: &mut PlateFrame, a: &Approach) {
@@ -410,7 +486,8 @@ fn widen(plate: &mut PlateFrame, a: &Approach) {
         let g = &mut plate.arms[n];
         g.end = a.mouth;
         // (the far half lies right of the way out where the lanes coming in lie right of the way in)
-        if lay.sigma > 0.0 {
+        if lay.far.is_some() {
+        } else if lay.sigma > 0.0 {
             g.right_w += lay.shift;
         } else {
             g.left_w += lay.shift;

@@ -32,6 +32,9 @@ pub struct Line {
     /// The junction's street corners cut off (see [`chamfer`](super::chamfer)): alike in all its
     /// roads.
     pub chamfer: f64,
+    /// The turning lane before the junction at its start and end (its taper and storage, m): the
+    /// line's last stretch there, straight, is the lane's.
+    pub turns: [Option<(f64, f64)>; 2],
 }
 
 struct Band {
@@ -44,6 +47,9 @@ struct Band {
     geo: ArmGeo,
     open: [bool; 2],
     pulls: [[Shift; 2]; 2],
+    /// How much wider the road that goes on from its start and end is there (left, right of the
+    /// line): another type may have been laid on it since.
+    more: [(f64, f64); 2],
     /// Where it ends on another road: a point there, and the way to that road's far side.
     behind: [Option<(DVec2, DVec2)>; 2],
 }
@@ -87,7 +93,8 @@ impl Band {
             by.across * t * t * (3.0 - 2.0 * t)
         };
         // (looking out from its start, the line's right is on the left)
-        part(s, self.pulls[0][usize::from(right)]) + part(self.len - s, self.pulls[1][usize::from(!right)])
+        let ease = |d: f64, by: (f64, f64)| { let t = (1.0 - d / 14.0).clamp(0.0, 1.0); (if right { by.1 } else { by.0 }) * t * t * (3.0 - 2.0 * t) };
+        ease(s, self.more[0]) + ease(self.len - s, self.more[1]) + part(s, self.pulls[0][usize::from(right)]) + part(self.len - s, self.pulls[1][usize::from(!right)])
     }
 
     fn height(&self, s: f64) -> f64 {
@@ -226,7 +233,7 @@ fn corner_cuts(bands: &[Band], leg: f64) -> Vec<super::chamfer::Cut> {
 }
 
 /// The ways through: from every road coming in to every road going out, along the lines.
-fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usize, usize)], base: f64, medians: &[Option<super::median::Median>]) -> Vec<PathRec> {
+fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usize, usize)], base: f64, medians: &[Option<super::median::Median>], turning: &[Option<&super::turn_lane::Approach>], light: &dyn Fn(usize, usize) -> Option<usize>) -> (Vec<PathRec>, Vec<super::lanes_conn::Way>) {
     let meets = meetings(bands);
     let drives = |l: usize, way: f64| lanes[l].iter().any(|q| q.way == way);
     // (a road whose median runs on is met from its own side only, and left to it, and no road
@@ -245,7 +252,7 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
         let to = d.dot(roads::right(station(&lines[l].segs, s).1));
         to.abs() < 0.1 || to * (of(w) - of(-w)) > 0.0
     };
-    let mut out = Vec::new();
+    let (mut out, mut ways) = (Vec::new(), Vec::new());
     for (arm, &(l0, e0)) in ends.iter().enumerate() {
         let w0 = if e0 == 0 { 1.0 } else { -1.0 };
         if !drives(l0, w0) {
@@ -302,7 +309,9 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
             let cars = first.iter().filter(|q| !q.bus).count();
             let along = |l: usize, s: f64, w: f64| station(&lines[l].segs, s).1 + if w > 0.0 { 0.0 } else { 180.0 };
             let turn = roads::signed_deg(along(w1.0, w1.2, w1.3) - along(l0, s0, w0));
-            for n in 0..first.len() {
+            // (where there is a lane for that turn it alone leads there, and nowhere else)
+            let own_lane = turning[arm].filter(|a| turn * a.turns() < -40.0);
+            for n in if own_lane.is_some() { cars.max(1) - 1..cars } else { 0..first.len() } {
                 let (bus, own) = (first[n].bus, cars);
                 // (a turn to the right keeps by the kerb, one to the left by the middle; a lane
                 // with none there waits: it takes it only when it has no other way)
@@ -317,7 +326,17 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                     let fits = turn.abs() < 40.0 || i.is_some_and(|i| i < v.len());
                     (v[i.unwrap_or(0).min(v.len() - 1)], fits)
                 };
-                let at: Vec<(Lane, bool)> = legs.iter().map(|(l, _, _, w)| lane(&pick(*l, *w))).collect();
+                let mut at: Vec<(Lane, bool)> = legs.iter().map(|(l, _, _, w)| lane(&pick(*l, *w))).collect();
+                if let Some(a) = own_lane {
+                    let (x, width, z) = a.lane();
+                    at[0] = (Lane { x: x * w0, z, way: w0, width, bus: false }, true);
+                }
+                // (the lanes going out beside such a lane lie where it leaves them room)
+                if let (Some(a), Some(q)) = (turning[to], at.last_mut()) {
+                    // (right of the way in: the line's own right, or its left, by the end it is)
+                    let s = if e == 0 { 1.0 } else { -1.0 };
+                    q.0.x = a.at_mouth(q.0.x * s) * s;
+                }
                 // (where the lanes of one leg and the next meet: how far short of the lines'
                 // meeting, and past it)
                 let corners: Vec<(f64, f64)> = legs.windows(2).zip(at.windows(2)).map(|(l, q)| {
@@ -382,12 +401,17 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                 let turn: f64 = roads::signed_deg(segs.last().unwrap().end_heading() - segs[0].heading);
                 let total: f64 = segs.iter().map(|s| s.length).sum::<f64>().max(0.01);
                 let mut acc = 0.0;
+                let mut lit = light(arm, to);
                 let recs = segs.into_iter().map(|s| {
                     let z0 = zs.0 + (zs.1 - zs.0) * acc / total - base;
                     acc += s.length;
-                    PathRec { seg: s, z0, z1: zs.0 + (zs.1 - zs.0) * acc / total - base, kind: 0, width, direction: 0, blinker: blinker_of(turn), light: None, from: Some(arm) }
+                    PathRec { seg: s, z0, z1: zs.0 + (zs.1 - zs.0) * acc / total - base, kind: 0, width, direction: 0, blinker: blinker_of(turn), light: lit.take(), from: Some(arm) }
                 }).collect::<Vec<_>>();
-                if easy && at.iter().all(|q| q.1) {
+                if own_lane.is_some() {
+                    ways.push((arm, if turning[arm].is_some_and(|a| a.turns() > 0.0) { cars } else { 0 }, to, 0));
+                    out.extend(recs);
+                } else if easy && at.iter().all(|q| q.1) {
+                    ways.push((arm, n + usize::from(turning[arm].is_some_and(|a| a.turns() < 0.0)), to, 0));
                     led.insert(n);
                     out.extend(recs);
                 } else {
@@ -401,7 +425,7 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
             }
         }
     }
-    out
+    (out, ways)
 }
 
 /// The sharpest corner between the pieces of a way (degrees).
@@ -469,30 +493,43 @@ fn surface(bands: &[Band], arms: &[ArmGeo], core: Option<PathBuf>, period: f64, 
     let reach = |v: &[SideProfile]| v.iter().flat_map(|p| p.points.iter()).map(|q| q.0).fold(0.0, f64::max);
     let most = bands.iter().map(|b| reach(&b.geo.left).max(reach(&b.geo.right))).fold(0.0, f64::max);
     let out = bands.iter().flat_map(|b| b.pulls.iter().flatten()).map(|p| p.across).fold(0.0, f64::max);
-    let wide = bands.iter().map(|b| b.left.max(b.right)).fold(0.0, f64::max) + most + out + 1.0;
+    let wide = bands.iter().map(|b| b.left.max(b.right) + b.more.iter().map(|m| m.0.max(m.1)).fold(0.0, f64::max)).fold(0.0, f64::max) + most + out + 1.0;
     let (mut lo, mut hi) = (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN));
     for p in bands.iter().flat_map(|b| &b.pts) {
         lo = lo.min(p.0 - DVec2::splat(wide));
         hi = hi.max(p.0 + DVec2::splat(wide));
     }
+    // (towards a road's end its corners have run out: a bulge behind one past the end would be cut
+    // off there in teeth)
+    let mouths: Vec<(DVec2, DVec2, f64)> = arms.iter().map(|a| (a.end.truncate(), roads::dir(a.out), a.left_w.max(a.right_w) + most + 5.0)).collect();
+    let bulge = |p: DVec2| mouths.iter().map(|(e, out, w)| { let v = p - *e; let t = (-v.dot(*out) / 4.0).clamp(0.0, 1.0); if v.dot(*out) > 12.0 || v.perp_dot(*out).abs() > *w { 1.0 } else { t * t * (3.0 - 2.0 * t) } }).fold(1.0, f64::min);
     // (distance to the roadway's edge, the nearest line and side, the height)
     #[derive(Clone, Copy)]
     struct Spot { d: f64, line: usize, right: bool, s: f64, z: f64 }
+    let walk = |i: usize, right: bool| reach(if right { &bands[i].geo.right } else { &bands[i].geo.left });
     let look = |p: DVec2| -> Spot {
         let mut best = Spot { d: f64::MAX, line: 0, right: true, s: 0.0, z: 0.0 };
         let (mut zs, mut ws) = (0.0, 0.0);
         let mut d = f64::MAX;
+        let round = bulge(p);
+        let mut paved = (f64::MAX, best);
         for (i, b) in bands.iter().enumerate() {
             let (e, s, right) = b.at(p);
             if e < best.d {
                 best = Spot { d: e, line: i, right, s, z: 0.0 };
             }
+            let past = e - walk(i, right);
+            if past < paved.0 {
+                paved = (past, Spot { d: e, line: i, right, s, z: 0.0 });
+            }
             // (kerbs that meet run into each other round a curve)
-            d = if d == f64::MAX { e } else { let h = (ROUND - (d - e).abs()).max(0.0) / ROUND; d.min(e) - h * h * ROUND * 0.25 };
+            d = if d == f64::MAX { e } else { let h = (ROUND - (d - e).abs()).max(0.0) / ROUND; let least = d.min(e); let k = 1.0 - (1.0 - round) * (least - 1.3).clamp(0.0, 1.0); least - h * h * ROUND * 0.25 * k };
             let w = 1.0 / ((e + b.left.max(b.right)).max(0.0) + 0.3).powi(4);
             zs += (b.height(s) + b.geo.road_z) * w;
             ws += w;
         }
+        // (past the footway of the road nearest, on that of another with a wider one)
+        let best = if best.d > walk(best.line, best.right) - 0.01 && paved.0 < 0.0 { paved.1 } else { best };
         Spot { d, z: zs / ws, ..best }
     };
     let (nx, ny) = (((hi.x - lo.x) / CELL).ceil() as usize + 1, ((hi.y - lo.y) / CELL).ceil() as usize + 1);
@@ -563,6 +600,7 @@ fn surface(bands: &[Band], arms: &[ArmGeo], core: Option<PathBuf>, period: f64, 
             let zed = |p: DVec2| { let (u, v) = (((p.x - q[0].0.x) / CELL).clamp(0.0, 1.0), ((p.y - q[0].0.y) / CELL).clamp(0.0, 1.0)); (q[0].1.z * (1.0 - u) + q[1].1.z * u) * (1.0 - v) + (q[3].1.z * (1.0 - u) + q[2].1.z * u) * v };
             // (the footway of the line nearest, the whole cell alike)
             let own = c.iter().min_by(|a, b| a.d.abs().total_cmp(&b.d.abs())).unwrap();
+            let own = if c.iter().any(|s| s.d < walk(s.line, s.right) && s.d > walk(own.line, own.right)) { c.iter().max_by(|a, b| walk(a.line, a.right).total_cmp(&walk(b.line, b.right))).unwrap() } else { own };
             let (line, right) = (own.line, own.right);
             let band = &bands[line];
             // (`geo` looks out from the line's start: its right is the line's right)
@@ -671,7 +709,7 @@ fn band(assets: &mut Assets, l: &Line) -> Option<(Band, Vec<Lane>)> {
             lanes.push(Lane { way: -1.0, ..lane });
         }
     }
-    (pts.len() >= 2).then(|| (Band { pts, len: at, z: l.z, left: geo.left_w, right: geo.right_w, geo, open: l.open, pulls: l.pulls, behind: [None; 2] }, lanes))
+    (pts.len() >= 2).then(|| (Band { pts, len: at, z: l.z, left: geo.left_w, right: geo.right_w, geo, open: l.open, pulls: l.pulls, more: [(0.0, 0.0); 2], behind: [None; 2] }, lanes))
 }
 
 /// The roads a junction's file was made of, about its own middle; asked for at every move of the
@@ -732,6 +770,7 @@ fn written(l: &Line, tag: &str) -> String {
     let segs: Vec<String> = l.segs.iter().map(|s| format!("{:.4},{:.4},{:.5},{:.4},{:.4}", s.start.x, s.start.y, s.heading, s.length, s.radius)).collect();
     // (only a road with a corner moved says so)
     let more = format!("{}{}", if l.median { "|median" } else { "" }, if l.chamfer > 0.0 { format!("|chamfer={:.1}", l.chamfer) } else { String::new() });
+    let more = l.turns.iter().enumerate().filter_map(|(e, t)| t.map(|t| format!("|turn{e}={:.2},{:.2}", t.0, t.1))).fold(more, |a, b| a + &b);
     let p: Vec<String> = l.pulls.iter().flatten().map(|p| format!("{:.3},{:.3}", p.along, p.across)).collect();
     let pulls = if l.pulls.iter().flatten().all(|p| p.is_none()) { if more.is_empty() { String::new() } else { "|".into() } } else { format!("|{}", p.join(",")) };
     format!("{tag} {}|{},{},{}|{:.4},{:.4}|{}{pulls}", l.file, l.mirror as i32, l.open[0] as i32, l.open[1] as i32, l.z.0, l.z.1, segs.join(";")) + &more
@@ -760,14 +799,14 @@ fn read_tagged(path: &Path, at: DVec3, turn: f64, tag: &str) -> Vec<Line> {
             }
         }
         if flags.len() == 3 && z.len() == 2 && !segs.is_empty() {
-            out.push(Line { file: file.to_string(), mirror: flags[0] == 1.0, segs, z: (z[0] + at.z, z[1] + at.z), arms: [None; 2], open: [flags[1] == 1.0, flags[2] == 1.0], pulls, median: f.iter().skip(5).any(|w| *w == "median"), chamfer: f.iter().skip(5).find_map(|w| w.strip_prefix("chamfer=")).and_then(|v| v.parse().ok()).unwrap_or(0.0) });
+            out.push(Line { file: file.to_string(), mirror: flags[0] == 1.0, segs, z: (z[0] + at.z, z[1] + at.z), arms: [None; 2], open: [flags[1] == 1.0, flags[2] == 1.0], pulls, median: f.iter().skip(5).any(|w| *w == "median"), chamfer: f.iter().skip(5).find_map(|w| w.strip_prefix("chamfer=")).and_then(|v| v.parse().ok()).unwrap_or(0.0), turns: ["turn0=", "turn1="].map(|t| f.iter().skip(5).find_map(|w| w.strip_prefix(t)).and_then(|v| <[f64; 2]>::try_from(num(v)).ok()).map(|v| (v[0], v[1]))) });
         }
     }
     out
 }
 
 /// Make one of the lines given and put it on the map. Gives back its IDCode.
-pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Option<&Path>, lines: &[Line]) -> anyhow::Result<i64> {
+pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Option<&Path>, lines: &[Line], opts: &Options) -> anyhow::Result<i64> {
     let open: Vec<(usize, usize)> = (0..lines.len()).flat_map(|i| [(i, 0), (i, 1)]).filter(|(i, e)| lines[*i].arms[*e].is_some()).collect();
     anyhow::ensure!(open.len() >= 2, "no roads go on from it");
     let arms: Vec<Arm> = open.iter().map(|(i, e)| lines[*i].arms[*e].unwrap()).collect();
@@ -779,7 +818,37 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         g.end -= centre;
     }
     let local: Vec<Line> = lines.iter().map(|l| Line { segs: l.segs.iter().map(|s| Seg { start: s.start - c2, ..*s }).collect(), z: (l.z.0 - centre.z, l.z.1 - centre.z), open: [l.arms[0].is_some(), l.arms[1].is_some()], ..l.clone() }).collect();
-    let (mut bands, lanes): (Vec<Band>, Vec<Vec<Lane>>) = local.iter().map(|l| band(assets, l)).collect::<Option<Vec<_>>>().ok_or_else(|| anyhow::anyhow!("a road type is not loaded"))?.into_iter().unzip();
+    // (turning lanes: the roads run through it from their mouths, the stretch before is the lane's)
+    let mut run = local.clone();
+    let mut ends = arm_ends(doc, assets, &arms).map(|e| e.1).unwrap_or_default();
+    ends.iter_mut().for_each(|l| l.pos -= centre);
+    let mut plate = PlateFrame { order: (0..arms.len()).collect(), turn: 0.0, arms: geo.clone(), lanes: ends };
+    let mut approaches: Vec<super::turn_lane::Approach> = Vec::new();
+    for (n, (i, e)) in open.iter().enumerate() {
+        let Some((taper, storage)) = local[*i].turns[*e] else { continue };
+        let t = TurnLane { out: geo[n].out, taper, storage };
+        let l = &mut run[*i];
+        let total: f64 = roads::total_length(&l.segs).max(0.01);
+        let at = (t.length() / total).min(1.0);
+        let z = if *e == 0 { l.z.0 + (l.z.1 - l.z.0) * at } else { l.z.1 + (l.z.0 - l.z.1) * at };
+        let Some(ap) = super::turn_lane::before_joint(doc, assets, &arms[n], &mut plate, n, t, z) else { continue };
+        l.segs = short_of(&l.segs, *e, ap.length, ap.mouth().truncate(), geo[n].out).ok_or_else(|| anyhow::anyhow!("no room for the turning lane"))?;
+        if *e == 0 { l.z.0 = z } else { l.z.1 = z }
+        approaches.push(ap);
+    }
+    let (mut bands, lanes): (Vec<Band>, Vec<Vec<Lane>>) = run.iter().map(|l| band(assets, l)).collect::<Option<Vec<_>>>().ok_or_else(|| anyhow::anyhow!("a road type is not loaded"))?.into_iter().unzip();
+    for (n, (i, e)) in open.iter().enumerate() {
+        if local[*i].turns[*e].is_some() {
+            continue;
+        }
+        // (looking out from its start, the line's right is on the left)
+        let (g, b) = (&geo[n], &mut bands[*i]);
+        let (l, r) = if *e == 0 { (g.right_w, g.left_w) } else { (g.left_w, g.right_w) };
+        let (l, r) = (l - b.left, r - b.right);
+        if l.abs().max(r.abs()) > 0.02 && l.abs().max(r.abs()) < 9.0 {
+            b.more[*e] = (l, r);
+        }
+    }
     for i in 0..bands.len() {
         for e in (0..2).filter(|e| !local[i].open[*e]) {
             bands[i].behind[e] = far_side(&bands, i, e);
@@ -793,17 +862,34 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     std::fs::create_dir_all(dir.join("model"))?;
     std::fs::create_dir_all(&tex_dir)?;
     let (core, period, along) = roadway_texture(&geo, Some(&tex_dir), asphalt);
-    let mut mesh = surface(&bands, &geo, core, period, along, &corner_cuts(&bands, lines.iter().map(|l| l.chamfer).fold(0.0, f64::max)));
+    let mut mesh = surface(&bands, &plate.arms, core, period, along, &corner_cuts(&bands, lines.iter().map(|l| l.chamfer).fold(0.0, f64::max)));
     // (only a road that goes on at both ends has one to carry through)
-    let medians: Vec<Option<super::median::Median>> = local.iter().map(|l| {
-        let s = super::median::strip(&*assets.spline(&l.file).filter(|_| l.median && l.open == [true; 2])?, l.mirror)?;
+    let medians: Vec<Option<super::median::Median>> = run.iter().map(|l| {
+        let s = super::median::strip(&*assets.spline(&l.file).filter(|_| l.median && l.open == [true; 2] && l.turns == [None; 2])?, l.mirror)?;
         super::median::Median::along(&l.segs, &s, l.z)
     }).collect();
     for m in medians.iter().flatten() {
         m.lay(&mut mesh, &[]);
     }
+    let mut rounded = false;
+    for (n, (i, e)) in open.iter().enumerate() {
+        let Some(s) = doc.spline(arms[n].key, arms[n].id) else { continue };
+        let Some(end) = assets.spline(&s.file).and_then(|m| super::median::end(&m, s.mirror, arms[n].at_end)) else { continue };
+        rounded = true;
+        if medians[*i].is_none() && run[*i].turns[*e].is_none() {
+            super::median::lay_end(&mut mesh, &plate.arms[n], &end, false, s, arms[n].at_end);
+        }
+    }
     close_under(&mut mesh, content, &lines.iter().map(|l| l.file.clone()).collect::<Vec<_>>());
-    let recs = ways_along(&local, &bands, &lanes, &open, 0.0, &medians);
+    let plan = super::signals::plan_of(opts, &plate, &None, doc.global.left_hand_traffic);
+    let turning: Vec<Option<&super::turn_lane::Approach>> = (0..open.len()).map(|n| approaches.iter().find(|a| a.arm == n)).collect();
+    let (mut recs, ways_led) = ways_along(&run, &bands, &lanes, &open, 0.0, &medians, &turning, &|a, b| plan.as_ref().and_then(|p| p.light_of(a, b)));
+    for a in &approaches {
+        recs.extend(super::turn_lane::paths(a));
+        super::turn_lane::add_mesh(&mut mesh, a, period, along);
+        let rgb = doc.spline(arms[a.arm].key, arms[a.arm].id).map(|s| s.file.clone()).and_then(|f| assets.spline(&f)).and_then(|m| arm_paint(&road_paint(&m), geo[a.arm].vdir)).map(|p| p.rgb);
+        super::turn_lane::add_marks(&mut mesh, a, &plate.lanes, &ways_led, rgb, &tex_dir);
+    }
     let mut names = Vec::new();
     for t in &mesh.textures {
         let Some(p) = t else {
@@ -814,11 +900,17 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         names.push(if p.parent() != Some(tex_dir.as_path()) { place_texture(p, &tex_dir).unwrap_or(name) } else { name });
     }
     let x_text = mesh_x(&mesh, &names);
-    let mut head = format!("{}\n", Options::default().line());
+    let mut head = format!("{}\n", Options { lights: opts.lights, plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
+    if rounded {
+        head.push_str(super::ROUND_ENDS);
+    }
     for l in &local {
         let _ = writeln!(head, "{}", written(l, ROAD_TAG));
     }
     let mut body = String::new();
+    if let Some(p) = &plan {
+        body.push_str(&crate::green_wave::later(&p.program_text(), if p.hold.is_none() { opts.delay } else { 0.0 }));
+    }
     for (g, (i, _)) in geo.iter().zip(&open) {
         let _ = write!(body, "[splinehelper]\n{}\n{}\n{}\n{}\n{}\n0.1\n0\n\n", local[*i].file, num(g.end.x), num(g.end.z), num(g.end.y), num(roads::norm_deg(g.out + 180.0)));
     }
@@ -826,6 +918,9 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         let s = &p.seg;
         let grad = if s.length > 0.01 { (p.z1 - p.z0) / s.length } else { 0.0 };
         let _ = write!(body, "[path]\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n\n", num(s.start.x), num(s.start.y), num(p.z0), num(s.heading), num(s.radius), num(s.length), num(grad), num(grad), p.kind, num(p.width), p.direction, p.blinker);
+        if let Some(l) = p.light {
+            let _ = write!(body, "[use_traffic_light]\n{l}\n\n");
+        }
     }
     let hash = {
         use std::hash::{Hash, Hasher};
@@ -842,18 +937,40 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     let k = if doc.tiles.contains_key(&k) { k } else { arms[0].key };
     let org = tile_origin(k);
     let outs: Vec<f64> = geo.iter().map(|g| g.out).collect();
-    let signs = crate::traffic_rules::arm_signs(&main_through(&geo), &outs, &[], false);
+    let signs = crate::traffic_rules::arm_signs(&main_through(&geo), &outs, &[], plan.is_some());
     let ways: Vec<(i32, Option<usize>, i32)> = recs.iter().map(|p| (p.kind, p.from, p.blinker)).collect();
     let mut rules = crate::traffic_rules::junction_rules(&ways, &signs, doc.global.left_hand_traffic);
     let buses: Vec<(DVec2, bool)> = open.iter().flat_map(|(i, e)| {
-        let (p, h) = station(&local[*i].segs, if *e == 0 { 0.0 } else { bands[*i].len });
+        let (p, h) = station(&run[*i].segs, if *e == 0 { 0.0 } else { bands[*i].len });
         lanes[*i].iter().filter(|q| q.bus).map(move |q| (p + roads::right(h) * q.x, (q.way > 0.0) == (*e == 0))).collect::<Vec<_>>()
     }).collect();
     super::corridor::rules_at(&buses, &recs, &mut rules);
     let t = doc.tiles.get_mut(&k).ok_or_else(|| anyhow::anyhow!("no tile"))?;
     t.tile.objects.push(MapObject { file: format!("Sceneryobjects\\openMapper\\{folder}\\{name}.sco"), id, pos: [centre.x - org.x, centre.y - org.y, centre.z], rot: [0.0; 3], rules, ..Default::default() });
     t.touch_content();
+    if let Some(p) = &plan {
+        super::signals::stand(doc, content, id, &opts.look, &super::signals::mouths_of(&plate, p), &plate.arms, &plate.lanes, &[], &|q| c2 + q, 0.0, doc.global.left_hand_traffic);
+    }
     Ok(id)
+}
+
+/// A line without the last `off` metres at its end `e`, where a turning lane lies: up to the
+/// lane's mouth at `to`, its road's heading out there `out`.
+fn short_of(segs: &[Seg], e: usize, off: f64, to: DVec2, out: f64) -> Option<Vec<Seg>> {
+    let turned = |v: &[Seg]| if e == 0 { v.iter().rev().map(roads::reverse).collect::<Vec<_>>() } else { v.to_vec() };
+    let first = |v: &[Seg], mut left: f64| v.iter().filter_map(|s| { let t = left.min(s.length); left -= t; (t > 0.02).then(|| s.piece(0.0, t)) }).collect::<Vec<Seg>>();
+    let whole = turned(segs);
+    let long = roads::total_length(&whole) - off;
+    let v = first(&whole, long);
+    let end = v.last()?;
+    if (end.end() - to).length() < 0.05 && roads::signed_deg(end.end_heading() - out).abs() < 0.5 {
+        return Some(turned(&v));
+    }
+    // (the road bends there: the line brought to the lane's mouth)
+    let mut v = first(&v, (long - ((end.end() - to).length() * 4.0 + 6.0)).max(1.0));
+    let end = v.last()?;
+    v.extend(roads::biarc(end.end(), roads::norm_deg(end.end_heading()), to, roads::norm_deg(out)).or_else(|| roads::straight(end.end(), to).map(|s| vec![s]))?);
+    Some(turned(&v))
 }
 
 /// A road ending on another of them: the point there, and the way across to the other's far side.

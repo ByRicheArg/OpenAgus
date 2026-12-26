@@ -66,11 +66,12 @@ fn across(ways: &[Vec<DVec2>], a: DVec2, b: DVec2) -> usize {
     ways.iter().filter(|w| w.windows(2).any(|p| { let (s, t) = ((p[0] - a).dot(n), (p[1] - a).dot(n)); s * t < 0.0 && { let q = p[0].lerp(p[1], s / (s - t)); (q - a).dot(b - a) > 0.0 && (q - b).dot(a - b) > 0.0 } })).count()
 }
 
+/// Whether the grass runs on through the junction's middle (by its arms the medians end rounded).
 fn grass(d: &std::path::Path, ed: &Editor, (k, id): (TileKey, i64)) -> bool {
     let o = ed.doc.as_ref().unwrap().object(k, id).unwrap();
     let f = omsi_cfg::resolve_path(&d.join("content"), &o.file);
-    let x = std::fs::read_to_string(f.with_file_name("model").join(f.file_name().unwrap()).with_extension("x")).unwrap();
-    x.contains("grass")
+    let m = omsi_o3d::load_mesh(&f.with_file_name("model").join(f.file_name().unwrap()).with_extension("x")).unwrap();
+    m.triangles.iter().filter(|t| m.materials.get(t.material as usize).is_some_and(|m| m.texture.to_lowercase().contains("grass"))).any(|t| t.indices.iter().any(|i| { let p = m.vertices[*i as usize].position; p[0].hypot(p[2]) < 3.5 }))
 }
 
 pub(super) fn drawn(tag: &str, median: f32, raised: bool, streets: &[(bool, [(f64, f64); 2])], keep: bool) -> (Editor, Assets, std::path::PathBuf) {

@@ -122,7 +122,29 @@ impl App {
             g.renderer.reset_map(same);
         }
         self.crossing.map_gone();
+        // (boulevards laid by an earlier version: the grass of their street's own footway)
+        if let Some(r) = self.roots.as_ref() {
+            let types: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.splines.iter()).map(|s| s.file.clone()).filter(|f| crate::boulevard::is_one(f)).collect();
+            for rel in crate::boulevard::regrown(r, &types.into_iter().collect::<Vec<_>>()) {
+                if let Some(a) = self.assets.as_mut() {
+                    let dir = omsi_cfg::resolve_path(&r.content, &rel).parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                    a.forget_spline(&rel, &dir);
+                }
+            }
+        }
+        // (the street maker's junctions of earlier versions: buses fell through them)
+        let mended = match (self.roots.as_ref(), self.assets.as_mut()) {
+            (Some(r), Some(a)) => crate::cjunction::map::mend(r, a, &doc, self.ed.asphalt.as_deref()),
+            _ => 0,
+        };
         self.ed.open(doc);
+        if let Some(a) = self.assets.as_mut() {
+            self.ed.fills_again(a);
+            self.ed.round_ends(a);
+        }
+        if mended > 0 {
+            self.ed.toast(tr("Junctions mended so that buses roll on them: {}", "Junctions mended so that buses roll on them: {}").replace("{}", &mended.to_string()));
+        }
         self.sync.rebase(self.ed.doc.as_ref());
         self.ed.set_tool(Tool::Select);
         // (the loaded window of tiles starts round where the map opened)

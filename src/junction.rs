@@ -101,12 +101,13 @@ fn arm_ends(doc: &Document, assets: &mut Assets, arms: &[Arm]) -> Option<(Vec<(D
     let mut lanes = Vec::new();
     for (ai, a) in arms.iter().enumerate() {
         let s = doc.spline(a.key, a.id)?;
-        let model = assets.spline(&s.file)?;
+        let file = assets.road_at_end(&s.file);
+        let model = assets.spline(&file)?;
         let c = SplineCurve::from_map(s, tile_origin(a.key));
         let at = if a.at_end { s.length } else { 0.0 };
         let into = if a.at_end { c.heading_at(at) } else { c.heading_at(at) + 180.0 };
         let p = c.point_at(at);
-        ends.push((p, roads::norm_deg(into), model.half_width as f64, s.file.clone()));
+        ends.push((p, roads::norm_deg(into), model.half_width as f64, file));
         let mirror = if s.mirror { -1.0 } else { 1.0 };
         lanes.extend(lanes_at(&model, mirror, ai, a.at_end, |x, z| c.offset_point(at, x, z), c.heading_at(at)));
     }
@@ -635,7 +636,8 @@ struct ArmGeo {
 
 fn arm_geometry(doc: &Document, assets: &mut Assets, a: &Arm) -> Option<ArmGeo> {
     let s = doc.spline(a.key, a.id)?.clone();
-    let model = assets.spline(&s.file)?;
+    let file = assets.road_at_end(&s.file);
+    let model = assets.spline(&file)?;
     let c = SplineCurve::from_map(&s, tile_origin(a.key));
     let at = if a.at_end { s.length } else { 0.0 };
     let end = c.point_at(at);
@@ -893,6 +895,21 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
     let far = arms.iter().map(|a| (a.end - centre).truncate().length()).fold(0.0, f64::max) * 2.0 + 1.0;
     let ang = |i: usize| { let d = roads::dir(arms[i].out) * far + (arms[i].end - centre).truncate(); d.y.atan2(d.x) };
     order.sort_by(|a, b| ang(*a).total_cmp(&ang(*b)));
+    let mut kerbs: Vec<Vec<Seg>> = (0..order.len()).map(|k| {
+        let (a, b) = (&arms[order[k]], &arms[order[(k + 1) % order.len()]]);
+        let from = a.end.truncate() - roads::right(a.out) * a.left_w;
+        let to = b.end.truncate() + roads::right(b.out) * b.right_w;
+        match end {
+            Some(r) if arms.len() == 1 => dead_end::kerb(a, r),
+            // (between two roads in line, of different width: out to the wider one in a smooth
+            // curve, along each road where it meets it)
+            _ if arms.len() == 2 && a.pull[1].is_none() && b.pull[0].is_none() && straight_on(a, b) && (to - from).dot(roads::right(a.out)).abs() > 0.05 => roads::biarc(from, roads::norm_deg(a.out + 180.0), to, roads::norm_deg(b.out)).unwrap_or_else(|| corners::kerb(from, a, to, b)),
+            _ => corners::kerb(from, a, to, b),
+        }
+    }).collect();
+    if arms.len() > 2 && end.is_none() {
+        corners::keep_clear(arms, &order, &mut kerbs);
+    }
     let mut outline: Vec<DVec3> = Vec::new();
     for k in 0..order.len() {
         let (i, j) = (order[k], order[(k + 1) % order.len()]);
@@ -902,25 +919,21 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
         outline.push(DVec3::new(r_pt.x, r_pt.y, a.end.z));
         outline.push(DVec3::new(l_pt.x, l_pt.y, a.end.z));
         // the kerb from this arm's left kerb line round to the next arm's right one
-        let from = l_pt;
-        let to = b.end.truncate() + roads::right(b.out) * b.right_w;
-        let segs = match end {
-            Some(r) if arms.len() == 1 => dead_end::kerb(a, r),
-            // (between two roads in line, of different width: out to the wider one in a smooth
-            // curve, along each road where it meets it)
-            _ if arms.len() == 2 && a.pull[1].is_none() && b.pull[0].is_none() && straight_on(a, b) && (to - from).dot(roads::right(a.out)).abs() > 0.05 => roads::biarc(from, roads::norm_deg(a.out + 180.0), to, roads::norm_deg(b.out)).unwrap_or_else(|| corners::kerb(from, a, to, b)),
-            _ => corners::kerb(from, a, to, b),
-        };
+        let segs = std::mem::take(&mut kerbs[k]);
         let total: f64 = segs.iter().map(|s| s.length).sum();
         if total < 0.05 {
             continue;
         }
+        // (where it turns tighter than its footway is wide, the footway's back is mitred: swept
+        // whole it would fold over itself)
+        let wide = [&a.left, &b.right].iter().flat_map(|v| v.iter()).flat_map(|p| p.points.iter()).map(|q| q.0).fold(0.0, f64::max);
+        let tight = if arms.len() > 2 { corners::tight(&segs, wide) } else { Vec::new() };
         // stations along the kerb: (point, heading, distance); every 0.75 m round a curve, a
         // few along a straight (its sides are straight whatever the stations)
         let mut st: Vec<(DVec2, f64, f64)> = Vec::new();
         let mut run = 0.0;
         for (si, sgm) in segs.iter().enumerate() {
-            let step = if sgm.radius == 0.0 { 6.0 } else { 0.75f64.min(sgm.radius.abs() * 0.3) };
+            let step = if sgm.radius == 0.0 { if tight.is_empty() { 6.0 } else { 0.5 } } else { 0.75f64.min(sgm.radius.abs() * 0.3) };
             let k = (sgm.length / step).ceil().max(1.0) as usize;
             for i in 0..=k {
                 if i == 0 && si > 0 {
@@ -980,7 +993,7 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
                 // of ground between)
                 let turn = |h: f64, s: f64| if joint { let from = roads::norm_deg(a.out + 180.0); from + signed_turn(from, b.out) * (s / total) } else { h };
                 let (h0, h1) = (turn(h0, s0), turn(h1, s1));
-                let (w0, w1) = (at(s0 / total), at(s1 / total));
+                let (w0, w1) = (corners::mitred(at(s0 / total), &tight, s0), corners::mitred(at(s1 / total), &tight, s1));
                 for i in 0..n.saturating_sub(1) {
                     let (d0, z0, u0, vs0) = w0[i];
                     let (d1, z1, u1, vs1) = w0[i + 1];
@@ -1544,7 +1557,8 @@ pub fn cut_back(doc: &Document, assets: &mut Assets, ends: &[Option<(TileKey, i6
         .iter()
         .map(|e| {
             let (key, id, at_end) = (*e)?;
-            let hw = assets.spline(&doc.spline(key, id)?.file)?.half_width as f64;
+            let file = assets.road_at_end(&doc.spline(key, id)?.file);
+            let hw = assets.spline(&file)?.half_width as f64;
             Some((arm_geometry(doc, assets, &Arm { key, id, at_end })?, hw))
         })
         .collect();
@@ -2275,6 +2289,9 @@ pub fn reach(doc: &Document, assets: &mut Assets, centre: DVec3, arms: &[Arm]) -
         .fold(0.0, f64::max)
 }
 
+/// The line that says a junction's medians end rounded: one of an earlier version has it not.
+pub const ROUND_ENDS: &str = "openMapper ends: round\n";
+
 /// The underside of a plate all of whose roads are on bridges (`files`, their road types).
 fn close_under(mesh: &mut Mesh, content: &Path, files: &[String]) {
     let styles: Option<Vec<crate::bridge::Style>> = files.iter().map(|f| crate::bridge::info(content, f).map(|i| i.style).filter(|s| s.is_bridge())).collect();
@@ -2419,6 +2436,17 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     if let Some(m) = &strip {
         m.lay(&mut mesh, &m.gaps(|n| opts.crossing_at(plate.arms[n].out)));
     }
+    // (a median that goes no further ends in a rounded nose)
+    let ends: Vec<Option<median::End>> = plate.order.iter().map(|i| { let s = doc.spline(arms[*i].key, arms[*i].id)?; median::end(&*assets.spline(&s.file)?, s.mirror, arms[*i].at_end) }).collect();
+    let on = strip.as_ref().map(|m| m.arms);
+    if plate.arms.len() >= 3 && !opts.fork {
+        for (n, e) in ends.iter().enumerate().filter_map(|(n, e)| Some((n, e.as_ref()?))) {
+            if on.is_some_and(|o| o.0 == n || o.1 == n) || approaches.iter().any(|a| a.arm == n) { continue }
+            let a = &arms[plate.order[n]];
+            if let Some(s) = doc.spline(a.key, a.id) { median::lay_end(&mut mesh, &plate.arms[n], e, opts.crossing_at(plate.arms[n].out), s, a.at_end) }
+        }
+    }
+    let rounded = if ends.iter().any(|e| e.is_some()) { ROUND_ENDS } else { "" };
     // the roads' markings carried on to it: their lines, and stop lines (not across an arm
     // with a zebra crossing, which is where its traffic stops)
     let mut paint: Vec<Option<ArmPaint>> = plate
@@ -2512,6 +2540,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (&x_text, &body, opts.line()).hash(&mut h);
+        if !rounded.is_empty() { rounded.hash(&mut h) }
         h.finish()
     };
     let name = format!("junction_{hash:016x}");
@@ -2520,7 +2549,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     if !(model_path.is_file() && sco_path.is_file()) {
         std::fs::write(&model_path, &x_text)?;
         let mut sco = String::new();
-        let _ = write!(sco, "{}\n\n[friendlyname]\nJunction {}\n\n[groups]\n1\nopenMapper\n\n[surface]\n\n[absheight]\n\n[mesh]\n{name}.x\n\n", opts.line(), &format!("{hash:016x}")[..6]);
+        let _ = write!(sco, "{}\n{rounded}\n[friendlyname]\nJunction {}\n\n[groups]\n1\nopenMapper\n\n[surface]\n\n[absheight]\n\n[mesh]\n{name}.x\n\n", opts.line(), &format!("{hash:016x}")[..6]);
         sco.push_str(&body);
         std::fs::write(&sco_path, omsi_cfg::encode_text(&sco.replace('\n', "\r\n")))?;
     }
@@ -2557,6 +2586,11 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         })));
     }
     Ok(id)
+}
+
+/// Whether the road `a` can have a turning lane before a joint junction; else why not.
+pub fn turning_fits(doc: &Document, assets: &mut Assets, a: &Arm) -> Result<(), &'static str> {
+    turn_lane::fits_joint(doc, assets, a)
 }
 
 /// The name of a map's folder as its junction objects' folder is named.

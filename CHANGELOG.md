@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.8.8 - 2026-12-26
+
+- Junctions laid by the street maker say `[surface]`, so buses roll on them; those of earlier maps are written again when the map is opened.
+- Medians end rounded at every kind of junction, run on through a fork into its island, and take the grass of the street's footway. Earlier maps are brought up to date when opened (one undo step).
+- Lanes for turning left at joint junctions, with lights; taken out of the median and the opposite lanes, never widening the road. A junction's reach no longer grows with them.
+- Junctions close to a level crossing keep the road's width; kerbs between parallel streets keep clear of the roadway; no more teeth in joint junctions' footways.
+
 ## 0.8.7 - 2026-12-26
 
 - Multiplayer: what one editor lacks of the mods the map uses (objects, roads, ground pictures) comes from who has it: only things placed on the map, only the files each needs, one at a time and paced, never over a file that is there. A box turns it off. Protocol 3: both sides need this version.

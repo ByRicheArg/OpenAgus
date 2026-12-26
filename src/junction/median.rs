@@ -18,7 +18,7 @@ const ZEBRA_IN: f64 = 2.0;
 /// A corner of the strip's cross-section: across, height, the texture's u.
 type Corner = (f64, f64, f64);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Piece {
     texture: Option<PathBuf>,
     a: Corner,
@@ -114,6 +114,118 @@ pub(super) fn strip(model: &SplineModel, mirror: bool) -> Option<Strip> {
         }
     }
     Some(Strip { pieces, lo, hi, road_z })
+}
+
+/// A road's median where it ends at a junction, looking on into it: what its rounded end is
+/// made from.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct End {
+    /// Its middle right of the road's line, and half its width (m).
+    pub mid: f64,
+    pub half: f64,
+    road_z: f64,
+    /// Its cross-section, across from -1 (left) to 1.
+    pieces: Vec<Piece>,
+}
+
+/// A face of such an end: its corners right of the road's line, in from the road's end, over
+/// the roadway; the way it looks in the same terms.
+pub struct Face {
+    pub p: [(f64, f64, f64); 3],
+    pub uv: [[f64; 2]; 3],
+    pub n: (f64, f64, f64),
+    pub texture: Option<PathBuf>,
+}
+
+/// The median of a road of type `model` (`mirror`ed) whose spline ends at the junction
+/// (`at_end`), or begins there.
+pub fn end(model: &SplineModel, mirror: bool, at_end: bool) -> Option<End> {
+    let s = strip(model, mirror)?;
+    let (mid, half, pieces) = seen(&s, at_end);
+    Some(End { mid, half, road_z: s.road_z, pieces })
+}
+
+/// How long the rounded end of a median this wide (half) is: half a circle; before a zebra
+/// crossing no more than leaves the crossing its room.
+pub fn nose(half: f64, zebra: bool) -> f64 {
+    if zebra { half.min(1.0) } else { half.clamp(0.25, 3.0) }
+}
+
+impl End {
+    /// The strip run on `run` m into the junction and closed with a rounded end `nose` m long,
+    /// its kerb round it. `v0`, `vdir`: where the road's textures are at its end, and which way
+    /// they run on.
+    pub fn tongue(&self, run: f64, nose: f64, v0: f64, vdir: f64) -> Vec<Face> {
+        const STEPS: usize = 8;
+        let mut out = Vec::new();
+        let lift = |z: f64| { let up = z - self.road_z; if up.abs() < 0.02 { LEVEL_LIFT } else { up } };
+        let quad = |out: &mut Vec<Face>, p: [(f64, f64, f64); 4], uv: [[f64; 2]; 4], n: (f64, f64, f64), t: &Option<PathBuf>| {
+            for k in [[0, 1, 2], [1, 3, 2]] {
+                out.push(Face { p: k.map(|i| p[i]), uv: k.map(|i| uv[i]), n, texture: t.clone() });
+            }
+        };
+        for p in &self.pieces {
+            let (za, zb) = (lift(p.a.1), lift(p.b.1));
+            let steep = (p.b.0 - p.a.0).abs() * self.half < 0.03;
+            // (a kerb's face looks to the side it is lower on)
+            let side = if steep { if za < zb { -1.0 } else { 1.0 } } else { 0.0 };
+            if run > 0.01 {
+                let (xa, xb) = (self.mid + p.a.0 * self.half, self.mid + p.b.0 * self.half);
+                let n = (run / 2.0).ceil().max(1.0) as usize;
+                for i in 0..n {
+                    let (s0, s1) = (run * i as f64 / n as f64, run * (i + 1) as f64 / n as f64);
+                    let v = |s: f64| p.per_m * (v0 + vdir * s);
+                    quad(&mut out, [(xa, s0, za), (xb, s0, zb), (xa, s1, za), (xb, s1, zb)], [[p.a.2, v(s0)], [p.b.2, v(s0)], [p.a.2, v(s1)], [p.b.2, v(s1)]], if steep { (side, 0.0, 0.0) } else { (0.0, 0.0, 1.0) }, &p.texture);
+                }
+            }
+            // round the end: each half of the strip turned about its middle to meet the other
+            let cut = |x: f64| { let t = if (p.b.0 - p.a.0).abs() < 1e-9 { 0.0 } else { (x - p.a.0) / (p.b.0 - p.a.0) }; (x, p.a.1 + (p.b.1 - p.a.1) * t, p.a.2 + (p.b.2 - p.a.2) * t) };
+            let halves: Vec<(Corner, Corner)> = if p.a.0 < -1e-6 && p.b.0 > 1e-6 { vec![(p.a, cut(0.0)), (cut(0.0), p.b)] } else { vec![(p.a, p.b)] };
+            let wide = (p.b.0 - p.a.0).abs() * self.half > 0.35;
+            for (a, b) in halves {
+                let (sign, outer, inner) = if a.0 + b.0 < 0.0 { (-1.0, a, b) } else { (1.0, b, a) };
+                let (ro, ri) = (outer.0.abs(), inner.0.abs());
+                let at = |r: f64, t: f64| (sign * r * t.cos() * self.half, r * nose * t.sin());
+                let mut arc = 0.0;
+                for i in 0..STEPS {
+                    let (t0, t1) = (std::f64::consts::FRAC_PI_2 * i as f64 / STEPS as f64, std::f64::consts::FRAC_PI_2 * (i + 1) as f64 / STEPS as f64);
+                    let q = [at(ro, t0), at(ri, t0), at(ro, t1), at(ri, t1)];
+                    let (e0, e1) = (at(1.0, t0), at(1.0, t1));
+                    let next = arc + ((e1.0 - e0.0).powi(2) + (e1.1 - e0.1).powi(2)).sqrt();
+                    let (zo, zi) = (lift(outer.1), lift(inner.1));
+                    let z = [zo, zi, zo, zi];
+                    let pts = [0, 1, 2, 3].map(|k| (self.mid + q[k].0, run + q[k].1, z[k]));
+                    // (a level part as its picture lies on the road; a kerb's runs round with it)
+                    let uv = if wide && !steep {
+                        [0, 1, 2, 3].map(|k| [cut(q[k].0 / self.half).2, p.per_m * (v0 + vdir * (run + q[k].1))])
+                    } else {
+                        let (u, w) = (p.per_m * (v0 + vdir * (run + arc)), p.per_m * (v0 + vdir * (run + next)));
+                        [[outer.2, u], [inner.2, u], [outer.2, w], [inner.2, w]]
+                    };
+                    let m = (t0 + t1) / 2.0;
+                    let away = { let (x, y) = (sign * m.cos() / self.half.max(0.05), m.sin() / nose.max(0.05)); let l = (x * x + y * y).sqrt().max(1e-9); if zo < zi { (x / l, y / l, 0.0) } else { (-x / l, -y / l, 0.0) } };
+                    quad(&mut out, pts, uv, if steep { away } else { (0.0, 0.0, 1.0) }, &p.texture);
+                    arc = next;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The rounded end laid on a plate where the arm `g` comes in: `s` its road's spline.
+pub(super) fn lay_end(mesh: &mut Mesh, g: &ArmGeo, e: &End, zebra: bool, s: &omsi_map::MapSpline, at_end: bool) {
+    let (din, rin) = (-roads::dir(g.out), roads::right(roads::norm_deg(g.out + 180.0)));
+    let v0 = ((if at_end { s.length } else { 0.0 }) + s.tex_offset) * if s.mirror { -1.0 } else { 1.0 };
+    for f in e.tongue(0.0, nose(e.half, zebra), v0, g.vdir) {
+        let v = f.p.map(|(x, y, z)| {
+            let q = g.end.truncate() + rin * x + din * y;
+            q.extend(mesh.roadway_z(q + din * 0.01).unwrap_or(g.end.z + g.road_z) + z)
+        });
+        let n = rin * f.n.0 + din * f.n.1;
+        let m = mesh.material(f.texture);
+        mesh.tri(v, f.uv, n.extend(f.n.2), m);
+    }
 }
 
 /// Whether a road type has a median.

@@ -917,8 +917,9 @@ impl Document {
         for _ in 0..64 {
             let s = self.spline(cur.0, cur.1)?.clone();
             // (the cut falls on a joint, or as near one as a spline can be cut: the chain
-            // stops there)
-            if left <= 0.5 {
+            // stops there; and at a level crossing's edge, which a junction right beside it
+            // does not reach into)
+            if left <= 0.5 || crate::level_crossing::inside(&s.file) {
                 return Some(cur);
             }
             if left < s.length - 0.5 {

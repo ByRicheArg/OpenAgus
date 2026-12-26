@@ -358,6 +358,7 @@ impl Editor {
     /// The junction taken away and made again of these lines, each open end on the road that
     /// ends there (`fixed`: the one end that has its road). Inside an open history step.
     fn lay_merged(&mut self, assets: &mut Assets, content: &std::path::Path, old: (TileKey, i64), lines: &mut [merged::Line], fixed: Option<(usize, usize)>) -> Result<Sel, String> {
+        let opts = self.joint_options(content, old);
         let asphalt = self.asphalt.clone();
         let doc = self.doc.as_mut().ok_or_else(no_road)?;
         for (i, line) in lines.iter_mut().enumerate() {
@@ -377,10 +378,15 @@ impl Editor {
                 line.file = f.clone();
             }
         }
-        let new = merged::make(doc, assets, content, asphalt.as_deref(), lines).map_err(|e| {
+        let new = merged::make(doc, assets, content, asphalt.as_deref(), lines, &opts).map_err(|e| {
             log::warn!("junction: {e}");
             no_road()
         })?;
+        for (k, c) in crate::junction::children(doc, old.1) {
+            self.history.touch_tile(doc, k);
+            doc.delete_object(k, c);
+        }
+        self.junction_options.remove(&old.1);
         doc.delete_object(old.0, old.1);
         doc.tiles.iter().find(|(_, t)| t.tile.objects.iter().any(|o| o.id == new)).map(|(k, _)| Sel::Object(*k, new)).ok_or_else(no_road)
     }
@@ -401,6 +407,13 @@ impl Editor {
             }
         }
         let selected = self.selection().contains(&Sel::Object(k, id));
+        if let Some((p, t)) = self.medians.asked_turns.remove(&id) && let Err(e) = self.fit_joint_turn(assets, &mut lines, p, t) {
+            self.pending_options.remove(&id);
+            self.junction_options.remove(&id);
+            self.error(e);
+            return true;
+        }
+        let Some(doc) = self.doc.as_ref() else { return false };
         // (a road that could not follow stands a little way off: its line goes to it)
         let mut held: Vec<(i64, bool)> = lines.iter().flat_map(|l| [(l.open[0], l.segs[0].start), (l.open[1], l.segs[l.segs.len() - 1].end())]).filter(|e| e.0).filter_map(|e| selection::free_end_at(doc, e.1)).map(|e| (e.1, e.2)).collect();
         for i in 0..lines.len() {
@@ -438,7 +451,7 @@ impl Editor {
 }
 
 /// The line that has an open end at `p`, and which of its ends.
-fn line_at(lines: &[merged::Line], p: DVec2) -> Option<(usize, usize)> {
+pub(super) fn line_at(lines: &[merged::Line], p: DVec2) -> Option<(usize, usize)> {
     lines
         .iter()
         .enumerate()
@@ -450,7 +463,7 @@ fn line_at(lines: &[merged::Line], p: DVec2) -> Option<(usize, usize)> {
 
 /// A line's last `back` metres bent over to end at `to`, heading `out`. None: too tight for a
 /// road that reaches `half` to a side.
-fn bent(segs: &[Seg], back: f64, to: DVec2, out: f64, half: f64) -> Option<Vec<Seg>> {
+pub(super) fn bent(segs: &[Seg], back: f64, to: DVec2, out: f64, half: f64) -> Option<Vec<Seg>> {
     let mut left = roads::total_length(segs) - back;
     let mut kept: Vec<Seg> = Vec::new();
     for s in segs {

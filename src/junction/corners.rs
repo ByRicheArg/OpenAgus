@@ -275,3 +275,117 @@ pub fn options_of(path: &Path) -> std::sync::Arc<Options> {
     }
     o
 }
+
+/// A kerb between two roads that run out side by side goes back into the junction in a round
+/// nose; where another road runs past close by, it ran into that one's far kerb and left the
+/// cars a neck to go through. Such a nose is made shallower, as deep as leaves the roadway its
+/// width: down along the one road, across, and back along the other.
+pub(super) fn keep_clear(arms: &[ArmGeo], order: &[usize], kerbs: &mut [Vec<Seg>]) {
+    let narrow = arms.iter().map(|a| a.left_w + a.right_w).filter(|w| *w > 1.0).fold(f64::MAX, f64::min);
+    if narrow == f64::MAX {
+        return;
+    }
+    let least = narrow * 0.92;
+    let points = |k: &[Seg]| -> Vec<DVec2> { k.iter().flat_map(|s| { let n = (s.length / 0.4).ceil().max(1.0) as usize; (0..=n).map(|i| s.point(s.length * i as f64 / n as f64)).collect::<Vec<_>>() }).collect() };
+    for k in 0..kerbs.len() {
+        let (a, b) = (&arms[order[k]], &arms[order[(k + 1) % order.len()]]);
+        if !a.pull[1].is_none() || !b.pull[0].is_none() || roads::dir(a.out).dot(roads::dir(b.out)) < 0.5 {
+            continue;
+        }
+        let others: Vec<Vec<DVec2>> = (0..kerbs.len()).filter(|n| *n != k).map(|n| points(&kerbs[n])).filter(|p| p.len() > 1).collect();
+        // (a kerb that starts at the mouth this one ends at lies as far off as that road is wide)
+        let room = |kerb: &[Seg]| points(kerb).iter().flat_map(|p| others.iter().flat_map(move |o| o.windows(2).map(move |w| roads::dist_to_segment(*p, w[0], w[1])))).fold(f64::MAX, f64::min);
+        let from = a.end.truncate() - roads::right(a.out) * a.left_w;
+        let to = b.end.truncate() + roads::right(b.out) * b.right_w;
+        let have = room(&kerbs[k]);
+        if have >= least {
+            continue;
+        }
+        let mut best = (have, None);
+        let mut deep = (to - from).length() * 0.5;
+        while deep > 0.5 {
+            if let Some(n) = nose(from, a.out, to, b.out, deep) {
+                let r = room(&n);
+                if r > best.0 + 0.05 { best = (r, Some(n)) }
+                if r >= least { break }
+            }
+            deep *= 0.88;
+        }
+        if let Some(n) = best.1 {
+            kerbs[k] = n;
+        }
+    }
+}
+
+/// Down along the road out of `a`, `deep` past the nearer of the two ends, across, and out along
+/// the other road; both corners rounded.
+fn nose(a: DVec2, out_a: f64, b: DVec2, out_b: f64, deep: f64) -> Option<Vec<Seg>> {
+    let (da, db) = (roads::dir(out_a), roads::dir(out_b));
+    let m = (da + db).normalize_or_zero();
+    let s = a.dot(m).min(b.dot(m)) - deep;
+    let (x, y) = (a - da * ((a.dot(m) - s) / da.dot(m).max(0.2)), b - db * ((b.dot(m) - s) / db.dot(m).max(0.2)));
+    let wide = (y - x).length();
+    if wide < 0.5 || (y - x).dot(b - a) <= 0.0 {
+        return None;
+    }
+    let across = roads::heading_of(y - x);
+    let mut segs = Vec::new();
+    let mut at = a;
+    let mut line = |segs: &mut Vec<Seg>, at: &mut DVec2, to: DVec2| {
+        if (to - *at).length() > 0.02 { segs.push(Seg { start: *at, heading: roads::heading_of(to - *at), length: (to - *at).length(), radius: 0.0 }) }
+        *at = to;
+    };
+    for (p, h, g) in [(x, roads::norm_deg(out_a + 180.0), across), (y, across, out_b)] {
+        let turn = roads::signed_deg(g - h).to_radians();
+        // (rounded as far as it is deep and half as wide)
+        let t = deep.min(wide * 0.5) * 0.98;
+        line(&mut segs, &mut at, p - roads::dir(h) * t);
+        if turn.abs() > 0.01 {
+            let r = t / (turn / 2.0).tan();
+            segs.push(Seg { start: at, heading: h, length: (r * turn).abs(), radius: r });
+        }
+        at = p + roads::dir(g) * t;
+    }
+    line(&mut segs, &mut at, b);
+    Some(segs)
+}
+
+/// The bends of a kerb tighter than the footway round it is wide: where each runs along the kerb
+/// (from, to), its radius, and how fast there is more room again beside it.
+pub(super) fn tight(segs: &[Seg], wide: f64) -> Vec<(f64, f64, f64, f64)> {
+    let mut run = 0.0;
+    let mut out = Vec::new();
+    for s in segs {
+        // (the footway lies to the right of the way round: inside a bend to the right)
+        if s.radius > 0.0 && s.radius < wide - 0.02 {
+            let turn = (s.length / s.radius).min(3.0);
+            out.push((run, run + s.length, s.radius, 1.0 / (turn / 2.0).tan().max(0.05)));
+        }
+        run += s.length;
+    }
+    out
+}
+
+/// A footway's profile (across, height, u, v) at `s` along a kerb, no wider than its bends leave room for.
+pub(super) fn mitred(p: Vec<(f64, f64, f64, f64)>, tight: &[(f64, f64, f64, f64)], s: f64) -> Vec<(f64, f64, f64, f64)> {
+    let most = tight.iter().map(|t| t.2 * 0.97 + (t.0 - s).max(s - t.1).max(0.0) * t.3).fold(f64::MAX, f64::min);
+    if p.iter().all(|q| q.0 <= most) {
+        return p;
+    }
+    let mut out = p.clone();
+    for i in 0..out.len() {
+        if p[i].0 <= most {
+            continue;
+        }
+        // (where the profile passes that width, on this side of the point)
+        let before = (0..i).rev().find(|j| p[*j].0 <= most).map(|j| (j, j + 1)).or_else(|| (i + 1..p.len()).find(|j| p[*j].0 <= most).map(|j| (j, j - 1)));
+        out[i] = match before {
+            Some((j, n)) => {
+                let t = ((most - p[j].0) / (p[n].0 - p[j].0)).clamp(0.0, 1.0);
+                (most, p[j].1 + (p[n].1 - p[j].1) * t, p[j].2 + (p[n].2 - p[j].2) * t, p[j].3 + (p[n].3 - p[j].3) * t)
+            }
+            None => (most, p[i].1, p[i].2, p[i].3),
+        };
+    }
+    out
+}

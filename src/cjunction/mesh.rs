@@ -173,6 +173,17 @@ impl Junction {
         let (u_t, u_f, v_m) = tex.as_ref().map(|t| (t.u_top, t.u_foot, t.v_per_m)).unwrap_or((0.0, 0.0, 0.5));
         for isl in &plan.islands {
             let ring = &isl.pts;
+            if let Some((i, run, nose)) = isl.strip && let Some(m) = &self.arms[i].profile.median {
+                let (a, reach) = (&self.arms[i], plan.arms[i].reach);
+                let at = |x: f64, s: f64| a.at(reach - s, -x);
+                for f in m.tongue(run, nose, 0.0, 1.0) {
+                    let p = f.p.map(|(x, s, z)| lift(at(x, s), z));
+                    let n = (at(f.n.0, f.n.1) - at(0.0, 0.0)).extend(f.n.2);
+                    let st = Stuff::Walk(f.texture.map(|file| FootTex { file, u_kerb: 0.0, u_outer: 0.0, u_top: 0.0, u_foot: 0.0, v_per_m: 1.0, gutter: 0.0 }));
+                    out.extend(facing(p, f.uv.map(|u| DVec2::new(u[0], u[1])), n, &st));
+                }
+                continue;
+            }
             if !isl.raised && !isl.area {
                 hatch(&mut out, ring, &|p| lift(p, PAINT_LIFT));
                 continue;

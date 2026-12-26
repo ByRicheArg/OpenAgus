@@ -151,6 +151,27 @@ pub struct Made {
     pub of: String,
     pub look: Look,
     pub left_hand: bool,
+    /// The grass on it, where the street's own footway has some (else one made here): its
+    /// picture, and how many metres that covers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turf: Option<(String, f64)>,
+}
+
+/// The grass of a street's own footway, for its boulevard: its picture's name in `dir`, and the
+/// metres it covers.
+fn turf(s: &Sli, look: &Look, dir: &Path) -> Option<(String, f64)> {
+    if look.top != Top::Grass { return None }
+    let names: Vec<String> = s.textures.iter().map(|t| t.name().replace('/', "\\")).collect();
+    let base = |n: &str| n.rsplit('\\').next().unwrap_or(n).to_lowercase();
+    // (made from photographs: a footway with a verge in it, or a verge of its own)
+    let photo = |n: &str| { let b = base(n); b.starts_with("oa_pasto") || b.strip_prefix("oa_vereda_").and_then(|r| r.rsplit('_').next()).is_some_and(|r| r.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('p')) };
+    if names.iter().any(|n| photo(n)) {
+        let f = crate::street_photo::lawn(dir)?;
+        return Some((f.file_name()?.to_string_lossy().to_string(), 4.0));
+    }
+    let i = names.iter().position(|n| { let b = base(n); !b.starts_with("om_") && ["gras", "pasto", "rasen", "wiese", "verge", "cesped"].iter().any(|w| b.contains(w)) })?;
+    let per = s.profiles.iter().filter(|p| p.tex == i).flat_map(|p| p.pts.windows(2)).filter(|w| (w[1].x - w[0].x).abs() > 0.4 && (w[1].u - w[0].u).abs() > 0.02).map(|w| ((w[1].x - w[0].x) / (w[1].u - w[0].u)).abs()).next().unwrap_or(4.0);
+    Some((names[i].clone(), per.clamp(1.0, 12.0)))
 }
 
 const TAG: &str = "openMapper boulevard: ";
@@ -169,6 +190,19 @@ pub fn made(roots: &Roots, rel: &str) -> Option<Made> {
     if !is_one(rel) { return None }
     let text = omsi_cfg::vfs::read_text(&find(roots, rel)?).ok()?;
     serde_json::from_str(text.lines().next()?.trim().strip_prefix(TAG)?).ok()
+}
+
+/// Types laid by an earlier version, whose grass is not yet their footway's, written again
+/// where they are. Which.
+pub fn regrown(roots: &Roots, rels: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for rel in rels {
+        let Some(m) = made(roots, rel).filter(|m| m.look.top == Top::Grass && m.turf.is_none()) else { continue };
+        let Some(new) = make(roots, &m.of, &m.look, m.left_hand).ok().filter(|n| !n.eq_ignore_ascii_case(rel) && made(roots, n).is_some_and(|m| m.turf.is_some())) else { continue };
+        let (Some(from), Some(to)) = (find(roots, &new), find(roots, rel)) else { continue };
+        if std::fs::read(from).ok().and_then(|b| crate::doc::safe::write_atomic(&to, &b).ok()).is_some() { out.push(rel.clone()) }
+    }
+    out
 }
 
 /// Where the road parts: what lies left of the first is kept, and right of the second.
@@ -342,13 +376,21 @@ pub fn make(roots: &Roots, rel: &str, look: &Look, left_hand: bool) -> anyhow::R
     if let Some(m) = made(roots, rel) { return make(roots, &m.of, look, m.left_hand) }
     let from = find(roots, rel).ok_or_else(|| anyhow::anyhow!("{rel} is not installed"))?;
     let s = Sli::from_bytes(&std::fs::read(&from)?);
-    let p = section(&s, look, left_hand).map_err(|e| anyhow::anyhow!(e))?;
+    let mut p = section(&s, look, left_hand).map_err(|e| anyhow::anyhow!(e))?;
     let dir = omsi_cfg::resolve_path(&roots.content, FOLDER);
     let tex_dir = dir.join("texture");
     std::fs::create_dir_all(&tex_dir)?;
     let textures = Textures::of(roots, &from);
     for t in &s.textures { textures.bring(t.name(), &tex_dir) }
     pictures(&tex_dir, look)?;
+    let turf = turf(&s, look, &tex_dir);
+    if let (Some((name, per)), Some(i)) = (&turf, p.textures.iter().position(|t| t.name() == "om_bv_grass.png")) {
+        let t = tex(&mut p, name, None);
+        for q in p.profiles.iter_mut().filter(|q| q.tex == i) {
+            q.tex = t;
+            for v in &mut q.pts { v.u *= 4.0 / per; v.v = 1.0 / per }
+        }
+    }
     let stem = crate::editable::safe_name(&Path::new(&rel.replace('\\', "/")).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "road".into()));
     let mut lines: Vec<String> = p.to_text().replace("\r\n", "\n").lines().map(str::to_string).collect();
     let more = format!("+ {} {:.1} m", tr("Boulevard", "Boulevard"), look.width);
@@ -357,7 +399,7 @@ pub fn make(roots: &Roots, rel: &str, look: &Look, left_hand: bool) -> anyhow::R
     } else {
         lines.splice(0..0, ["[friendlyname]".to_string(), format!("{stem} {more}"), String::new()]);
     }
-    let what = Made { of: rel.to_string(), look: *look, left_hand };
+    let what = Made { of: rel.to_string(), look: *look, left_hand, turf };
     let text = format!("{TAG}{}\n\n{}\n", serde_json::to_string(&what)?, lines.join("\n"));
     let bytes = omsi_cfg::encode_text(&text.replace('\n', "\r\n"));
     let key = format!("{:.0}{}{}{}", look.width * 10.0, ["g", "p", "b", "c"][look.top as usize], ["", "y", "w"][look.paint as usize], ["", "f", "r"][look.room as usize]) + &if (look.border - stone()).abs() > 0.005 { format!("e{:.0}", look.border * 100.0) } else { String::new() };

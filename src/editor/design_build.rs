@@ -945,7 +945,7 @@ fn dead_end_cap(roots: &crate::install::Roots, map: &str, spec: &RoadSpec, x_sig
     };
     let raised = fl > 0.0 || fr > 0.0;
     // (a file name for the same end, the same files)
-    let key = format!("{:?}{x_sign}{:.2}{:.2}{:.2}{:?}{:?}{:?}{:?}", spec.name, xl, xr, spec.kerb, (fl, fr), vs, spec.footway_tex, spec.roadway_tex);
+    let key = format!("surface{:?}{x_sign}{:.2}{:.2}{:.2}{:?}{:?}{:?}{:?}", spec.name, xl, xr, spec.kerb, (fl, fr), vs, spec.footway_tex, spec.roadway_tex);
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in key.bytes() {
         h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
@@ -1060,7 +1060,7 @@ fn dead_end_cap(roots: &crate::install::Roots, map: &str, spec: &RoadSpec, x_sig
             }
         }
     }
-    let src = crate::editable::Source { name: "Street end".into(), model, abs_height: true, ..Default::default() };
+    let src = crate::editable::Source { name: "Street end".into(), model, abs_height: true, extra: "[surface]\n\n".into(), ..Default::default() };
     crate::editable::save(roots, &rel, &src).ok()?;
     Some(rel)
 }

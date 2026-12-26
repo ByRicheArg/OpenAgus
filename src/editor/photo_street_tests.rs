@@ -174,3 +174,94 @@ fn own_road_types_are_used_where_they_fit() {
     assert!(rep.own > 10 && rep.types > 0, "{} own, {} made", rep.own, rep.types);
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// What openOMSI's wheels stand on over an object at `at` of its frame: only the first mesh of
+/// an object that says `[surface]`, probed as the game does.
+pub(crate) fn wheel(content: &std::path::Path, rel: &str, at: DVec2) -> Option<f32> {
+    let sco = omsi_cfg::resolve_path(content, rel);
+    let o = omsi_scenery::SceneryObject::load(&sco).ok()?;
+    if !o.surface { return None }
+    let text = omsi_cfg::decode_text(&std::fs::read(&sco).ok()?).to_string();
+    let first = text.lines().skip_while(|l| l.trim() != "[mesh]").nth(1)?.trim().to_string();
+    let m = omsi_o3d::load_mesh(&sco.with_file_name("model").join(first)).ok()?;
+    let mut s = omsi_geometry::TileSurface::new(64);
+    s.add_drive_mesh(&omsi_geometry::mesh_from_o3d(&m), &glam::Mat4::IDENTITY, DVec3::new(150., 150., 0.), 0, 0);
+    s.finish();
+    s.drive.probe(150. + at.x as f32, 150. + at.y as f32, 1.0).below
+}
+
+#[test]
+fn buses_roll_on_every_junction_the_street_maker_lays() {
+    let (mut ed, mut a, d, _) = built("wheels", &blocks(rn::Region::Argentina), true);
+    let content = d.join("content");
+    let plates = |ed: &Editor| -> Vec<(String, DVec2)> { ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().map(move |o| (o.file.clone(), tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])))).filter(|o| { let f = o.0.to_lowercase(); f.contains("\\cj_") || f.contains("rn_end_") || is_own_junction(&o.0) }).collect() };
+    let all = plates(&ed);
+    assert!(all.iter().filter(|o| !o.0.contains("rn_end_")).count() >= 12, "{}", all.len());
+    for (f, p) in &all {
+        let at = if f.contains("rn_end_") { DVec2::new(0.3, 0.4) } else { DVec2::ZERO };
+        assert!(wheel(&content, f, at).is_some_and(|z| z.abs() < 0.3), "{f} at {p:?}: {:?}", wheel(&content, f, at));
+    }
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        for (n, c) in [("gen_bv1", (440., 160.)), ("gen_bv2", (440., 60.))] {
+            super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/{n}.png"), DVec3::new(c.0, c.1, 0.), 45.0, 0.0, 55.0, 13.0);
+        }
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/gen_near.png"), DVec3::new(440., 172., 0.5), 14.0, 25.0, 18.0, 13.0);
+    }
+    // a map of before: mended when it is opened, once
+    let cj: Vec<_> = all.iter().filter(|o| !is_own_junction(&o.0)).map(|o| omsi_cfg::resolve_path(&content, &o.0)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    for f in &cj {
+        let t = omsi_cfg::decode_text(&std::fs::read(f).unwrap()).replace("[surface]", "");
+        std::fs::write(f, t).unwrap();
+    }
+    assert!(all.iter().any(|o| !is_own_junction(&o.0) && wheel(&content, &o.0, DVec2::ZERO).is_none()));
+    let roots = a.roots();
+    assert_eq!(crate::cjunction::map::mend(&roots, &mut a, ed.doc.as_ref().unwrap(), None), cj.len());
+    assert_eq!(crate::cjunction::map::mend(&roots, &mut a, ed.doc.as_ref().unwrap(), None), 0);
+    for (f, _) in &all {
+        assert!(wheel(&content, f, if f.contains("rn_end_") { DVec2::new(0.3, 0.4) } else { DVec2::ZERO }).is_some(), "{f}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A boulevard laid on a street with grass in its footway has that grass; one of an earlier
+/// version gets it when its map is opened, and its ends rounded at the junctions.
+#[test]
+fn a_boulevard_has_the_grass_of_its_streets_footway() {
+    use crate::boulevard::{self, Look};
+    let (mut ed, mut a, d, _) = built("turf", &blocks(rn::Region::Argentina), true);
+    let content = d.join("content");
+    let roots = a.roots();
+    let files: std::collections::BTreeSet<String> = ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.splines.iter()).map(|s| s.file.clone()).collect();
+    let textures = |f: &str| crate::sli::Sli::from_bytes(&std::fs::read(omsi_cfg::resolve_path(&content, f)).unwrap()).textures.iter().map(|t| t.name().to_lowercase()).collect::<Vec<_>>();
+    let green = files.iter().filter(|f| boulevard::made(&roots, f).is_none()).find_map(|f| { let t = textures(f); t.iter().any(|n| n.starts_with("oa_pasto") || (n.starts_with("oa_vereda") && n.contains('p') && n.rsplit('_').next().unwrap().contains('p'))).then(|| boulevard::make(&roots, f, &Look { width: 3.0, ..Default::default() }, false).ok()).flatten().map(|b| (f.clone(), b)) });
+    let (of, with) = green.expect("a street with grass that takes a boulevard");
+    assert!(textures(&with).iter().any(|n| n == "oa_pasto_isla.dds"), "{with}: {:?}", textures(&with));
+    assert!(content.join("Splines/openMapper/Boulevard/texture/oa_pasto_isla.dds").is_file());
+    // (as an earlier version wrote it)
+    let path = omsi_cfg::resolve_path(&content, &with);
+    let old = omsi_cfg::decode_text(&std::fs::read(&path).unwrap()).to_string();
+    let mut made = boulevard::made(&roots, &with).unwrap();
+    assert!(made.of == of && made.turf.is_some());
+    made.turf = None;
+    let first = old.lines().next().unwrap().to_string();
+    let bare = old.replace(&first, &format!("openMapper boulevard: {}", serde_json::to_string(&made).unwrap())).replace("oa_pasto_isla.dds", "om_bv_grass.png");
+    std::fs::write(&path, omsi_cfg::encode_text(&bare)).unwrap();
+    assert_eq!(boulevard::regrown(&roots, std::slice::from_ref(&with)), vec![with.clone()]);
+    assert!(boulevard::made(&roots, &with).unwrap().turf.is_some());
+    assert!(boulevard::regrown(&roots, std::slice::from_ref(&with)).is_empty());
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        let at = DVec3::new(255., 160., 0.);
+        ed.set_tool(Tool::Roads);
+        ed.boulevard.on = true;
+        ed.boulevard.look = Look { width: 1.2, ..Default::default() };
+        ed.cursor = Some(at);
+        ed.boulevard_click(&mut a, &Library::default());
+        settle(&mut ed, &mut a);
+        settle(&mut ed, &mut a);
+        ed.boulevard.on = false;
+        ed.set_tool(Tool::Select);
+        ed.select(None);
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/turf.png"), at, 24.0, 60.0, 30.0, 13.0);
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

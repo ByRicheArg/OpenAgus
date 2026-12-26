@@ -540,7 +540,7 @@ fn object_rel(doc: &Document, j: &Junction, asphalt: Option<&std::path::Path>) -
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     // Include the mesh revision so regenerating a map picks up new footway geometry.
-    "kerb-offset-v2".hash(&mut h);
+    "surface-v3".hash(&mut h);
     serde_json::to_string(j).unwrap_or_default().hash(&mut h);
     asphalt.map(|p| p.display().to_string()).hash(&mut h);
     let name = format!("cj_{:012x}", h.finish() & 0xffff_ffff_ffff);
@@ -558,6 +558,42 @@ pub fn write_object(roots: &Roots, doc: &Document, j: &Junction, asphalt: Option
     }
     write_at(roots, &rel, j, asphalt)?;
     Ok(rel)
+}
+
+/// The junctions of this kind on a map made before they said that wheels roll on them
+/// (`[surface]`), written again where they are, their roads' medians ended as now. How many.
+pub fn mend(roots: &Roots, assets: &mut Assets, doc: &Document, asphalt: Option<&std::path::Path>) -> usize {
+    let files: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| o.file.to_lowercase().starts_with("sceneryobjects\\openmapper\\")).map(|o| o.file.clone()).collect();
+    let mut n = 0;
+    for rel in files {
+        let sco = omsi_cfg::resolve_path(&roots.content, &rel);
+        let end = sco.file_name().is_some_and(|f| f.to_string_lossy().starts_with("rn_end_"));
+        if !end && !Junction::spec_path(&sco).is_file() {
+            continue;
+        }
+        let Some(text) = std::fs::read(&sco).ok().map(|b| omsi_cfg::decode_text(&b).to_string()) else { continue };
+        if text.lines().any(|l| l.trim().eq_ignore_ascii_case("[surface]")) {
+            continue;
+        }
+        let again = Junction::read(&sco).is_some_and(|mut j| {
+            for a in &mut j.arms {
+                // (which way the road lay is known by its lanes)
+                let Some(m) = assets.spline_wait(&a.road, 2000) else { continue };
+                let same = |p: &Profile| p.lanes.len() == a.profile.lanes.len() && p.lanes.iter().zip(&a.profile.lanes).all(|(x, y)| (x.x - y.x).abs() < 0.02 && x.way == y.way);
+                let looks: Vec<Profile> = [(false, false), (true, false), (false, true), (true, true)].into_iter().map(|(i, m2)| Profile::read(&m, i, m2)).filter(|p| same(p)).collect();
+                a.profile.median = looks.into_iter().next().and_then(|p| p.median);
+            }
+            write_at(roots, &rel, &j, asphalt).map_err(|e| log::warn!("{rel}: {e}")).is_ok()
+        });
+        // (one that cannot be made again gets the line alone)
+        let done = again || crate::doc::safe::write_atomic(&sco, &omsi_cfg::encode_text(&format!("{}\r\n[surface]\r\n\r\n", text.trim_end()))).is_ok();
+        n += usize::from(done);
+    }
+    if n > 0 {
+        crate::hot::own_change();
+        log::info!("{n} junctions made to be driven on");
+    }
+    n
 }
 
 /// The folder saved junctions are kept in, under the content folder.
@@ -637,7 +673,10 @@ fn write_at(roots: &Roots, rel: &str, j: &Junction, asphalt: Option<&std::path::
             }
         }
     }
-    let mut extra = j.helper_lines(&plan);
+    // (part of the ground: openOMSI and OMSI let wheels roll only on objects that say so; without
+    // it a bus fell through onto the terrain)
+    let mut extra = String::from("[surface]\n\n");
+    extra.push_str(&j.helper_lines(&plan));
     extra.push_str(&Junction::path_lines(&j.paths(&plan)));
     extra.push_str(&j.light_lines(&plan));
     let name = if j.name.trim().is_empty() { format!("{} ({})", tr("Junction", "Перекрёсток"), j.arms.len()) } else { j.name.clone() };

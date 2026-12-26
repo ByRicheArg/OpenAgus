@@ -119,6 +119,17 @@ impl Editor {
         (pts.len() >= 2).then_some(Street { pieces, closed, pts, len, half, z })
     }
 
+    /// The level crossings on a street: from where to where along it.
+    fn gates_on(&self, st: &Street) -> Vec<(f64, f64)> {
+        let mut at = 0.0;
+        let mut out = Vec::new();
+        for s in st.pieces.iter().filter_map(|p| self.doc.as_ref()?.spline(p.0, p.1)) {
+            if crate::level_crossing::inside(&s.file) { out.push((at, at + s.length)) }
+            at += s.length;
+        }
+        out
+    }
+
     /// The roads that come within `reach` of any of the places.
     fn streets_near(&self, assets: &mut Assets, places: &[DVec2], reach: f64) -> Vec<Street> {
         let Some(doc) = self.doc.as_ref() else { return Vec::new() };
@@ -392,13 +403,19 @@ impl Editor {
             let mut runs: Vec<(usize, f64, f64, bool, bool)> = Vec::new();
             for (&i, s) in &spans {
                 let st = &streets[i];
+                let gates = self.gates_on(st);
                 let clear = |from: f64, sign: f64| -> Result<(f64, bool), (DVec2, bool)> {
                     let most = if st.closed { st.len * 0.5 } else if sign > 0.0 { st.len - from } else { from };
+                    // (up to a level crossing at the most, whose edge is this place's then)
+                    let gate = gates.iter().map(|g| if sign > 0.0 { g.0 - from } else { from - g.1 }).filter(|d| *d > 0.3).min_by(f64::total_cmp);
                     if most < 1.6 {
                         return Ok((from + sign * most, false));
                     }
                     let mut t: f64 = if alone { here[0].need } else { 5.0 };
                     while t < 90.0 {
+                        if gate.is_some_and(|g| t >= g - 0.6) {
+                            return Ok((from + sign * gate.unwrap(), true));
+                        }
                         if t > most - 0.6 {
                             let end = st.at(from + sign * most).0;
                             return Err((end, true));
@@ -415,6 +432,9 @@ impl Editor {
                         t += 0.5;
                     }
                     let t = if alone { t } else { (t + 2.0).min(most - 0.6) };
+                    if let Some(g) = gate.filter(|g| t >= *g - 0.6) {
+                        return Ok((from + sign * g, true));
+                    }
                     // (another meeting on it before that: of this place too)
                     for m in &meets {
                         for (j, s) in &m.on {
@@ -636,10 +656,10 @@ impl Editor {
             }
             let arm = |s: Option<Side>| s.map(|s| crate::junction::Arm { key: s.0, id: s.1, at_end: s.2 });
             let arms = [arm(out[0]), arm(out[1])];
-            lines.push(merged::Line { file: sp.file.clone(), mirror, segs, z, open: [arms[0].is_some(), arms[1].is_some()], arms, pulls: Default::default(), median: false, chamfer: 0.0 });
+            lines.push(merged::Line { file: sp.file.clone(), mirror, segs, z, open: [arms[0].is_some(), arms[1].is_some()], arms, pulls: Default::default(), median: false, chamfer: 0.0, turns: [None; 2] });
         }
         medians.set(assets, &mut lines);
-        match merged::make(doc, assets, content, asphalt.as_deref(), &lines) {
+        match merged::make(doc, assets, content, asphalt.as_deref(), &lines, &Default::default()) {
             Ok(_) => {
                 if follow {
                     let arms: Vec<crate::junction::Arm> = lines.iter().flat_map(|l| l.arms).flatten().collect();
@@ -983,7 +1003,7 @@ pub(super) fn roads_through(doc: &Document, through: &[[(Option<Side>, f64); 2]]
         }
         let z = |s: Side| crate::roundabout::back_along(doc, s, 0.0).map(|p| p.0.z).unwrap_or(0.0);
         let h = a.or(b).map(|x| z(x.0)).unwrap_or(0.0);
-        out.push(merged::Line { file, mirror, segs, z: (h, h), arms: [None; 2], open: [a.is_some(), b.is_some()], pulls: Default::default(), median: false, chamfer: 0.0 });
+        out.push(merged::Line { file, mirror, segs, z: (h, h), arms: [None; 2], open: [a.is_some(), b.is_some()], pulls: Default::default(), median: false, chamfer: 0.0, turns: [None; 2] });
     };
     for [a, b] in through {
         one(a.0.map(|s| (s, a.1)), b.0.map(|s| (s, b.1)));

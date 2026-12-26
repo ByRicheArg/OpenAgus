@@ -173,6 +173,9 @@ pub struct PlanIsland {
     pub area: bool,
     pub surface: Option<String>,
     pub source: Source,
+    /// The road's own median carried on: the arm, how far it runs in from the arm's end, and how
+    /// long its rounded end is (m).
+    pub strip: Option<(usize, f64, f64)>,
 }
 
 /// A way through the junction from a lane coming in to a lane going out.
@@ -782,7 +785,7 @@ impl Junction {
         let n = self.arms.len();
         for isl in &self.islands {
             if isl.pts.len() >= 3 {
-                plan.islands.push(PlanIsland { pts: rounded(&isl.pts, isl.round), raised: isl.raised, area: !isl.raised && isl.area, surface: isl.surface.clone(), source: Source::Drawn(isl.id) });
+                plan.islands.push(PlanIsland { pts: rounded(&isl.pts, isl.round), raised: isl.raised, area: !isl.raised && isl.area, surface: isl.surface.clone(), source: Source::Drawn(isl.id), strip: None });
             }
         }
         for c in &self.crossings {
@@ -803,12 +806,12 @@ impl Junction {
                         let (k0, k1) = (half * n / 2, (half + 1) * n / 2);
                         let mut pts = circle(inner, k0, k1, n);
                         pts.extend(circle(inner - apron, k0, k1, n).into_iter().rev());
-                        plan.islands.push(PlanIsland { pts, raised: false, area: true, surface: r.apron_surface.clone(), source: Source::Middle });
+                        plan.islands.push(PlanIsland { pts, raised: false, area: true, surface: r.apron_surface.clone(), source: Source::Middle, strip: None });
                     }
                 }
                 let mut pts = circle(inner - apron, 0, n - 1, n);
                 pts.dedup();
-                plan.islands.push(PlanIsland { pts, raised: !r.flat, area: r.flat, surface: r.island.clone(), source: Source::Middle });
+                plan.islands.push(PlanIsland { pts, raised: !r.flat, area: r.flat, surface: r.island.clone(), source: Source::Middle, strip: None });
             } else {
                 plan.problems.push(tr("The ring is wider than the roundabout: no room for its middle island", "Кольцо шире развязки: нет места для центрального островка").to_string());
             }
@@ -829,6 +832,27 @@ impl Junction {
             let (Some(lm), Some(hm)) = (ap.mouth_of(lg), ap.mouth_of(hg)) else { continue };
             let edges = |t: f64| (ap.lane_x(lg, lm, t) + ap.gate[lg].width / 2.0 + ISLAND_MARGIN, ap.lane_x(hg, hm, t) - ap.gate[hg].width / 2.0 - ISLAND_MARGIN);
             let gap = |t: f64| { let (l, h) = edges(t); h - l };
+            // (a road with a median, its lanes as they are: the median itself, ended round before
+            // the crossing or the corner)
+            if let (Some(m), None) = (&a.profile.median, &self.ring) {
+                let as_road = ap.ts(ap.gate_t, ap.reach).iter().all(|t| { let (p, q) = (edges(*t), edges(ap.reach)); (p.0 - q.0).abs() < 0.15 && (p.1 - q.1).abs() < 0.15 });
+                if as_road {
+                    let to = ap.crosswalk.map(|c| c.1 + 0.05).unwrap_or((ap.gate_t - 1.0).max(ap.corner_t.0.min(ap.corner_t.1)).max(0.5));
+                    let room = ap.reach - to;
+                    if room > 0.2 {
+                        let nose = crate::junction::median::nose(m.half, ap.crosswalk.is_some()).min(room);
+                        let run = room - nose;
+                        // (its outline: the arm looks out, the median in)
+                        let at = |x: f64, s: f64| a.at(ap.reach - s, -(m.mid + x));
+                        let mut pts = vec![at(-m.half, 0.0), at(-m.half, run)];
+                        pts.extend((1..16).map(|i| { let t = std::f64::consts::PI * i as f64 / 16.0; at(-m.half * t.cos(), run + nose * t.sin()) }));
+                        pts.extend([at(m.half, run), at(m.half, 0.0)]);
+                        dedup_ring(&mut pts);
+                        plan.islands.push(PlanIsland { pts, raised: true, area: false, surface: None, source: Source::Splitter(a.id), strip: Some((i, run, nose)) });
+                    }
+                    continue;
+                }
+            }
             if gap(ap.gate_t) < 0.6 {
                 continue;
             }
@@ -861,7 +885,7 @@ impl Junction {
                 if ring.len() >= 3 {
                     // (a mini roundabout's: painted)
                     let raised = !self.ring.as_ref().is_some_and(|r| r.flat);
-                    plan.islands.push(PlanIsland { pts: rounded(&ring, 0.4), raised, area: false, surface: None, source: Source::Splitter(a.id) });
+                    plan.islands.push(PlanIsland { pts: rounded(&ring, 0.4), raised, area: false, surface: None, source: Source::Splitter(a.id), strip: None });
                 }
             }
         }
@@ -920,7 +944,7 @@ impl Junction {
                             let u = (kerb_pt - far).normalize();
                             plan.crossings.push(PlanCrossing { a: far - u * 1.2, b: kerb_pt + u * 1.0, width: self.crosswalk_width });
                         }
-                        plan.islands.push(PlanIsland { pts: rounded(&ring, 0.6), raised: true, area: false, surface: None, source: Source::Slip(a.id) });
+                        plan.islands.push(PlanIsland { pts: rounded(&ring, 0.6), raised: true, area: false, surface: None, source: Source::Slip(a.id), strip: None });
                     } else {
                         plan.problems.push(small);
                     }

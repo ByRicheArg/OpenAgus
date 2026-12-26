@@ -1,0 +1,5 @@
+01-bifurcacion.jpg	El boulevard finito ahora sigue por el medio hasta el triángulo de pasto
+02-puntas.jpg	Las puntas terminan redondeadas, con su cordón
+03-darsena.jpg	Dársena para girar a la izquierda en un cruce de calles corridas, con flechas y semáforo
+04-vias-y-paralelas.jpg	Cruces donde hay poco lugar: al lado de un paso a nivel y con dos calles paralelas
+05-pasto.jpg	El boulevard usa el mismo pasto que la vereda de la calle

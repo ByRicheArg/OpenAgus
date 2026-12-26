@@ -5,7 +5,8 @@
 use super::lane_buttons::Span;
 use super::*;
 use crate::boulevard::{self, Look, Top};
-use crate::junction::{TurnLane, DEFAULT_STORAGE, DEFAULT_TAPER};
+use crate::junction::{merged, TurnLane, DEFAULT_STORAGE, DEFAULT_TAPER};
+use crate::roads::Seg;
 use crate::signal_plan::{Choice, Template, Times};
 
 /// What a click does.
@@ -46,6 +47,11 @@ impl Default for Tool {
 
 /// How near a street's end a click is for that junction (m).
 const REACH: f64 = 90.0;
+
+/// The signal plan a lane for turning left brings: an arrow of its own for it.
+fn arrow_plan(arms: usize) -> Choice {
+    Choice { template: if arms == 3 { Template::TeeThree } else { Template::ProtectedTurn }, times: Times { greens: Vec::new(), yellow: 3.0, all_red: 2.0, red_yellow: 2.0 } }
+}
 
 impl Editor {
     fn boulevard_span(&self) -> Span {
@@ -155,14 +161,14 @@ impl Editor {
 
     /// The junction a click on a street is for (the nearer end of its section), and the heading
     /// of the street out of it.
-    fn junction_beside(&self, assets: &mut Assets, c: DVec2) -> Option<(TileKey, i64, f64, f64)> {
+    fn junction_beside(&self, assets: &mut Assets, c: DVec2) -> Option<(TileKey, i64, f64, f64, DVec2)> {
         let s = self.section_at(assets, c)?;
         let (first, last) = (s.line.first()?.truncate(), s.line.last()?.truncate());
         let long: f64 = s.line.windows(2).map(|w| (w[1] - w[0]).length()).sum();
         let ends = if (first - c).length() < (last - c).length() { [first, last] } else { [last, first] };
         for (n, e) in ends.into_iter().enumerate() {
             if n > 0 || (e - c).length() > REACH.max(long * 0.6) { break }
-            let mut best: Option<(f64, TileKey, i64, f64)> = None;
+            let mut best: Option<(f64, TileKey, i64, f64, DVec2)> = None;
             for id in self.own_plates() {
                 for a in self.arms_of_plate(assets, id) {
                     if !s.ids.contains(&a.id) { continue }
@@ -173,11 +179,11 @@ impl Editor {
                     let d = (p - e).length();
                     if d < 3.0 && best.is_none_or(|b| d < b.0) {
                         let k = doc.tiles.iter().find(|(_, t)| t.tile.objects.iter().any(|o| o.id == id)).map(|t| *t.0)?;
-                        best = Some((d, k, id, roads::norm_deg(h)));
+                        best = Some((d, k, id, roads::norm_deg(h), p));
                     }
                 }
             }
-            if let Some((_, k, id, h)) = best { return Some((k, id, h, long)) }
+            if let Some((_, k, id, h, p)) = best { return Some((k, id, h, long, p)) }
         }
         None
     }
@@ -185,12 +191,16 @@ impl Editor {
     /// The lane for turning left on the street clicked, before the junction it is nearest: made,
     /// or taken away where there is one.
     fn turn_click(&mut self, assets: &mut Assets, c: DVec2) {
-        let Some((k, id, out, long)) = self.junction_beside(assets, c) else {
+        let Some((k, id, out, long, end)) = self.junction_beside(assets, c) else {
             return self.error(tr("Click on a street with a boulevard, near the junction where they turn", "Click on a street with a boulevard, near the junction where they turn").to_string());
         };
         let Some(content) = self.content_dir.clone() else { return };
         let Some(file) = self.doc.as_ref().and_then(|d| d.object(k, id)).map(|o| o.file.clone()) else { return };
         let mut new = self.junction_options.get(&id).cloned().unwrap_or_else(|| crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &file)));
+        let room = (long * 0.42).clamp(16.0, DEFAULT_TAPER + DEFAULT_STORAGE);
+        let k2 = room / (DEFAULT_TAPER + DEFAULT_STORAGE);
+        let size = ((DEFAULT_TAPER * k2 * 0.8).max(10.0), (DEFAULT_STORAGE * k2 * 1.2).max(6.0));
+        if crate::junction::merged::is_merged(&omsi_cfg::resolve_path(&content, &file)) { return self.joint_turn_click(assets, (k, id), end, size) }
         let apart = |a: f64, b: f64| roads::signed_deg(a - b).abs();
         if new.turns.iter().any(|t| apart(t.out, out) < 25.0 && t.has_lane()) {
             new.turns.retain(|t| apart(t.out, out) >= 25.0);
@@ -200,10 +210,8 @@ impl Editor {
             return self.toast(tr("The lane for turning left is taken away", "The lane for turning left is taken away"));
         }
         // (a short block: no more than two fifths of it, so that both its ends can have one)
-        let room = (long * 0.42).clamp(16.0, DEFAULT_TAPER + DEFAULT_STORAGE);
-        let k2 = room / (DEFAULT_TAPER + DEFAULT_STORAGE);
         new.turns.retain(|t| apart(t.out, out) >= 25.0);
-        new.turns.push(TurnLane { out, taper: (DEFAULT_TAPER * k2 * 0.8).max(10.0), storage: (DEFAULT_STORAGE * k2 * 1.2).max(6.0) });
+        new.turns.push(TurnLane { out, taper: size.0, storage: size.1 });
         // (the boulevard opens at a junction where people turn)
         if new.median.is_some() {
             let arms = self.junction_arms(k, id);
@@ -213,18 +221,113 @@ impl Editor {
         if self.boulevard.lights && arms >= 3 {
             if !new.lights { new.look = self.medians.look.clone() }
             new.lights = true;
-            if new.plan.is_none() { new.plan = Some(Choice { template: if arms == 3 { Template::TeeThree } else { Template::ProtectedTurn }, times: Times { greens: Vec::new(), yellow: 3.0, all_red: 2.0, red_yellow: 2.0 } }) }
+            if new.plan.is_none() { new.plan = Some(arrow_plan(arms)) }
         }
         self.set_junction_options(id, new);
         self.select(None);
         self.toast(tr("Lane for turning left made: click again to take it away", "Lane for turning left made: click again to take it away"));
     }
 
+    /// The same at a junction of several joined into one, whose roads are lines through it: the
+    /// lane is kept with the line that ends at `end`.
+    fn joint_turn_click(&mut self, assets: &mut Assets, (k, id): (TileKey, i64), end: DVec2, size: (f64, f64)) {
+        let (Some(content), Some(o)) = (self.content_dir.clone(), self.doc.as_ref().and_then(|d| d.object(k, id)).cloned()) else { return };
+        let path = omsi_cfg::resolve_path(&content, &o.file);
+        let Some(at) = self.doc.as_ref().map(|d| d.object_world(k, &o, true)) else { return };
+        let lines = merged::read(&path, at, o.rot[0]);
+        let mut new = crate::junction::Options::read(&path);
+        let has = super::nodes::line_at(&lines, end).is_some_and(|(i, e)| lines[i].turns[e].is_some());
+        let others = lines.iter().flat_map(|l| l.turns).flatten().count() - usize::from(has);
+        if has {
+            // (the lights that came with it go with the last of them)
+            if others == 0 { (new.lights, new.plan) = (false, None) }
+        } else if self.boulevard.lights {
+            if !new.lights { new.look = self.medians.look.clone() }
+            new.lights = true;
+            if new.plan.is_none() { new.plan = Some(arrow_plan(self.arms_of_plate(assets, id).len())) }
+        }
+        self.medians.asked_turns.insert(id, (end, (!has).then_some(size)));
+        self.set_junction_options(id, new);
+        self.select(None);
+        if has {
+            self.toast(tr("The lane for turning left is taken away", "The lane for turning left is taken away"));
+        } else {
+            self.toast(tr("Lane for turning left made: click again to take it away", "Lane for turning left made: click again to take it away"));
+        }
+    }
+
+    /// The options a joint junction is made again with: its lights, as asked for or as it had them.
+    pub(super) fn joint_options(&mut self, content: &std::path::Path, (k, id): (TileKey, i64)) -> crate::junction::Options {
+        let had = self.doc.as_ref().and_then(|d| d.object(k, id)).map(|o| crate::junction::Options::read(&omsi_cfg::resolve_path(content, &o.file))).unwrap_or_default();
+        let mut o = self.pending_options.remove(&id).unwrap_or(had);
+        if o.lights && o.plan.is_none() {
+            o.plan = Some(Choice { template: Template::TwoPhase, times: Times { greens: Vec::new(), yellow: 3.0, all_red: 2.0, red_yellow: 2.0 } });
+        }
+        o
+    }
+
+    /// The road that ends at `end` cut back for a turning lane (`size`: its taper and storage)
+    /// and its line through the joint junction carried on to it; or the lane given back to it.
+    pub(super) fn fit_joint_turn(&mut self, assets: &mut Assets, lines: &mut [merged::Line], end: DVec2, size: Option<(f64, f64)>) -> Result<(), String> {
+        let gone = || tr("Click on a street with a boulevard, near the junction where they turn", "Click on a street with a boulevard, near the junction where they turn").to_string();
+        let (i, e) = super::nodes::line_at(lines, end).ok_or_else(gone)?;
+        let doc = self.doc.as_mut().ok_or_else(gone)?;
+        let (key, id, at_end) = selection::free_end_at(doc, end).ok_or_else(gone)?;
+        let mut arm = crate::junction::Arm { key, id, at_end };
+        let turned = |v: &[Seg]| if e == 0 { v.iter().rev().map(roads::reverse).collect::<Vec<_>>() } else { v.to_vec() };
+        let mut segs = turned(&lines[i].segs);
+        let history = &mut self.history;
+        match size {
+            Some((taper, storage)) => {
+                crate::junction::turning_fits(doc, assets, &arm).map_err(|e| e.to_string())?;
+                // (there must be a street to turn into)
+                let left = if doc.global.left_hand_traffic { -1.0 } else { 1.0 };
+                let into = segs.last().map(|s| s.end_heading() + 180.0).unwrap_or(0.0);
+                let outs = lines.iter().enumerate().flat_map(|(n, l)| [(n, 0, l.segs[0].heading + 180.0), (n, 1, l.segs[l.segs.len() - 1].end_heading())]).filter(|(n, x, _)| lines[*n].open[*x]);
+                if !outs.map(|o| roads::signed_deg(o.2 - into) * left).any(|t| t < -40.0 && t > -150.0) {
+                    return Err(tr("There is no street to turn into on that side", "There is no street to turn into on that side").to_string());
+                }
+                let long = taper + storage;
+                if super::helpers::reach_along(doc, key, id, at_end) < long + 5.0 {
+                    return Err(tr("The road is too short before the junction for the turning lane", "Дорога перед перекрёстком слишком короткая для полосы поворота").to_string());
+                }
+                for k in doc.tiles.keys().copied().collect::<Vec<_>>() { history.touch_tile(doc, k) }
+                let cut = doc.trim(key, id, at_end, long).ok_or_else(gone)?;
+                arm = crate::junction::Arm { key: cut.0, id: cut.1, at_end: cut.2 };
+                let m = crate::junction::corners::mouth(doc, assets, &arm).ok_or_else(gone)?;
+                let to = m.end.truncate();
+                let mouth = to - roads::dir(m.out) * long;
+                let off = segs.last().map_or(0.0, |s| (s.end() - mouth).length());
+                if off > 0.03 {
+                    let back = (off * 4.0 + 6.0).min(roads::total_length(&segs) * 0.5);
+                    segs = super::nodes::bent(&segs, back, mouth, m.out, 0.0).ok_or_else(gone)?;
+                }
+                segs.extend(roads::straight(mouth, to));
+                if e == 0 { lines[i].z.0 = m.end.z } else { lines[i].z.1 = m.end.z }
+                lines[i].turns[e] = Some((taper, storage));
+                lines[i].median = false;
+            }
+            None => {
+                let Some((taper, storage)) = lines[i].turns[e].take() else { return Ok(()) };
+                let mut left = roads::total_length(&segs) - taper - storage;
+                segs = segs.iter().filter_map(|s| { let t = left.min(s.length); left -= t; (t > 0.02).then(|| s.piece(0.0, t)) }).collect();
+                crate::junction::carry_on(doc, &mut arm, taper + storage, &mut |d, k| history.touch_tile(d, k));
+                let m = crate::junction::corners::mouth(doc, assets, &arm).ok_or_else(gone)?;
+                if let Some(s) = segs.last().copied() && (s.end() - m.end.truncate()).length() > 0.03 {
+                    segs = super::nodes::bent(&segs, 6.0f64.min(roads::total_length(&segs) * 0.5), m.end.truncate(), m.out, 0.0).ok_or_else(gone)?;
+                }
+                if e == 0 { lines[i].z.0 = m.end.z } else { lines[i].z.1 = m.end.z }
+            }
+        }
+        lines[i].segs = turned(&segs);
+        Ok(())
+    }
+
     /// The street under the cursor, with what a click would do.
     pub(super) fn boulevard_extras(&self, x: &mut FrameExtras, cam: &crate::camera::Camera, assets: &mut Assets) {
         let Some(c) = self.cursor.filter(|_| self.cursor_in_view).map(|c| c.truncate()) else { return };
         if self.boulevard.does == Does::Turn {
-            let Some((_, _, out, long)) = self.junction_beside(assets, c) else { return };
+            let Some((_, _, out, long, _)) = self.junction_beside(assets, c) else { return };
             let Some(s) = self.section_at(assets, c) else { return };
             let (first, last) = (s.line[0], s.line[s.line.len() - 1]);
             let from_first = (first.truncate() - c).length() < (last.truncate() - c).length();

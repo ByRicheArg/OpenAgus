@@ -6729,3 +6729,8 @@ Pass on the objects of mods that one has and the other lacks	Pasar los objetos d
 Pass on the mods' objects somebody lacks: only those placed on the map, a little at a time, without touching what is installed. Untick it if you use paid add-ons: each has to buy those.	Pasa los objetos de mods que le faltan a alguno: solo los que están puestos en el mapa, de a poco y sin tocar lo que cada uno tiene instalado. Destildalo si usás complementos pagos: esos los tiene que comprar cada uno.
 Bringing objects of mods you have not installed, a little at a time: {n} to go	Trayendo de a poco los objetos de mods que no tenés instalados: faltan {n}
 Objects of mods: {in} came, {out} went	Objetos de mods: llegaron {in}, salieron {out}
+Boulevards' ends rounded	Puntas de los boulevares redondeadas
+Boulevards' ends at the junctions rounded	Puntas de los boulevares redondeadas en los cruces
+Junctions mended so that buses roll on them: {}	Cruces arreglados para que el colectivo no se caiga: {}
+The road is too narrow here for a turning lane: give it a wider boulevard or more lanes	La calle es muy angosta acá para una dársena de giro: ponele un boulevard más ancho o más carriles
+There is no street to turn into on that side	No hay calle para doblar de ese lado

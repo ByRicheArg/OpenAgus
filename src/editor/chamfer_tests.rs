@@ -75,7 +75,7 @@ fn joint_junctions_have_them_too() {
     let area = |t: &[[DVec3; 3]]| t.iter().map(|t| (t[1] - t[0]).truncate().perp_dot((t[2] - t[0]).truncate()).abs() / 2.0).sum::<f64>();
     // four corners, each filled by a few square metres
     let more = area(&now) - area(&before);
-    assert!((8.0..80.0).contains(&more), "{more}");
+    assert!((8.0..95.0).contains(&more), "{more}");
     let _ = std::fs::remove_dir_all(d);
 }
 

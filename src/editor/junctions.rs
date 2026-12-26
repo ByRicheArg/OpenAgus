@@ -208,11 +208,18 @@ impl Editor {
                 if self.content_dir.as_deref().is_some_and(|c| crate::junction::merged::is_merged(&omsi_cfg::resolve_path(c, &o.file))) {
                     continue;
                 }
-                let r = m.helpers.iter().map(|h| DVec2::new(h.0[0] as f64, h.0[1] as f64).length()).fold(0.0, f64::max);
+                let ends: Vec<DVec2> = m.helpers.iter().map(|h| DVec2::new(h.0[0] as f64, h.0[1] as f64)).collect();
+                // (a lane for turning is a stretch of the street before the junction, whose road
+                // ends that much further out: the junction itself is no bigger for it)
+                let far = ends.iter().map(|e| e.length()).fold(0.0, f64::max);
+                let turns = self.content_dir.as_deref().filter(|_| far > 18.0).map(|c| crate::junction::Options::read(&omsi_cfg::resolve_path(c, &o.file)).turns).unwrap_or_default();
+                let before = |e: &DVec2| { let out = roads::heading_of(*e) + o.rot[0]; turns.iter().filter(|t| roads::signed_deg(t.out - out).abs() < 25.0).map(|t| t.length()).fold(0.0, f64::max) };
+                let r = ends.iter().map(|e| (e.length() - before(e)).max(4.0)).fold(0.0, f64::max);
                 // (its middle, or anywhere on the plate itself: a corner reaches past the
                 // arms' ends)
                 let local = object_matrix(DVec3::ZERO, o.rot).inverse().transform_point3(Vec3::new((p.x - at.x) as f32, (p.y - at.y) as f32, 0.0));
-                let on_plate = local.x >= m.lo.x && local.x <= m.hi.x && local.y >= m.lo.y && local.y <= m.hi.y;
+                let q = DVec2::new(local.x as f64, local.y as f64);
+                let on_plate = local.x >= m.lo.x && local.x <= m.hi.x && local.y >= m.lo.y && local.y <= m.hi.y && (turns.is_empty() || q.length() < r * 1.1 || ends.iter().any(|e| { let d = e.normalize_or_zero(); before(e) > 0.0 && q.dot(d) > 0.0 && q.dot(d) < e.length() && q.perp_dot(d).abs() < 6.0 }));
                 if r > 0.0 && ((at - p).length() < r * 0.85 || on_plate) {
                     return Some((o.id, doc.object_world(*k, o, m.abs_height), r));
                 }
@@ -334,7 +341,10 @@ impl Editor {
         let adapt = self.auto_adapt;
         let follow = self.follow_ground;
         let was_selected = self.selection().iter().any(|s| matches!(s, Sel::Object(_, x) if *x == id));
-        if self.doc.as_ref().and_then(|d| d.tiles.values().find_map(|t| t.tile.objects.iter().find(|o| o.id == id))).is_some_and(|o| crate::junction::merged::is_merged(&omsi_cfg::resolve_path(&content, &o.file))) {
+        // (a road that parts in two with an island in the gap: one plate, not three roads run
+        // together, whose kerbs would step in and out where they meet)
+        let fork = self.pending_options.get(&id).is_some_and(|o| o.fork) && self.arms_of_plate(assets, id).len() == 3;
+        if !fork && self.doc.as_ref().and_then(|d| d.tiles.values().find_map(|t| t.tile.objects.iter().find(|o| o.id == id))).is_some_and(|o| crate::junction::merged::is_merged(&omsi_cfg::resolve_path(&content, &o.file))) {
             return self.remake_merged(assets, id);
         }
         let Some(doc) = self.doc.as_mut() else { return };

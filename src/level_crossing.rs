@@ -680,6 +680,18 @@ pub fn made(roots: &Roots, rel: &str) -> anyhow::Result<String> {
     anyhow::bail!("too many road types called {stem}")
 }
 
+/// Whether a road or track type is one that lies in a crossing (see [`made`]).
+pub fn inside(rel: &str) -> bool {
+    let rel = rel.replace('/', "\\").to_lowercase();
+    rel.starts_with("splines\\openmapper\\") && rel.contains("_crossing")
+}
+
+/// The road type to go by where a road ends: what lies in a crossing is nothing to see, but the
+/// road has the width and the lanes it has before and after it.
+pub fn road_type(content: &Path, rel: &str) -> String {
+    if inside(rel) { origin(content, rel).unwrap_or_else(|| rel.to_string()) } else { rel.to_string() }
+}
+
 /// The road type a piece on a crossing was made from.
 pub fn origin(content: &Path, rel: &str) -> Option<String> {
     if !rel.to_lowercase().contains("_crossing") {

@@ -4,6 +4,34 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.8.8 - 2026-12-26
+
+### El colectivo ya no se cae en los cruces
+- **Los cruces que arma el generador de calles no tenían piso para el juego**: el colectivo se hundía hasta el terreno. Ahora se pisan como cualquier calle, también las puntas de las calles sin salida.
+- **Los mapas ya hechos se arreglan solos al abrirlos** en el editor. No hay que volver a generar nada.
+
+### Boulevares
+- **El boulevard sigue por el medio de la bifurcación** hasta abrirse en el triángulo de pasto, sin cortarse, aunque sea finito.
+- **Las puntas terminan redondeadas**, con su cordón alrededor, en todos los cruces: los dibujados a mano, los unidos y los del generador. Ya no quedan pedazos sueltos en el medio.
+- **El pasto es el mismo de la vereda** cuando la calle tiene pasto en la vereda.
+- Los boulevares de un mapa ya hecho se actualizan al abrirlo. Se puede deshacer, y hay que guardar el mapa para que quede.
+
+### Dársena para girar a la izquierda
+- **Ahora también se puede en los cruces de calles corridas** (las que no quedan justo enfrentadas), con sus flechas y su semáforo. Antes decía «hecha» y no hacía nada.
+- **Le saca el lugar al boulevard**, y si no alcanza achica los carriles de la mano contraria. La avenida no se ensancha.
+- **El círculo del cruce ya no se agranda** al poner la dársena: se puede volver a dibujar calles al lado.
+- Si no entra o no hay calle para doblar, avisa por qué.
+
+### Cruces
+- **Cruces pegados a la vía**: la calle ya no termina en punta ni se retuercen las veredas al lado del paso a nivel.
+- **Dos calles paralelas juntas**: el cordón entre las dos ya no ahoga la calle.
+- Las veredas de los cruces unidos ya no quedan con dientes.
+
+### A tener en cuenta
+- El piso de los cruces se probó con la misma rutina que usa openOMSI para apoyar las ruedas, no manejando un recorrido entero.
+- Si las veredas de las dos calles tienen anchos distintos, en la esquina de atrás puede quedar un escalón chico.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.8.7 - 2026-12-26
 
 ### Armar el mapa con un amigo, aunque tengan mods distintos

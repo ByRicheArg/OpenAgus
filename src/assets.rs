@@ -438,6 +438,11 @@ impl Assets {
         crate::install::Roots { omsi: self.omsi.clone(), content: self.content.clone() }
     }
 
+    /// The road type to go by where a road ends at a junction (see `level_crossing::road_type`).
+    pub fn road_at_end(&self, rel: &str) -> String {
+        crate::level_crossing::road_type(&self.content, rel)
+    }
+
     pub fn new(omsi: PathBuf, content: PathBuf) -> Assets {
         let (tx, wrx) = mpsc::channel::<Req>();
         let (wtx, rx) = mpsc::channel::<Resp>();

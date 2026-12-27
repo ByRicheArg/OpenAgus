@@ -418,9 +418,9 @@ impl Editor {
         if self.level.on && !self.drawing_paths() {
             return self.plan_level_crossing(assets);
         }
-        // (the crossing tool lays no road: a click cuts its crossing in)
+        // (the crossing tool lays no road: a click puts its crossing in)
         if self.insert_crossing.on && !self.drawing_paths() {
-            return;
+            return self.plan_zebra(assets);
         }
         if self.multi.on && !self.drawing_paths() {
             return self.plan_multi(assets);

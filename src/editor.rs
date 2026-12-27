@@ -2085,6 +2085,7 @@ mod drawing;
 mod frame;
 mod grab;
 mod makers_junctions;
+pub(crate) mod zebra_tool;
 mod junctions;
 pub mod bridges;
 pub mod level_crossings;
@@ -2163,6 +2164,8 @@ mod together_tests;
 mod tight_tests;
 #[cfg(test)]
 mod tour_tests;
+#[cfg(test)]
+mod zebra_tests;
 #[cfg(test)]
 mod bridge_tests;
 #[cfg(test)]

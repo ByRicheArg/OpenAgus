@@ -44,8 +44,7 @@ impl Editor {
     /// open history step. Whether it was.
     pub(super) fn maker_again(&mut self, assets: &mut Assets, k: TileKey, id: i64) -> bool {
         let roots = assets.roots();
-        let asphalt = self.asphalt.clone();
-        let Some(doc) = self.doc.as_mut() else { return false };
+        let Some(doc) = self.doc.as_ref() else { return false };
         let Some(mut d) = Draft::open(doc, &roots, k, id) else { return false };
         let was = d.junction.plan();
         let mut other = false;
@@ -66,18 +65,35 @@ impl Editor {
             a.length = a.length.or(was.arms.get(i).map(|x| x.reach));
         }
         if !other { return false }
+        let ok = self.maker_put(assets, d, &was);
+        ok || self.adopt(assets, k, id).is_some()
+    }
+
+    /// One of them, changed, put on the map in its place, of the shape it `was` where that still
+    /// holds what it has now. Inside an open history step; when it cannot be, the map is as before.
+    fn maker_put(&mut self, assets: &mut Assets, mut d: Draft, was: &cjunction::geom::Plan) -> bool {
+        let roots = assets.roots();
+        let asphalt = self.asphalt.clone();
+        let Some(doc) = self.doc.as_mut() else { return false };
+        let Some(&(k, id)) = d.replaces.first() else { return false };
+        let d_key = Some(k);
         let good = |j: &Junction| { let p = j.plan(); (p.problems.is_empty() && cjunction::geom::triangulate(&p.roadway).is_some()).then_some(p) };
         let plan = good(&d.junction).or_else(|| {
             // (wider now than it has room for: as long as it asks)
             d.junction.arms.iter_mut().for_each(|a| a.length = None);
             good(&d.junction)
         });
-        let Some(plan) = plan else { return self.adopt(assets, k, id).is_some() };
+        let Some(plan) = plan else { return false };
+        // (where nothing of it changes size, its streets keep their ends)
+        let r = 60.0 + was.arms.iter().chain(&plan.arms).map(|a| a.reach).fold(0.0, f64::max);
+        let (lo, hi) = (tile_of(d.centre - DVec2::splat(r)), tile_of(d.centre + DVec2::splat(r)));
+        let near: Vec<TileKey> = doc.tiles.keys().copied().filter(|k| k.0 >= lo.0 && k.0 <= hi.0 && k.1 >= lo.1 && k.1 <= hi.1).collect();
         for t in doc.tiles.keys().copied().collect::<Vec<_>>() { self.history.touch_tile(doc, t) }
         self.history.touch_global(doc);
+        let before: Vec<_> = near.iter().filter_map(|k| Some((*k, doc.tiles.get(k)?.clone()))).collect();
         let kids = crate::junction::children(doc, id);
         match cjunction::map::put(doc, &roots, &mut d, &plan, asphalt.as_deref(), false) {
-            Ok((_, new)) => {
+            Ok((nk, new)) => {
                 // (its signals' heads are the new one's)
                 for (k, c) in kids {
                     if let Some(t) = doc.tiles.get_mut(&k) {
@@ -85,11 +101,52 @@ impl Editor {
                         t.touch_content();
                     }
                 }
+                if let Some(k) = d_key && self.selection().contains(&Sel::Object(k, id)) {
+                    let v = self.selection().into_iter().map(|s| if s == Sel::Object(k, id) { Sel::Object(nk, new) } else { s }).collect();
+                    self.set_selection(v);
+                }
                 crate::hot::own_change();
                 true
             }
-            Err(e) => { log::warn!("junction: {e}"); false }
+            Err(e) => {
+                log::warn!("junction: {e}");
+                for (k, t) in before {
+                    doc.tiles.insert(k, t);
+                    if let Some(t) = doc.tiles.get_mut(&k) { t.touch_content() }
+                }
+                false
+            }
         }
+    }
+
+    /// The arms of one of the street maker's junctions, by their way out, and whether each has a
+    /// zebra crossing (a roundabout's too).
+    pub fn maker_zebras(&self, k: TileKey, id: i64) -> Option<Vec<(f64, bool)>> {
+        let content = self.content_dir.as_deref()?;
+        let file = &self.doc.as_ref()?.object(k, id).filter(|o| cjunction::is_creator_object(&o.file))?.file;
+        // (asked for on every frame; a file is named after what is in it)
+        type Known = std::collections::HashMap<String, Option<Vec<(f64, bool)>>>;
+        thread_local!(static KNOWN: std::cell::RefCell<Known> = Default::default());
+        KNOWN.with(|m| m.borrow_mut().entry(format!("{}|{file}", content.display())).or_insert_with(|| Junction::read(&omsi_cfg::resolve_path(content, file)).map(|j| j.arms.iter().map(|a| (a.heading, a.crosswalk)).collect())).clone())
+    }
+
+    /// The zebra crossings of one of them put on (or taken off) the arms whose way out `of` picks.
+    /// Inside an open history step. Whether it could be; None when nothing changes.
+    pub(super) fn maker_zebra(&mut self, assets: &mut Assets, k: TileKey, id: i64, on: bool, of: impl Fn(&cjunction::Arm) -> bool) -> Option<bool> {
+        let roots = assets.roots();
+        let mut d = Draft::open(self.doc.as_ref()?, &roots, k, id)?;
+        let was = d.junction.plan();
+        let mut other = false;
+        for a in d.junction.arms.iter_mut().filter(|a| a.crosswalk != on && of(a)) {
+            (a.crosswalk, other) = (on, true);
+            if on { a.crosswalk_at = None }
+            // (its turns were shaped for where its cars stopped before)
+            d.junction.bends.retain(|(b, _)| b.from.0 != a.id && b.to.0 != a.id);
+        }
+        if !other { return None }
+        // (as long as it was, or longer where the crossing asks for it)
+        for (a, p) in d.junction.arms.iter_mut().zip(&was.arms) { a.length = a.length.or(Some(p.reach)) }
+        Some(self.maker_put(assets, d, &was))
     }
 
     /// One of them turned into a plate of the Roads tool's own, of the same roads, with its

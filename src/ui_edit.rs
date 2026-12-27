@@ -1768,13 +1768,41 @@ fn median_rows(ui: &mut egui::Ui, ed: &mut Editor, k: TileKey, id: i64) {
     ui.add_space(4.0);
 }
 
+/// All the zebra crossings of a junction at once, or none.
+fn all_or_none(ui: &mut egui::Ui) -> Option<bool> {
+    ui.horizontal(|ui| {
+        let all = ui.small_button(tr("On every street", "On every street")).clicked();
+        let none = ui.small_button(tr("On none", "On none")).clicked();
+        if all { Some(true) } else { none.then_some(false) }
+    }).inner
+}
+
+/// The zebra crossings of one of the street maker's junctions.
+fn maker_zebra_rows(ui: &mut egui::Ui, ed: &mut Editor, k: TileKey, id: i64) {
+    use crate::crossing_insert::Ask;
+    let Some(arms) = ed.maker_zebras(k, id) else { return };
+    section(ui, Icon::Junction, tr("Junction", "Перекрёсток"));
+    egui::Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| {
+        ui.label(RichText::new(tr("Zebra crossings", "Пешеходные переходы")).strong());
+        if let Some(on) = all_or_none(ui) {
+            ed.insert_crossing.ask = Some(Ask::Arm(k, id, None, on));
+        }
+        for (i, (out, on)) in arms.into_iter().enumerate() {
+            let mut now = on;
+            if check(ui, &mut now, format!("{} {} ({:.0}°)", tr("Road", "Дорога"), i + 1, out)).changed() {
+                ed.insert_crossing.ask = Some(Ask::Arm(k, id, Some(out), now));
+            }
+        }
+    });
+}
+
 /// The lights, crossings and lanes through of one of openMapper's junctions (it is made again
 /// with them).
 pub fn junction_section(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, k: TileKey, id: i64) {
     let Some(doc) = ed.doc.as_ref() else { return };
     let Some(o) = doc.object(k, id) else { return };
     if !crate::editor::is_own_junction(&o.file) {
-        return;
+        return maker_zebra_rows(ui, ed, k, id);
     }
     let file = o.file.clone();
     let arms = ed.junction_arms(k, id);
@@ -1837,6 +1865,10 @@ pub fn junction_section(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, k: Ti
         }
         ui.add_space(4.0);
         ui.label(RichText::new(tr("Zebra crossings", "Пешеходные переходы")).strong());
+        if arms.len() > 2 && let Some(on) = all_or_none(ui) {
+            new.crossings = if on { arms.clone() } else { Vec::new() };
+            apply = true;
+        }
         for (i, out) in arms.iter().enumerate() {
             let mut on = new.crossing_at(*out);
             if check(ui, &mut on, format!("{} {} ({:.0}°)", tr("Road", "Дорога"), i + 1, out)).changed() {

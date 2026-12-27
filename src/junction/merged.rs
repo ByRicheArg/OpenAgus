@@ -868,8 +868,9 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         let s = super::median::strip(&*assets.spline(&l.file).filter(|_| l.median && l.open == [true; 2] && l.turns == [None; 2])?, l.mirror)?;
         super::median::Median::along(&l.segs, &s, l.z)
     }).collect();
-    for m in medians.iter().flatten() {
-        m.lay(&mut mesh, &[]);
+    let over = |i: usize, e: usize| open.iter().position(|o| *o == (i, e)).is_some_and(|n| opts.crossing_at(geo[n].out));
+    for (i, m) in medians.iter().enumerate().filter_map(|(i, m)| Some((i, m.as_ref()?))) {
+        m.lay(&mut mesh, &m.gaps_at([over(i, 0), over(i, 1)]));
     }
     close_under(&mut mesh, content, &lines.iter().map(|l| l.file.clone()).collect::<Vec<_>>());
     let plan = super::signals::plan_of(opts, &plate, &None, doc.global.left_hand_traffic);
@@ -881,7 +882,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         let Some(end) = assets.spline(&s.file).and_then(|m| super::median::end(&m, s.mirror, arms[n].at_end)) else { continue };
         rounded = true;
         if medians[*i].is_none() && run[*i].turns[*e].is_none() {
-            super::median::lay_end(&mut mesh, &plate.arms[n], &end, false, s, arms[n].at_end, &recs);
+            super::median::lay_end(&mut mesh, &plate.arms[n], &end, over(*i, *e), s, arms[n].at_end, &recs);
         }
     }
     for a in &approaches {
@@ -890,6 +891,8 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         let rgb = doc.spline(arms[a.arm].key, arms[a.arm].id).map(|s| s.file.clone()).and_then(|f| assets.spline(&f)).and_then(|m| arm_paint(&road_paint(&m), geo[a.arm].vdir)).map(|p| p.rgb);
         super::turn_lane::add_marks(&mut mesh, a, &plate.lanes, &ways_led, rgb, &tex_dir);
     }
+    let zebras = super::zebra::walks(&plate.arms, &plate.lanes, opts, plan.as_ref(), &mut recs);
+    super::zebra::paint(&mut mesh, &zebras, &tex_dir);
     let mut names = Vec::new();
     for t in &mesh.textures {
         let Some(p) = t else {
@@ -900,7 +903,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         names.push(if p.parent() != Some(tex_dir.as_path()) { place_texture(p, &tex_dir).unwrap_or(name) } else { name });
     }
     let x_text = mesh_x(&mesh, &names);
-    let mut head = format!("{}\n", Options { lights: opts.lights, plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
+    let mut head = format!("{}\n", Options { lights: opts.lights, crossings: opts.crossings.clone(), plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
     if rounded {
         head.push_str(super::ROUND_ENDS);
     }
@@ -949,7 +952,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     t.tile.objects.push(MapObject { file: format!("Sceneryobjects\\openMapper\\{folder}\\{name}.sco"), id, pos: [centre.x - org.x, centre.y - org.y, centre.z], rot: [0.0; 3], rules, ..Default::default() });
     t.touch_content();
     if let Some(p) = &plan {
-        super::signals::stand(doc, content, id, &opts.look, &super::signals::mouths_of(&plate, p), &plate.arms, &plate.lanes, &[], &|q| c2 + q, 0.0, doc.global.left_hand_traffic);
+        super::signals::stand(doc, content, id, &opts.look, &super::signals::mouths_of(&plate, p), &plate.arms, &plate.lanes, &super::signals::walks_of(&plate, p, &zebras), &|q| c2 + q, 0.0, doc.global.left_hand_traffic);
     }
     Ok(id)
 }

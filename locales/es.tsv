@@ -6737,3 +6737,15 @@ There is no street to turn into on that side	No hay calle para doblar de ese lad
 Junctions made again for their streets	Cruces actualizados con sus calles
 Junctions brought up to date with their streets: {}	Cruces actualizados con sus calles: {}
 This junction cannot have a lane for turning	En este cruce no se puede poner una dársena de giro
+Zebra crossing taken away	Paso de cebra quitado
+Zebra crossing put in: click it again to take it away	Paso de cebra puesto: otro clic lo quita
+On every street	En todas las calles
+On none	En ninguna
+At a corner or along a street	En una esquina o a mitad de cuadra
+Click by a corner: that street gets it, or loses it. Click further along: one in the middle of the block.	Clic cerca de una esquina: pone o quita el de esa calle. Clic más lejos: uno a mitad de cuadra.
+On the whole map	En todo el mapa
+Junctions with traffic lights	Cruces con semáforo
+Every street into a junction with traffic lights gets its zebra crossing. One undo takes them all away	Cada calle que llega a un cruce con semáforo recibe su paso de cebra. Con deshacer se quitan todos juntos
+All the junctions	Todos los cruces
+Every paved street into every junction gets its zebra crossing. One undo takes them all away	Cada calle asfaltada que llega a un cruce recibe su paso de cebra. Con deshacer se quitan todos juntos
+Take them all away	Quitar todos

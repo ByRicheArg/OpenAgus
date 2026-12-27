@@ -384,13 +384,18 @@ impl Median {
 
     /// Where the zebra crossings on its own two arms (`over`: whether an arm has one) leave it open.
     pub(super) fn gaps(&self, over: impl Fn(usize) -> bool) -> Vec<(f64, f64)> {
+        self.gaps_at([over(self.arms.0), over(self.arms.1)])
+    }
+
+    /// The same by its two ends.
+    pub(super) fn gaps_at(&self, over: [bool; 2]) -> Vec<(f64, f64)> {
         let len = self.length();
         let mut v = Vec::new();
         // (from the arm's end on: what would be left before the crossing is a stub)
-        if over(self.arms.0) {
+        if over[0] {
             v.push((0.0, ZEBRA_IN + ZEBRA_GAP));
         }
-        if over(self.arms.1) {
+        if over[1] {
             v.push((len - ZEBRA_IN - ZEBRA_GAP, len));
         }
         v

@@ -477,6 +477,9 @@ impl Editor {
                 if self.level.on && !self.drawing_paths() {
                     self.level_extras(&mut x, cam, w);
                 }
+                if self.insert_crossing.on && !self.drawing_paths() {
+                    self.zebra_extras(&mut x, cam, w);
+                }
                 // a bus bay where it would go
                 if self.bus_pocket && !self.drawing_paths() {
                     self.bay_extras(&mut x, cam, w);

@@ -127,6 +127,7 @@ impl Editor {
         self.multi_learn(assets);
         self.lane_links_tick(assets);
         self.medians_tick(assets);
+        self.zebra_tick(assets);
         if std::mem::take(&mut self.boulevard_draw) {
             self.draw_with_boulevard(assets);
         }

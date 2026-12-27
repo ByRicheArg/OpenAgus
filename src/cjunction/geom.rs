@@ -312,6 +312,43 @@ fn bus_turn(road: &[DVec2], start: DVec2, u: DVec2, end: DVec2, v: DVec2, pull: 
     best
 }
 
+/// The pull of a turn that keeps a wheel either side of its lane's middle off the kerb it goes
+/// round: where the lanes stop well before the corner (behind a zebra crossing) an even bend
+/// from there would cut it. The smoothest that is clear, or the one that is clear the longest.
+fn clear_turn(road: &[DVec2], p0: DVec2, d0: DVec2, p3: DVec2, d3: DVec2, pull: f64) -> f64 {
+    let den = d0.perp_dot(d3);
+    if den.abs() < 0.2 {
+        return pull;
+    }
+    // (no further than where the two lanes meet: past that it would loop)
+    let (t0, t3) = ((p3 - p0).perp_dot(d3) / den, d0.perp_dot(p3 - p0) / den);
+    if t0 <= 0.0 || t3 <= 0.0 {
+        return pull;
+    }
+    let most = t0.min(t3) * 0.92;
+    let over = |s: f64| {
+        let pts = bez_pts(&[p0, p0 + d0 * s, p3 - d3 * s, p3], 0.5);
+        pts.windows(2)
+            .filter(|w| {
+                let u = (w[1] - w[0]).normalize_or_zero();
+                let m = (w[0] + w[1]) * 0.5;
+                [-1.15, 1.15].iter().any(|x| { let q = m + u.perp() * *x; (q - p0).dot(d0) > 0.1 && (q - p3).dot(d3) < -0.1 && !inside(road, q) })
+            })
+            .count()
+    };
+    let mut best = (over(pull), pull);
+    for f in [1.12, 1.25, 1.4, 1.6, 1.8] {
+        if best.0 == 0 || pull * f > most {
+            break;
+        }
+        let n = over(pull * f);
+        if n < best.0 {
+            best = (n, pull * f);
+        }
+    }
+    best.1
+}
+
 /// The handles' pull of a smooth turn from `p0` leaving along `d0` to `p3` arriving along `d3`.
 pub fn pull(p0: DVec2, d0: DVec2, p3: DVec2, d3: DVec2) -> f64 {
     let c = (p3 - p0).length();
@@ -1050,6 +1087,8 @@ impl Junction {
             let [s0, s1] = self.bends.iter().find(|(k, _)| *k == key).map(|(_, b)| *b).unwrap_or_else(|| {
                 if auto && self.ring.is_none() && lb.width > 4. && (0.5..0.97).contains(&d0.dot(d3)) {
                     bus_turn(&plan.roadway, p0, d0, p3, d3, auto_pull)
+                } else if auto && self.ring.is_none() && d0.dot(d3) < 0.9 {
+                    [clear_turn(&plan.roadway, p0, d0, p3, d3, auto_pull); 2]
                 } else { [auto_pull, auto_pull] }
             });
             let ctrl = [p0, p0 + d0 * s0.max(0.0), p3 - d3 * s1.max(0.0), p3];

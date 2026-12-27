@@ -252,7 +252,7 @@ impl Editor {
             Tool::Roads if self.poles.on && !self.drawing_paths() => self.pole_click(assets),
             Tool::Roads if self.stops.on && !self.drawing_paths() => self.stop_click(assets, lib),
             Tool::Roads if self.level.on && !self.drawing_paths() => self.level_crossing_click(assets),
-            Tool::Roads if self.insert_crossing.on && !self.drawing_paths() => self.insert_crossing_click(assets),
+            Tool::Roads if self.insert_crossing.on && !self.drawing_paths() => self.zebra_click(assets),
             Tool::Roads if self.multi.on && !self.drawing_paths() => self.multi_click(assets),
             Tool::Roads if self.bus_pocket && !self.drawing_paths() => self.bay_click(assets, lib),
             Tool::Roads if self.fork_tool && !self.drawing_paths() => self.fork_click(assets),

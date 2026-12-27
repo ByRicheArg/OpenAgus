@@ -4,6 +4,24 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.0 - 2026-12-27
+
+### Pasos de cebra
+- **En los cruces del generador ahora se pueden poner.** Antes, al elegir uno de esos cruces, la opción ni aparecía.
+- **En los cruces unidos (varios cruces juntos) la casilla no hacía nada.** Ahora pinta la cebra, y el peatón tiene su camino y su semáforo si el cruce tiene luces.
+- **Un clic y listo:** Carreteras, pestaña Cruces, «Paso de cebra». Un clic cerca de una esquina pone el de esa calle, y otro clic lo quita. A mitad de cuadra lo pone ahí, como antes. Mientras movés el mouse se ve dónde va a quedar.
+- **En todo el mapa de una:** en esa misma herramienta hay botones para ponerlos en todos los cruces con semáforo, en todos los cruces, o quitarlos. Las calles de tierra quedan sin pintar. Se deshace de una sola vez.
+- En las propiedades de cada cruce: «En todas las calles» y «En ninguna».
+- El boulevard deja libre el paso de cebra.
+
+### Giros
+- En los cruces del generador con paso de cebra, el que dobla ya no sube la rueda al cordón. En el mapa de prueba había 34 roces y quedaron en 0.
+
+### A tener en cuenta
+- Los mapas ya hechos no cambian solos: los pasos de cebra los ponés vos con el clic o con el botón de todo el mapa.
+- «Quitar todos» saca los de los cruces. Los de mitad de cuadra se quitan con un clic en cada uno.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.8.9 - 2026-12-26
 
 ### Agregar cosas a mano sobre las calles del generador

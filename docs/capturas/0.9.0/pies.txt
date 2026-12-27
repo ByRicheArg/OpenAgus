@@ -1,0 +1,3 @@
+01-cruce-del-generador.jpg	Pasos de cebra en un cruce del generador, puestos con un clic en cada calle
+02-todo-el-mapa.jpg	Todos los cruces del mapa de una sola vez
+03-boulevard-y-cruce-unido.jpg	Una avenida con boulevard, y dos calles cercanas unidas en un solo cruce

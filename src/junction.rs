@@ -29,6 +29,7 @@ pub mod merged;
 pub use corners::{Pull, Shift};
 mod signals;
 mod turn_lane;
+mod zebra;
 pub use turn_lane::carry_on;
 pub use lanes_conn::{lane_curve, lane_view, LaneView, Link};
 pub use turn_lane::{fit_roads, ArmTurning, TurnLane, DEFAULT_STORAGE, DEFAULT_TAPER, STORAGES, TAPERS};
@@ -2388,39 +2389,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         recs.extend(turn_lane::paths(a));
     }
     // zebra crossings: a footway across each arm chosen, a step inside its end
-    let mut zebras: Vec<(DVec2, f64, f64, f64)> = Vec::new();
-    for (n, g) in plate.arms.iter().enumerate().filter(|(_, g)| opts.crossing_at(g.out)) {
-        let r = roads::right(g.out);
-        // (a crossing piece's in its middle)
-        let mid = g.end.truncate() - roads::dir(g.out) * if opts.mid_crossing { g.end.truncate().length() } else { 2.0 };
-        let (a, b) = (mid - r * (g.left_w + 0.5), mid + r * (g.right_w + 0.5));
-        if roads::straight(a, b).is_none() {
-            continue;
-        }
-        let z = g.end.z;
-        let mut way = vec![DVec3::new(a.x, a.y, z), DVec3::new(b.x, b.y, z)];
-        // (and on to the arm's footways either side, where the footways round the corners
-        // begin: a crossing ending on the kerb leaves its pedestrians standing there)
-        let footway = |end: DVec2, sign: f64| {
-            plate.lanes
-                .iter()
-                .filter(|l| l.arm == n && l.kind == 1 && (l.pos.truncate() - mid).dot(r) * sign > 0.0)
-                .min_by(|p, q| (p.pos.truncate() - end).length().total_cmp(&(q.pos.truncate() - end).length()))
-                .map(|l| l.pos)
-        };
-        if let Some(f) = footway(a, -1.0) {
-            way.insert(0, f);
-        }
-        if let Some(f) = footway(b, 1.0) {
-            way.push(f);
-        }
-        let first = recs.len();
-        recs.extend(footpath(&way));
-        if let Some(p) = &plan {
-            signals::walk_light(&mut recs[first..], p, n, mid);
-        }
-        zebras.push((mid, g.out, g.left_w, g.right_w));
-    }
+    let zebras = zebra::walks(&plate.arms, &plate.lanes, opts, plan.as_ref(), &mut recs);
     if opts.mid_crossing && opts.hump.is_none() {
         signals::lower_kerbs(&mut mesh, &zebras);
     }
@@ -2478,24 +2447,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     for a in &approaches {
         turn_lane::add_marks(&mut mesh, a, &plate.lanes, &way_ids, paint[a.arm].as_ref().map(|p| p.rgb), &tex_dir);
     }
-    if !zebras.is_empty() {
-        let white = tex_dir.join("om_zebra_white.png");
-        if !white.exists() {
-            let _ = image::RgbaImage::from_pixel(8, 8, image::Rgba([235, 235, 230, 255])).save(&white);
-        }
-        let mat = mesh.material(Some(white));
-        for (mid, out, lw, rw) in &zebras {
-            let (d, r) = (roads::dir(*out), roads::right(*out));
-            // stripes 0.5 m wide, a metre apart, 3 m along the road (laid on the roadway's
-            // surface, which lies over the roads' lines by their profile)
-            let mut x = -lw + 0.25;
-            while x < rw - 0.25 {
-                let c = *mid + r * x;
-                mesh.paint_strip(c - d * 1.5, c + d * 1.5, 0.5, mat);
-                x += 1.0;
-            }
-        }
-    }
+    zebra::paint(&mut mesh, &zebras, &tex_dir);
     if let Some(h) = opts.hump {
         h.shape(&mut mesh, &mut recs, &plate, &tex_dir);
     }

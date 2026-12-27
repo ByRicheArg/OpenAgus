@@ -33,6 +33,20 @@ pub struct Params {
     pub lights: bool,
     /// Another of the Roads tool's tools was on the last frame (ticking one turns this off).
     pub others_were: bool,
+    /// Under the mouse: a junction's arm, or a place in a street; and half its roadway (m).
+    pub(crate) spot: Option<crate::editor::zebra_tool::Spot>,
+    pub(crate) street: Option<(DVec3, f64)>,
+    pub(crate) half: f64,
+    /// Asked for from a panel, done at the next tick.
+    pub ask: Option<Ask>,
+}
+
+/// What a panel asks for: an arm (None: all of them) of one of the street maker's junctions, or
+/// the junctions of the whole map; put on, or taken away.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Ask {
+    Arm(TileKey, i64, Option<f64>, bool),
+    Map(crate::editor::zebra_tool::Which, bool),
 }
 
 /// How long the piece cut into the road is (m): the crossing in its middle, three metres
@@ -52,7 +66,7 @@ pub fn piece_options(out: f64, other: f64, width: f64, lights: bool, left_hand: 
 }
 
 /// How wide a road type's carriageway is (m), from its street lanes: the crossing's length.
-fn carriageway(model: &crate::assets::SplineModel) -> f64 {
+pub(crate) fn carriageway(model: &crate::assets::SplineModel) -> f64 {
     let lanes: Vec<(f64, f64)> = model.def.paths.iter().filter(|p| p.kind == 0).map(|p| (p.start[0] as f64, p.width as f64)).collect();
     if lanes.is_empty() {
         return model.half_width as f64 * 2.0;

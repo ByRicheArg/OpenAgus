@@ -563,7 +563,7 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
                 (s(tr("Fork in a Y", "Fork in a Y")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::Y), Picture::Fork(0)),
                 (s(tr("Exit right", "Съезд вправо")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::ExitRight), Picture::Fork(1)),
                 (s(tr("Exit left", "Съезд влево")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::ExitLeft), Picture::Fork(-1)),
-                (s(tr("Zebra crossing", "Zebra crossing")), s(tr("In the middle of a street", "In the middle of a street")), ed.insert_crossing.on, Picture::Zebra),
+                (s(tr("Zebra crossing", "Zebra crossing")), s(tr("At a corner or along a street", "At a corner or along a street")), ed.insert_crossing.on, Picture::Zebra),
                 (s(tr("Complex junction editor…", "Редактор сложных перекрёстков…")), s(tr("Made to measure", "Made to measure")), false, Picture::Icon(Icon::Junction)),
                 (s(tr("Road types and junctions…", "Типы дорог и перекрёстки…")), String::new(), false, Picture::Icon(Icon::Road)),
             ];

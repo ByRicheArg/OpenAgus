@@ -1,9 +1,11 @@
-//! The Roads tool's crossing tool: with the box ticked a click on a road puts a pedestrian
-//! crossing into it there (see [`crate::crossing_insert`]), until it is switched off.
+//! The Roads tool's crossing tool: with the box ticked a click puts a zebra crossing on the
+//! junction's arm or into the street there (see [`crate::editor::zebra_tool`]), until it is
+//! switched off.
 
 use egui::Margin;
 
-use crate::editor::Editor;
+use crate::crossing_insert::Ask;
+use crate::editor::{zebra_tool::Which, Editor};
 use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::ui::check;
@@ -32,5 +34,14 @@ pub fn options(ui: &mut egui::Ui, ed: &mut Editor) {
     }
     egui::Frame::new().inner_margin(Margin { left: 18, ..Default::default() }).show(ui, |ui| {
         check(ui, &mut ed.insert_crossing.lights, tr("With lights on request", "Со светофором по вызову")).on_hover_text(tr("Lights that stay green for the vehicles until somebody waiting at the crossing asks, with heads for the cars and for the people on both kerbs", "Светофор, который горит зелёным для транспорта, пока ожидающий у перехода не вызовет, с головками для машин и для людей на обоих бордюрах"));
+        ui.label(egui::RichText::new(tr("Click by a corner: that street gets it, or loses it. Click further along: one in the middle of the block.", "Click by a corner: that street gets it, or loses it. Click further along: one in the middle of the block.")).small().color(crate::theme::pal().text_dim));
+        ui.label(egui::RichText::new(tr("On the whole map", "On the whole map")).strong());
+        ui.horizontal_wrapped(|ui| {
+            let r = ui.button(tr("Junctions with traffic lights", "Junctions with traffic lights")).on_hover_text(tr("Every street into a junction with traffic lights gets its zebra crossing. One undo takes them all away", "Every street into a junction with traffic lights gets its zebra crossing. One undo takes them all away"));
+            if r.clicked() { ed.insert_crossing.ask = Some(Ask::Map(Which::Lights, true)) }
+            let r = ui.button(tr("All the junctions", "All the junctions")).on_hover_text(tr("Every paved street into every junction gets its zebra crossing. One undo takes them all away", "Every paved street into every junction gets its zebra crossing. One undo takes them all away"));
+            if r.clicked() { ed.insert_crossing.ask = Some(Ask::Map(Which::All, true)) }
+            if ui.button(tr("Take them all away", "Take them all away")).clicked() { ed.insert_crossing.ask = Some(Ask::Map(Which::All, false)) }
+        });
     });
 }

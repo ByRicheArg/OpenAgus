@@ -58,7 +58,7 @@ impl Editor {
         let doc = self.doc.as_ref()?;
         // over a junction's plate: the plate itself is the place (a road starts from its
         // middle, as a new arm, or runs into it), not the road ends and middles at its edge
-        if !self.drawing_paths() && !self.drawing_track(assets) && self.plate_at(assets, p).is_some() {
+        if !self.drawing_paths() && !self.drawing_track(assets) && self.plate_aimed(assets, p).is_some() {
             return None;
         }
         let mut best: Option<(f64, Anchor, Option<String>)> = None;
@@ -474,7 +474,7 @@ impl Editor {
         self.road_snap = snap;
         // (over a junction: where on it a click joins, its middle or the place under the cursor)
         self.plate_hint = if snap.is_none() && joins && !self.drawing_paths() && !self.drawing_track(assets) {
-            self.plate_at(assets, c.truncate()).map(|p| (p.1, self.place_on_plate(assets, p, c.truncate()).unwrap_or(p.1)))
+            self.plate_aimed(assets, c.truncate()).map(|p| (p.1, self.place_on_plate(assets, p, c.truncate()).unwrap_or(p.1)))
         } else {
             None
         };
@@ -513,7 +513,7 @@ impl Editor {
         if snap.is_none() && !self.drawing_paths() && joins {
             if let Some(q) = self.on_merged(assets, c.truncate()).filter(|q| !self.other_level(q.z, q.truncate())) {
                 target = q.truncate();
-            } else if let Some(p) = self.plate_at(assets, c.truncate()).filter(|p| !self.other_level(p.1.z, p.1.truncate())) {
+            } else if let Some(p) = self.plate_aimed(assets, c.truncate()).filter(|p| !self.other_level(p.1.z, p.1.truncate())) {
                 match self.place_on_plate(assets, p, c.truncate()) {
                     Some(q) => {
                         target = q.truncate();
@@ -637,7 +637,7 @@ impl Editor {
                 Some(a) => self.road_start = Some((a, true)),
                 None => {
                     // from inside a junction plate: from its centre, as a new arm of it
-                    self.road_plate_start = if self.joins(assets) { self.plate_at(assets, c.truncate()) } else { None };
+                    self.road_plate_start = if self.joins(assets) { self.plate_aimed(assets, c.truncate()) } else { None };
                     // (on a face of an object: the road starts on it, at its height)
                     let on_face = (self.snap_surface && self.road_plate_start.is_none()).then_some(self.surface).flatten();
                     let (q, z) = match on_face {
@@ -709,6 +709,7 @@ impl Editor {
             } else if self.auto_junctions && !self.drawing_paths() && self.joins(assets) {
                 let start_mid = start.mid.map(|m| (m, start.pos));
                 let end_mid = end.and_then(|e| e.mid.map(|m| (m, e.pos)));
+                self.adopt_beside(assets, made);
                 let plates = self.own_plates();
                 self.fold_now = self.road_plate_start.is_none() && self.road_plate_end.is_none();
                 let n = self.make_junctions(assets, made, half as f64, start_mid, end_mid);

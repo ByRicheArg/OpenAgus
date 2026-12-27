@@ -6734,3 +6734,6 @@ Boulevards' ends at the junctions rounded	Puntas de los boulevares redondeadas e
 Junctions mended so that buses roll on them: {}	Cruces arreglados para que el colectivo no se caiga: {}
 The road is too narrow here for a turning lane: give it a wider boulevard or more lanes	La calle es muy angosta acá para una dársena de giro: ponele un boulevard más ancho o más carriles
 There is no street to turn into on that side	No hay calle para doblar de ese lado
+Junctions made again for their streets	Cruces actualizados con sus calles
+Junctions brought up to date with their streets: {}	Cruces actualizados con sus calles: {}
+This junction cannot have a lane for turning	En este cruce no se puede poner una dársena de giro

@@ -23,6 +23,7 @@ pub(super) fn settle(ed: &mut Editor, a: &mut Assets) {
         a.poll();
         ed.tick(a, 0.0, false);
     }
+    super::tour_tests::everywhere(ed);
 }
 
 /// The only junction on the map.

@@ -2084,6 +2084,7 @@ mod clipboard;
 mod drawing;
 mod frame;
 mod grab;
+mod makers_junctions;
 mod junctions;
 pub mod bridges;
 pub mod level_crossings;
@@ -2160,6 +2161,8 @@ mod aim_tests;
 mod together_tests;
 #[cfg(test)]
 mod tight_tests;
+#[cfg(test)]
+mod tour_tests;
 #[cfg(test)]
 mod bridge_tests;
 #[cfg(test)]

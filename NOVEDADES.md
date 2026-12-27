@@ -4,6 +4,28 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.8.9 - 2026-12-26
+
+### Agregar cosas a mano sobre las calles del generador
+- **Boulevard sobre una calle del generador**: en los cruces del generador la punta ahora sí queda redondeada. En la 0.8.8 seguía cortada.
+- **«Seguir a través de los cruces» ahora también pasa por los cruces del generador**, así el boulevard va por toda la avenida y no solo por una cuadra.
+- **La dársena para girar a la izquierda se puede poner en los cruces del generador**, con sus flechas y su semáforo.
+- **Una calle que dibujás hacia un cruce del generador, o que lo atraviesa, se une a él.** Antes quedaba encima, con el cordón cruzado.
+- **Los mapas ya hechos se actualizan al abrirlos.** Avisa cuántos cruces cambió, se puede deshacer, y hay que guardar para que quede.
+
+### Cruces
+- El asfalto de los cruces con boulevard ya no repite los mismos parches en fila: es el liso de su calle.
+- La punta del boulevard se acorta si le estorba a los que doblan.
+
+### Cómo se probó
+- Tres ruedas recorrieron todos los carriles de 854 mapas de prueba, unos 1195 km, con la misma regla de piso que usa openOMSI. En los cruces del generador no se cae.
+- Quedan giros muy cerrados donde una rueda roza el cordón.
+
+### A tener en cuenta
+- Al poner una dársena o unir una calle, ese cruce del generador pasa a ser uno común del editor. Mantiene el semáforo y las sendas peatonales, pero las veredas de las esquinas se dibujan distinto.
+- Las rotondas del generador siguen como estaban: ahí no se unen calles nuevas.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.8.8 - 2026-12-26
 
 ### El colectivo ya no se cae en los cruces

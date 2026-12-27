@@ -169,7 +169,7 @@ impl Editor {
         for (n, e) in ends.into_iter().enumerate() {
             if n > 0 || (e - c).length() > REACH.max(long * 0.6) { break }
             let mut best: Option<(f64, TileKey, i64, f64, DVec2)> = None;
-            for id in self.own_plates() {
+            for id in self.own_plates().into_iter().chain(self.maker_plates().into_iter().map(|p| p.1)) {
                 for a in self.arms_of_plate(assets, id) {
                     if !s.ids.contains(&a.id) { continue }
                     let doc = self.doc.as_ref()?;
@@ -194,6 +194,16 @@ impl Editor {
         let Some((k, id, out, long, end)) = self.junction_beside(assets, c) else {
             return self.error(tr("Click on a street with a boulevard, near the junction where they turn", "Click on a street with a boulevard, near the junction where they turn").to_string());
         };
+        // (at one of the street maker's junctions: made one that has such lanes first)
+        let (k, id) = if self.doc.as_ref().and_then(|d| d.object(k, id)).is_some_and(|o| crate::cjunction::is_creator_object(&o.file)) {
+            self.history.begin(tr("Edit junction", "Изменение перекрёстка"));
+            let Some(new) = self.adopt(assets, k, id) else {
+                self.history.commit();
+                return self.error(tr("This junction cannot have a lane for turning", "This junction cannot have a lane for turning").to_string());
+            };
+            let k = self.doc.as_ref().and_then(|d| d.tiles.iter().find(|(_, t)| t.tile.objects.iter().any(|o| o.id == new)).map(|t| *t.0)).unwrap_or(k);
+            (k, new)
+        } else { (k, id) };
         let Some(content) = self.content_dir.clone() else { return };
         let Some(file) = self.doc.as_ref().and_then(|d| d.object(k, id)).map(|o| o.file.clone()) else { return };
         let mut new = self.junction_options.get(&id).cloned().unwrap_or_else(|| crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &file)));

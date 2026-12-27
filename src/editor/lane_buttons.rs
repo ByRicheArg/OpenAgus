@@ -210,6 +210,12 @@ impl Editor {
         for id in anew {
             self.remake_plate(assets, id);
         }
+        // (and the street maker's own, of the same shape)
+        for (k, id) in self.maker_plates() {
+            if self.arms_of_plate(assets, id).iter().any(|a| work.iter().any(|w| w.1 == a.id)) {
+                self.maker_again(assets, k, id);
+            }
+        }
         // (where the road goes on as it was: widened little by little)
         if let Span::Selected(taper) = span {
             let ends: Vec<(TileKey, i64, bool)> = {
@@ -229,7 +235,7 @@ impl Editor {
     /// A road carried on through its junctions, by the arm straight ahead, while it is the same
     /// road type.
     fn on_through(&self, assets: &mut Assets, road: &mut Vec<Piece>) {
-        let plates: Vec<(i64, Vec<crate::junction::Arm>)> = self.own_plates().into_iter().map(|id| (id, self.arms_of_plate(assets, id))).collect();
+        let plates: Vec<(i64, Vec<crate::junction::Arm>)> = self.own_plates().into_iter().chain(self.maker_plates().into_iter().map(|p| p.1)).map(|id| (id, self.arms_of_plate(assets, id))).collect();
         let Some(doc) = self.doc.as_ref() else { return };
         let end = |a: &crate::junction::Arm| -> Option<(DVec2, f64, String)> {
             let s = doc.spline(a.key, a.id)?;

@@ -100,8 +100,10 @@ pub fn plain_of(roadway: &Path) -> Option<PathBuf> {
     let code = name.strip_prefix(MARK)?.strip_suffix(".dds")?;
     let code = code.rsplit_once('_')?.0;
     let surface = Road::ALL.into_iter().find(|r| r.code() == code)?;
-    let file = roadway.with_file_name(plain_name(surface));
-    file.is_file().then_some(file)
+    // (a type made of another, with a boulevard, a corridor, on a bridge, has its pictures in a
+    // folder of its own: the surface alone lies with the first one's)
+    let name = plain_name(surface);
+    std::iter::once(roadway.with_file_name(&name)).chain(roadway.ancestors().skip(2).take(3).map(|d| d.join("texture").join(&name))).find(|f| f.is_file())
 }
 
 /// An island's cement and its grass.

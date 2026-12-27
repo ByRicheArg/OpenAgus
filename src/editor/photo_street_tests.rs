@@ -207,6 +207,8 @@ fn buses_roll_on_every_junction_the_street_maker_lays() {
         }
         super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/gen_near.png"), DVec3::new(440., 172., 0.5), 14.0, 25.0, 18.0, 13.0);
     }
+    let (far, bad) = super::tour_tests::drive(&ed, &mut a, &content);
+    super::tour_tests::tell("generator", far, &bad);
     // a map of before: mended when it is opened, once
     let cj: Vec<_> = all.iter().filter(|o| !is_own_junction(&o.0)).map(|o| omsi_cfg::resolve_path(&content, &o.0)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     for f in &cj {
@@ -214,6 +216,9 @@ fn buses_roll_on_every_junction_the_street_maker_lays() {
         std::fs::write(f, t).unwrap();
     }
     assert!(all.iter().any(|o| !is_own_junction(&o.0) && wheel(&content, &o.0, DVec2::ZERO).is_none()));
+    let (far, bad) = super::tour_tests::drive(&ed, &mut a, &content);
+    super::tour_tests::tell("generator_without_ground", far, &bad);
+    assert!(bad.iter().filter(|b| b.fall).count() > 100);
     let roots = a.roots();
     assert_eq!(crate::cjunction::map::mend(&roots, &mut a, ed.doc.as_ref().unwrap(), None), cj.len());
     assert_eq!(crate::cjunction::map::mend(&roots, &mut a, ed.doc.as_ref().unwrap(), None), 0);
@@ -263,5 +268,96 @@ fn a_boulevard_has_the_grass_of_its_streets_footway() {
         ed.select(None);
         super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/turf.png"), at, 24.0, 60.0, 30.0, 13.0);
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// What somebody does after the street maker: boulevards, lanes for turning, a street of their
+/// own, on its junctions. Everything is driven over after each.
+#[test]
+fn what_is_done_on_the_street_makers_map_can_be_driven() {
+    let (mut ed, mut a, d, _) = built("after", &blocks(rn::Region::Argentina), true);
+    let content = d.join("content");
+    let said = |ed: &Editor| ed.toasts.iter().map(|t| t.text.clone()).collect::<Vec<_>>();
+    let check = |ed: &Editor, a: &mut Assets, what: &str| { let (far, bad) = super::tour_tests::drive(ed, a, &content); super::tour_tests::tell(what, far, &bad); assert!(bad.iter().filter(|b| b.middle || b.fall).count() == 0, "{what}"); };
+    check(&ed, &mut a, "after_0_made");
+    ed.set_tool(Tool::Roads);
+    ed.boulevard.on = true;
+    ed.boulevard.look = crate::boulevard::Look { width: 3.0, ..Default::default() };
+    let click = |ed: &mut Editor, a: &mut Assets, x: f64, y: f64| { ed.cursor = Some(DVec3::new(x, y, 0.)); ed.boulevard_click(a, &Library::default()); for _ in 0..3 { settle(ed, a) } };
+    click(&mut ed, &mut a, 255., 60.);
+    println!("AFTER boulevard on the avenue: {:?}", said(&ed));
+    // (its ends round at the maker's junctions, which keep their shape)
+    let round = |ed: &Editor| ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| o.file.contains("\\cj_")).filter_map(|o| crate::cjunction::Junction::read(&omsi_cfg::resolve_path(&content, &o.file))).flat_map(|j| j.arms).filter(|a| a.profile.median.is_some() && crate::boulevard::is_one(&a.road)).count();
+    assert!(round(&ed) >= 2, "{}", round(&ed));
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        ed.set_tool(Tool::Select);
+        ed.boulevard.on = false;
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/after_boulevard.png"), DVec3::new(300., 60., 0.), 60.0, 0.0, 60.0, 13.0);
+        ed.set_tool(Tool::Roads);
+        ed.boulevard.on = true;
+    }
+    check(&ed, &mut a, "after_1_boulevard");
+    ed.boulevard.does = super::boulevard_tool::Does::Turn;
+    ed.toasts.clear();
+    click(&mut ed, &mut a, 280., 61.);
+    println!("AFTER lane for turning: {:?}", said(&ed));
+    let turns = |ed: &Editor| ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| is_own_junction(&o.file)).flat_map(|o| crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &o.file)).turns).filter(|t| t.has_lane()).count();
+    assert_eq!(turns(&ed), 1, "{:?}", said(&ed));
+    check(&ed, &mut a, "after_2_turn");
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        ed.boulevard.on = false;
+        ed.set_tool(Tool::Select);
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/after_turn.png"), DVec3::new(300., 60., 0.), 60.0, 0.0, 60.0, 13.0);
+        ed.set_tool(Tool::Roads);
+    }
+    ed.boulevard.on = false;
+    ed.toasts.clear();
+    ed.road_type = ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.splines.iter()).find(|s| (s.pos[1] - 160.0).abs() < 2.0).map(|s| s.file.clone());
+    // a street of one's own across two of the maker's, and one into a junction of the maker's
+    super::line236_tests::draw(&mut ed, &mut a, &[DVec2::new(255., 20.), DVec2::new(255., 215.)]);
+    for _ in 0..4 { settle(&mut ed, &mut a) }
+    println!("AFTER street across: {:?}", said(&ed));
+    check(&ed, &mut a, "after_3_street");
+    ed.toasts.clear();
+    super::line236_tests::draw(&mut ed, &mut a, &[DVec2::new(360., 110.), DVec2::new(310., 160.)]);
+    for _ in 0..4 { settle(&mut ed, &mut a) }
+    println!("AFTER street into a junction: {:?}", said(&ed));
+    check(&ed, &mut a, "after_4_into");
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        ed.set_tool(Tool::Select);
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/after_streets.png"), DVec3::new(290., 115., 0.), 130.0, 0.0, 70.0, 13.0);
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A map on which an earlier version laid a boulevard and left the maker's junctions as they
+/// were: put right when it is opened, once, and one undo takes it back.
+#[test]
+fn the_makers_junctions_follow_their_streets_when_a_map_is_opened() {
+    let (mut ed, mut a, d, _) = built("makers", &blocks(rn::Region::Argentina), true);
+    let roots = a.roots();
+    let look = crate::boulevard::Look { width: 3.0, ..Default::default() };
+    let doc = ed.doc.as_mut().unwrap();
+    let mut n = 0;
+    for t in doc.tiles.values_mut() {
+        for s in t.tile.splines.iter_mut().filter(|s| (s.pos[1] - 60.0).abs() < 1.0 && s.pos[0] > 205.0 && s.pos[0] < 305.0) {
+            s.file = crate::boulevard::make(&roots, &s.file, &look, s.mirror).unwrap();
+            n += 1;
+        }
+        t.touch_content();
+    }
+    assert!(n > 0);
+    let files = |ed: &Editor| { let mut v: Vec<String> = ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| o.file.contains("\\cj_")).map(|o| o.file.clone()).collect(); v.sort(); v };
+    let was = files(&ed);
+    assert!(ed.makers_again(&mut a) >= 2);
+    let now = files(&ed);
+    assert!(was.len() == now.len() && was != now);
+    assert_eq!(ed.makers_again(&mut a), 0);
+    let (_, bad) = super::tour_tests::drive(&ed, &mut a, &d.join("content"));
+    // (far from there the street is cut half way along its block by this test itself)
+    assert!(bad.iter().all(|b| b.at.x > 500.0), "{bad:?}");
+    ed.undo();
+    settle(&mut ed, &mut a);
+    assert_eq!(files(&ed), was);
     let _ = std::fs::remove_dir_all(d);
 }

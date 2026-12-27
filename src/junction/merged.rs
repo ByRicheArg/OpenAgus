@@ -871,19 +871,19 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     for m in medians.iter().flatten() {
         m.lay(&mut mesh, &[]);
     }
+    close_under(&mut mesh, content, &lines.iter().map(|l| l.file.clone()).collect::<Vec<_>>());
+    let plan = super::signals::plan_of(opts, &plate, &None, doc.global.left_hand_traffic);
+    let turning: Vec<Option<&super::turn_lane::Approach>> = (0..open.len()).map(|n| approaches.iter().find(|a| a.arm == n)).collect();
+    let (mut recs, ways_led) = ways_along(&run, &bands, &lanes, &open, 0.0, &medians, &turning, &|a, b| plan.as_ref().and_then(|p| p.light_of(a, b)));
     let mut rounded = false;
     for (n, (i, e)) in open.iter().enumerate() {
         let Some(s) = doc.spline(arms[n].key, arms[n].id) else { continue };
         let Some(end) = assets.spline(&s.file).and_then(|m| super::median::end(&m, s.mirror, arms[n].at_end)) else { continue };
         rounded = true;
         if medians[*i].is_none() && run[*i].turns[*e].is_none() {
-            super::median::lay_end(&mut mesh, &plate.arms[n], &end, false, s, arms[n].at_end);
+            super::median::lay_end(&mut mesh, &plate.arms[n], &end, false, s, arms[n].at_end, &recs);
         }
     }
-    close_under(&mut mesh, content, &lines.iter().map(|l| l.file.clone()).collect::<Vec<_>>());
-    let plan = super::signals::plan_of(opts, &plate, &None, doc.global.left_hand_traffic);
-    let turning: Vec<Option<&super::turn_lane::Approach>> = (0..open.len()).map(|n| approaches.iter().find(|a| a.arm == n)).collect();
-    let (mut recs, ways_led) = ways_along(&run, &bands, &lanes, &open, 0.0, &medians, &turning, &|a, b| plan.as_ref().and_then(|p| p.light_of(a, b)));
     for a in &approaches {
         recs.extend(super::turn_lane::paths(a));
         super::turn_lane::add_mesh(&mut mesh, a, period, along);

@@ -29,6 +29,7 @@ fn settle(ed: &mut Editor, a: &mut Assets) {
         ed.tick(a, 0.0, false);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    super::tour_tests::everywhere(ed);
 }
 
 /// (plates, arms: road ends at a plate's connectors, loose: other road ends within 45 m of the

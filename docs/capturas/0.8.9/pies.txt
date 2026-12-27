@@ -1,0 +1,3 @@
+01-boulevard.jpg	Boulevard puesto a mano sobre una avenida del generador: la punta ahora termina redondeada
+02-darsena.jpg	Dársena para girar a la izquierda en un cruce del generador, con flechas y semáforo
+03-calle-nueva.jpg	Una calle dibujada hacia un cruce del generador ahora se une

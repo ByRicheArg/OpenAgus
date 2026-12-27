@@ -214,10 +214,19 @@ impl End {
 }
 
 /// The rounded end laid on a plate where the arm `g` comes in: `s` its road's spline.
-pub(super) fn lay_end(mesh: &mut Mesh, g: &ArmGeo, e: &End, zebra: bool, s: &omsi_map::MapSpline, at_end: bool) {
+pub(super) fn lay_end(mesh: &mut Mesh, g: &ArmGeo, e: &End, zebra: bool, s: &omsi_map::MapSpline, at_end: bool, ways: &[PathRec]) {
     let (din, rin) = (-roads::dir(g.out), roads::right(roads::norm_deg(g.out + 180.0)));
     let v0 = ((if at_end { s.length } else { 0.0 }) + s.tex_offset) * if s.mirror { -1.0 } else { 1.0 };
-    for f in e.tongue(0.0, nose(e.half, zebra), v0, g.vdir) {
+    // (as long as leaves those who turn past it room for their wheels)
+    let lines: Vec<Vec<DVec2>> = ways.iter().filter(|w| w.kind == 0).map(|w| points(&[w.seg])).filter(|l| l.iter().any(|p| (*p - g.end.truncate()).length() < 14.0)).collect();
+    let near = |n: f64| (1..8).any(|i| {
+        let t = std::f64::consts::PI * i as f64 / 8.0;
+        let q = g.end.truncate() + rin * (e.mid - e.half * t.cos()) + din * (n * t.sin());
+        lines.iter().any(|l| l.windows(2).any(|w| roads::dist_to_segment(q, w[0], w[1]) < 1.0))
+    });
+    let whole = nose(e.half, zebra);
+    let long = [1.0, 0.75, 0.5, 0.3].map(|k| (whole * k).max(0.2)).into_iter().find(|n| !near(*n)).unwrap_or(0.2);
+    for f in e.tongue(0.0, long, v0, g.vdir) {
         let v = f.p.map(|(x, y, z)| {
             let q = g.end.truncate() + rin * x + din * y;
             q.extend(mesh.roadway_z(q + din * 0.01).unwrap_or(g.end.z + g.road_z) + z)

@@ -2290,7 +2290,7 @@ pub fn reach(doc: &Document, assets: &mut Assets, centre: DVec3, arms: &[Arm]) -
 }
 
 /// The line that says a junction's medians end rounded: one of an earlier version has it not.
-pub const ROUND_ENDS: &str = "openMapper ends: round\n";
+pub const ROUND_ENDS: &str = "openMapper ends: round 2\n";
 
 /// The underside of a plate all of whose roads are on bridges (`files`, their road types).
 fn close_under(mesh: &mut Mesh, content: &Path, files: &[String]) {
@@ -2443,7 +2443,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         for (n, e) in ends.iter().enumerate().filter_map(|(n, e)| Some((n, e.as_ref()?))) {
             if on.is_some_and(|o| o.0 == n || o.1 == n) || approaches.iter().any(|a| a.arm == n) { continue }
             let a = &arms[plate.order[n]];
-            if let Some(s) = doc.spline(a.key, a.id) { median::lay_end(&mut mesh, &plate.arms[n], e, opts.crossing_at(plate.arms[n].out), s, a.at_end) }
+            if let Some(s) = doc.spline(a.key, a.id) { median::lay_end(&mut mesh, &plate.arms[n], e, opts.crossing_at(plate.arms[n].out), s, a.at_end, &recs) }
         }
     }
     let rounded = if ends.iter().any(|e| e.is_some()) { ROUND_ENDS } else { "" };

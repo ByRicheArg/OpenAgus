@@ -378,11 +378,11 @@ fn boulevards_of_before_are_ended_round_when_their_map_is_opened() {
     settle(&mut ed, &mut a);
     let c = ed.content_dir.clone().unwrap();
     let files = |ed: &Editor| -> Vec<std::path::PathBuf> { ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| is_own_junction(&o.file)).map(|o| omsi_cfg::resolve_path(&c, &o.file)).collect() };
-    let marked = |f: &std::path::Path| omsi_cfg::decode_text(&std::fs::read(f).unwrap()).contains("openMapper ends: round");
+    let marked = |f: &std::path::Path| omsi_cfg::decode_text(&std::fs::read(f).unwrap()).contains("openMapper ends: round 2");
     assert!(files(&ed).iter().all(|f| marked(f)));
     assert_eq!(ed.round_ends(&mut a), 0);
     for f in files(&ed) {
-        let t = omsi_cfg::decode_text(&std::fs::read(&f).unwrap()).replace("openMapper ends: round", "");
+        let t = omsi_cfg::decode_text(&std::fs::read(&f).unwrap()).replace("openMapper ends: round 2", "openMapper ends: round");
         // (another name, as another version gave it)
         std::fs::write(&f, t).unwrap();
     }

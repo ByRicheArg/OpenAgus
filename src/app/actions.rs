@@ -139,6 +139,7 @@ impl App {
         };
         self.ed.open(doc);
         if let Some(a) = self.assets.as_mut() {
+            self.ed.makers_again(a);
             self.ed.fills_again(a);
             self.ed.round_ends(a);
         }

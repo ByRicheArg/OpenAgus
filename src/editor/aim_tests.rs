@@ -43,6 +43,7 @@ fn road(ed: &mut Editor, a: &mut Assets, from: (f64, f64), to: (f64, f64)) {
 
 /// The map as it is, to draw it: `O` a junction with its model, `W` the cars' ways, `S` strips.
 pub(super) fn dump(ed: &Editor, d: &std::path::Path, out: &str, name: &str) {
+    super::tour_tests::when_asked(ed, &mut Assets::new(d.join("omsi"), d.join("content")), d, name);
     let doc = ed.doc.as_ref().unwrap();
     let mut s = String::new();
     for (k, t) in &doc.tiles {

@@ -4,6 +4,12 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.8.9 - 2026-12-26
+
+- The street maker's junctions follow their streets: made again of the same shape when a street of theirs gets another type (a boulevard with its rounded end), turned into the Roads tool's own plates where a lane for turning or a new street asks for it. Earlier maps are brought up to date when opened (one undo step).
+- Junctions of streets with a boulevard take their street's plain asphalt.
+- Tests drive three wheels along every lane of the tests' maps on the ground openOMSI gives them (`TOUR_ALL=1`).
+
 ## 0.8.8 - 2026-12-26
 
 - Junctions laid by the street maker say `[surface]`, so buses roll on them; those of earlier maps are written again when the map is opened.

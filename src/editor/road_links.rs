@@ -462,6 +462,7 @@ impl Editor {
     #[cfg(test)]
     pub(super) fn lay_drawn(&mut self, assets: &mut Assets, rel: &str, segs: &[Seg], half: f64) {
         let Some(made) = self.build_road(assets, rel, segs, 0.0, 0.0, Anchor { pos: segs[0].start.extend(0.0), heading: segs[0].heading, ..Default::default() }, None, half) else { return };
+        self.adopt_beside(assets, &made);
         let plates = self.own_plates();
         self.fold_now = true;
         self.road_plan = Some((segs.to_vec(), 0.0, 0.0, None));

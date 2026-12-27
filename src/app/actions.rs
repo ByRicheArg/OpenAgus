@@ -1556,6 +1556,28 @@ impl App {
                 self.zone.toggle();
                 self.streets.open &= !self.zone.open;
             }
+            Action::Landmarks { put } => {
+                let Some(roots) = self.roots.clone() else { return };
+                match crate::landmarks::install(&roots.content) {
+                    Err(e) => return self.ed.toast(format!("{e:#}")),
+                    Ok(files) => {
+                        for f in files {
+                            self.lib.add_file(&roots.content, &f, crate::library::Kind::Object);
+                        }
+                    }
+                }
+                if !put {
+                    return;
+                }
+                let Some(geo) = self.geo.georef() else {
+                    self.geo.open = true;
+                    return self.ed.toast(tr("The map has no place on the Earth yet: find it here first, or put each piece with a click", "The map has no place on the Earth yet: find it here first, or put each piece with a click"));
+                };
+                if let Some(a) = self.assets.as_mut() {
+                    let r = crate::landmarks::put_all(&mut self.ed, a, geo);
+                    self.ed.toast(crate::landmarks::say(&r));
+                }
+            }
             Action::ZoneStreets => {
                 self.streets.toggle();
                 self.zone.open &= !self.streets.open;

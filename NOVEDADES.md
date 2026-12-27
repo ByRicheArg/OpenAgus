@@ -4,6 +4,22 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.2 - 2026-12-27
+
+### El centro de Morón
+- **Cinco objetos nuevos, hechos mirando fotos reales y a medida del plano:** la municipalidad, la plaza San Martín (con el monumento, las fuentes, los juegos y la calesita), la catedral, la estación con sus andenes y locales, y la plaza La Roche.
+- **Se ponen todos juntos en su lugar real con un botón:** Objetos → Morón → «Poner todo en su lugar real». El mapa tiene que tener su lugar en la Tierra. Empareja el suelo debajo y saca los edificios generados que estorban. Con deshacer una vez vuelve todo atrás.
+- También se pueden poner de a uno, con un clic, desde Objetos → Morón. En el panel de costado, el botón está arriba de la lista de objetos.
+- **La gente de OMSI camina por adentro:** hay recorridos en las dos plazas, y en los andenes, las escaleras y las veredas de la estación.
+- Las dos plazas vienen también sin árboles, por si querés poner los tuyos.
+- De noche se prenden las ventanas, los faroles y los locales.
+
+### A tener en cuenta
+- Las vías no vienen con la estación: dibujalas entre los dos andenes. La calle Municipalidad, entre la municipalidad y la plaza, tampoco.
+- Los recorridos de la gente son circuitos de cada plaza: no se enganchan solos con las veredas de tus calles.
+- Las alturas están sacadas a ojo de las fotos. La estación está como en las fotos, no con las obras. Los carteles de los locales son inventados.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.9.1 - 2026-12-27
 
 ### Pasos de cebra en las calles que dibujás a mano

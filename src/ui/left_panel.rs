@@ -136,6 +136,9 @@ fn tool_body(
                         ed.poly_settings = st.makers.clone();
                     }
                 });
+                if ui.add(egui::Button::new(icons::labelled(Icon::Flag, tr("Centre of Morón in its real place", "Centre of Morón in its real place")))).on_hover_text(tr("The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back", "The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back")).clicked() {
+                    actions.push(Action::Landmarks { put: true });
+                }
                 ui.add_space(4.0);
             });
             catalogue(ui, st, ed, lib, thumbs, wanted, Kind::Object, actions)

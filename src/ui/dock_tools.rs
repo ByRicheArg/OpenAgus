@@ -13,6 +13,7 @@ pub(super) enum Shelf {
     Favourites,
     #[default]
     Buildings,
+    Moron,
     Plants,
     Street,
     Vehicles,
@@ -23,12 +24,13 @@ pub(super) enum Shelf {
 }
 
 impl Shelf {
-    pub(super) const ALL: [Shelf; 9] = [Shelf::Favourites, Shelf::Buildings, Shelf::Plants, Shelf::Street, Shelf::Vehicles, Shelf::Stops, Shelf::Junctions, Shelf::Rest, Shelf::Shapes];
+    pub(super) const ALL: [Shelf; 10] = [Shelf::Favourites, Shelf::Buildings, Shelf::Moron, Shelf::Plants, Shelf::Street, Shelf::Vehicles, Shelf::Stops, Shelf::Junctions, Shelf::Rest, Shelf::Shapes];
 
     fn name(self) -> &'static str {
         match self {
             Shelf::Favourites => tr("Favourites", "Избранное"),
             Shelf::Buildings => tr("Buildings", "Здания"),
+            Shelf::Moron => tr("Morón", "Morón"),
             Shelf::Plants => tr("Trees and plants", "Trees and plants"),
             Shelf::Street => tr("Signs and street", "Signs and street"),
             Shelf::Vehicles => tr("Vehicles", "Vehicles"),
@@ -43,6 +45,7 @@ impl Shelf {
         match self {
             Shelf::Favourites => Icon::Star,
             Shelf::Buildings => Icon::Building,
+            Shelf::Moron => Icon::Flag,
             Shelf::Plants => Icon::Tree,
             Shelf::Street => Icon::Traffic,
             Shelf::Vehicles => Icon::Car,
@@ -55,6 +58,9 @@ impl Shelf {
 
     /// The one an object is on.
     pub(super) fn of(a: &Asset) -> Shelf {
+        if crate::landmarks::is_one(&a.rel) {
+            return Shelf::Moron;
+        }
         match a.category {
             Category::Trees => return Shelf::Plants,
             Category::Stops => return Shelf::Stops,
@@ -196,6 +202,9 @@ pub(super) fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &
             }
         });
         if shelf {
+            if st.dock.objects == Shelf::Moron && pill(ui, Icon::Flag, tr("Put them all in their real place", "Put them all in their real place"), false).on_hover_text(tr("The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back", "The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back")).clicked() {
+                actions.push(Action::Landmarks { put: true });
+            }
             let armed = ed.sample == Some(Sample::Object);
             if pill(ui, Icon::Dropper, if narrow { "" } else { tr("Copy one of the map", "Copy one of the map") }, armed).on_hover_text(tr("Click an object in the view", "Щёлкните объект в виде")).clicked() {
                 ed.sample = if armed { None } else { Some(Sample::Object) };
@@ -217,7 +226,7 @@ pub(super) fn tabs(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, width: 
         Tool::Objects => {
             let now = st.dock.objects;
             let list: Vec<_> = Shelf::ALL.into_iter().map(|s| (s.icon(), s.name(), s == now && st.search.trim().is_empty())).collect();
-            if let Some(i) = tab_row(ui, "dock objects", width, &list, Some(8)) {
+            if let Some(i) = tab_row(ui, "dock objects", width, &list, Some(9)) {
                 st.dock.objects = Shelf::ALL[i];
                 st.search.clear();
             }
@@ -346,6 +355,14 @@ fn shelf(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, th
         }
         _ => st.dock.reveal.take(),
     };
+    if logic.is_none() && tab == Shelf::Moron && !searching && !lib.scanning && items.len() < 7 {
+        // (their files are written when they are first looked for)
+        let asked = Id::new("landmarks asked for");
+        if !ui.data(|d| d.get_temp::<bool>(asked).unwrap_or(false)) {
+            ui.data_mut(|d| d.insert_temp(asked, true));
+            actions.push(Action::Landmarks { put: false });
+        }
+    }
     if items.is_empty() {
         let why = if lib.scanning {
             tr("Reading the content of OMSI 2…", "Читается контент OMSI 2…")

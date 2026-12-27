@@ -473,7 +473,7 @@ pub(crate) fn world_sample(doc: &Document, gx: i64, gy: i64, n: i64) -> Option<f
 
 /// The ground under an outline (`lo`..`hi` in the frame of something at `centre` turned
 /// `heading`) made `level`, blending into the ground about over 3 m.
-pub(super) fn level_ground(doc: &mut Document, hist: &mut History, centre: DVec2, heading: f64, (lo, hi): (Vec3, Vec3), level: f64) {
+pub(crate) fn level_ground(doc: &mut Document, hist: &mut History, centre: DVec2, heading: f64, (lo, hi): (Vec3, Vec3), level: f64) {
     const MARGIN: f64 = 3.0;
     let cell = tile_size() / (TERRAIN_SAMPLES - 1) as f64;
     let n = (TERRAIN_SAMPLES - 1) as i64;

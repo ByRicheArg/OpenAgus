@@ -38,6 +38,7 @@ mod end_snap;
 mod gpu;
 mod green_wave;
 mod heightmap;
+mod landmarks;
 mod lidar;
 mod level_crossing;
 mod lidar_fit;

@@ -4,6 +4,10 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.2 - 2026-12-27
+
+- The centre of Morón as scenery objects made after photographs: town hall, San Martín square, cathedral, railway station and La Roche square, with pedestrian paths; a button puts them all where they stand on a map that has its place on the Earth.
+
 ## 0.9.1 - 2026-12-27
 
 - Junctions keep their traffic lights and zebra crossings when a road is drawn into them or they are made again; joint junctions take what their road types ask for.

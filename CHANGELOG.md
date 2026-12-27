@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.3 - 2026-12-27
+
+- More places of Morón as scenery objects: university and its square, hospital, cemetery, football ground, air base entrance, the two depots of line 216, two food shops, and the island of the Texalar roundabout. The street round it is laid apart, with a button of its own, and takes in the streets there. Only the plan of each place is levelled.
+- Fixed: every lane of a multi-lane roundabout goes on past the roads that join it.
+
 ## 0.9.2 - 2026-12-27
 
 - The centre of Morón as scenery objects made after photographs: town hall, San Martín square, cathedral, railway station and La Roche square, with pedestrian paths; a button puts them all where they stand on a map that has its place on the Earth.

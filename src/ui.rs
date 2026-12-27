@@ -133,6 +133,8 @@ pub enum Action {
     /// The centre of Morón's own objects written into the content folder; and put where they
     /// stand.
     Landmarks { put: bool },
+    /// The street of the roundabout of Texalar alone, the map's streets there joined to it.
+    Texalar,
     /// Photos on the walls of this object.
     Facade(crate::doc::Sel),
     /// The same, the picture copied from the screen put on the wall seen.

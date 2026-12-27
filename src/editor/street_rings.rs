@@ -83,6 +83,42 @@ impl Editor {
     }
 }
 
+impl Editor {
+    fn lay_free_ring(&mut self, assets: &mut Assets, g: &crate::landmarks::RingRoad, z: f64) -> bool {
+        let clockwise = self.ring_clockwise(assets, &g.rel);
+        let segs = g.core.ring(g.r, clockwise);
+        let start = Anchor { pos: DVec3::new(segs[0].start.x, segs[0].start.y, z), heading: segs[0].heading, ..Default::default() };
+        let Some(made) = self.lay_road(assets, &g.rel, &segs, z, z, start, None, g.half) else { return false };
+        let Some(doc) = self.doc.as_mut() else { return false };
+        // the ring closes on itself
+        let (first, last) = (made[0], *made.last().unwrap());
+        if let Some(s) = doc.tiles.get_mut(&first.0).and_then(|t| t.tile.splines.iter_mut().find(|s| s.id == first.1)) {
+            s.prev_id = last.1;
+        }
+        if let Some(s) = doc.tiles.get_mut(&last.0).and_then(|t| t.tile.splines.iter_mut().find(|s| s.id == last.1)) {
+            s.next_id = first.1;
+        }
+        for m in &made {
+            doc.tiles.get_mut(&m.0).map(|t| t.touch_content());
+        }
+        true
+    }
+
+    /// A ring where no street runs yet, on the ground there: one undo step. Whether it was laid.
+    pub(crate) fn lay_ring_alone(&mut self, assets: &mut Assets, g: &crate::landmarks::RingRoad) -> bool {
+        let Some(doc) = self.doc.as_ref() else { return false };
+        let z = doc.ground(g.core.place(0.0, 1.0).0);
+        self.history.begin(tr("Street of the roundabout of Texalar", "Street of the roundabout of Texalar"));
+        for k in doc.tiles.keys().copied().collect::<Vec<_>>() {
+            self.history.touch_tile(doc, k);
+        }
+        self.history.touch_global(doc);
+        let done = self.lay_free_ring(assets, g, z);
+        self.history.commit();
+        done
+    }
+}
+
 /// The radius a ring of half width `ring_half` is laid at, and how tight its junctions' corners
 /// are (the road style's `corner`), for roads of half widths `arms` to come into it with a
 /// piece of ring left between every two: as it is where they fit; else wider, by at most a

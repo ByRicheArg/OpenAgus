@@ -1,7 +1,9 @@
-//! The middle of Morón, modelled after its photographs: the town hall and its square, the
-//! cathedral, the railway station and its square. Their files are written into the content
-//! folder the first time they are wanted, and all of them can be put where they really stand
-//! on a map that has its place on the Earth.
+//! Places of Morón, modelled after their photographs: the town hall and its square, the
+//! cathedral, the railway station and its square, the university, the hospital, the cemetery,
+//! the football ground and others. Their files are written into the content folder the first
+//! time they are wanted, and all of them can be put where they really stand on a map that has
+//! its place on the Earth. The ring of real road round
+//! the island of Texalar is laid apart from it.
 
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -14,6 +16,8 @@ use crate::editor::Editor;
 use crate::geo::Georef;
 use crate::i18n::tr;
 use crate::render::object_matrix;
+use crate::road_maker::RoadSpec;
+use crate::roundabout::Core;
 
 /// Where they lie in the content folder.
 pub const FOLDER: &str = "Sceneryobjects\\OpenAgus\\Moron";
@@ -27,19 +31,73 @@ pub struct Piece {
     pub turn: f64,
     /// Those of one number stand on ground of one height.
     ground: usize,
+    /// What of the model's own plan stands on level ground, going round it (none: the whole
+    /// of its box).
+    plan: &'static [(f32, f32)],
+    /// The ground is left as it is (walls with foundations): only the height is taken from it.
+    lies: bool,
 }
 
-pub const PIECES: [Piece; 5] = [
-    Piece { stem: "Moron_Municipalidad", at: (-34.6506943, -58.6218961), turn: 2.67, ground: 0 },
-    Piece { stem: "Moron_Plaza_San_Martin", at: (-34.6511902, -58.6219340), turn: 0.0, ground: 0 },
-    Piece { stem: "Moron_Catedral", at: (-34.6517939, -58.6215813), turn: 181.5, ground: 0 },
-    Piece { stem: "Moron_Estacion", at: (-34.6482367, -58.6191631), turn: 0.42, ground: 1 },
-    Piece { stem: "Moron_Plaza_La_Roche", at: (-34.6486463, -58.6190211), turn: 0.0, ground: 1 },
+const ENTRADA: &[(f32, f32)] = &[(13.3, -5.7), (-2.1, 11.2), (-9.5, 4.5), (6.0, -12.4)];
+const FONDO: &[(f32, f32)] = &[(138.1, 245.5), (139.5, 174.4), (129.3, 163.2), (69.4, 221.9), (-37.6, 118.2), (-58.6, 119.6), (-156.2, 137.0), (-167.0, -54.1), (-161.8, -60.5), (-70.9, -82.6), (45.4, -110.9), (166.1, 125.3), (280.5, 7.2)];
+const BASE: &[(f32, f32)] = &[(21.4, -45.3), (-13.4, -32.8), (-124.6, 12.6), (-127.7, 16.6), (-118.8, 46.3), (-113.0, 49.3), (57.3, 39.4), (59.9, 34.0), (48.5, -2.2)];
+const PREDIO: &[(f32, f32)] = &[(14.1, -13.0), (-38.5, 1.2), (-44.4, 94.2), (-37.7, 115.4), (-4.1, 116.1), (48.1, 103.8), (56.7, 2.5), (19.5, -12.4)];
+const LIBERTAD: &[(f32, f32)] = &[(71.2, -31.8), (-2.2, -1.1), (-84.2, 37.2), (-97.9, 160.9), (-27.5, 405.4), (88.9, 432.2), (89.9, 410.0), (74.6, 14.3)];
+const RONDA: &[(f32, f32)] = &[(21.4, -0.5), (23.1, 11.3), (17.5, 22.0), (6.8, 27.3), (-5.0, 25.3), (-13.4, 16.7), (-21.4, 0.5), (-23.1, -11.3), (-17.5, -22.0), (-6.8, -27.3), (5.0, -25.3), (13.4, -16.7)];
+
+pub const PIECES: [Piece; 17] = [
+    Piece { stem: "Moron_Municipalidad", at: (-34.6506943, -58.6218961), turn: 2.67, ground: 0, plan: &[], lies: false },
+    Piece { stem: "Moron_Plaza_San_Martin", at: (-34.6511902, -58.6219340), turn: 0.0, ground: 0, plan: &[], lies: false },
+    Piece { stem: "Moron_Catedral", at: (-34.6517939, -58.6215813), turn: 181.5, ground: 0, plan: &[], lies: false },
+    Piece { stem: "Moron_Estacion", at: (-34.6482367, -58.6191631), turn: 0.42, ground: 1, plan: &[], lies: false },
+    Piece { stem: "Moron_Plaza_La_Roche", at: (-34.6486463, -58.6190211), turn: 0.0, ground: 1, plan: &[], lies: false },
+    Piece { stem: "Moron_Universidad", at: (-34.64692005, -58.62013365), turn: 0.63, ground: 2, plan: &[], lies: false },
+    Piece { stem: "Moron_Plaza_Cultura", at: (-34.6471199, -58.6202), turn: 0.63, ground: 2, plan: &[], lies: false },
+    Piece { stem: "Moron_Comida_Rapida", at: (-34.6497875, -58.621175), turn: 271.5, ground: 3, plan: &[], lies: false },
+    Piece { stem: "Moron_Tokio", at: (-34.6491976, -58.6183297), turn: 0.0, ground: 4, plan: &[], lies: false },
+    Piece { stem: "Moron_Hospital", at: (-34.6589366, -58.6093409), turn: 225.5, ground: 5, plan: &[], lies: false },
+    Piece { stem: "Moron_Cementerio", at: (-34.6606954, -58.6254428), turn: 0.0, ground: 6, plan: ENTRADA, lies: false },
+    Piece { stem: "Moron_Cementerio_fondo", at: (-34.66345, -58.6292), turn: 0.0, ground: 7, plan: FONDO, lies: true },
+    Piece { stem: "Moron_Cancha", at: (-34.6619988, -58.631794), turn: 2.73, ground: 8, plan: &[], lies: false },
+    Piece { stem: "Moron_Base_Aerea", at: (-34.6729578, -58.6312387), turn: 0.0, ground: 9, plan: BASE, lies: false },
+    Piece { stem: "Moron_Rotonda_Texalar", at: (-34.6927908, -58.6374374), turn: 0.0, ground: 10, plan: RONDA, lies: false },
+    Piece { stem: "Moron_Predio_216", at: (-34.6451761, -58.611133), turn: 229.5, ground: 11, plan: PREDIO, lies: false },
+    Piece { stem: "Libertad_Predio_216", at: (-34.7082897, -58.6781939), turn: 133.0, ground: 12, plan: LIBERTAD, lies: false },
 ];
+
+/// How many objects there are: the pieces, and the two squares without their trees.
+pub const OBJECTS: usize = PIECES.len() + 2;
+
+/// The roundabout of Texalar: its island is as wide as this all round a line this long, which
+/// lies this far off north, clockwise; the ring of road runs round it.
+const ISLAND: (f64, f64, f64) = (19.38, 18.02, 26.3);
+const TEXALAR: &str = "Moron_Rotonda_Texalar";
 
 impl Piece {
     pub fn file(&self) -> String {
         format!("{FOLDER}\\{}.sco", self.stem)
+    }
+
+    /// Whether a file is this piece (a square without its trees stands for the square).
+    fn is(&self, file: &str) -> bool {
+        let name = file.rsplit(['\\', '/']).next().unwrap_or("");
+        is_one(file) && [format!("{}.sco", self.stem), format!("{}_sin_arboles.sco", self.stem)].iter().any(|n| n.eq_ignore_ascii_case(name))
+    }
+
+    /// Where it stands on a map, and how far it is turned there.
+    fn place(&self, geo: &Georef) -> (DVec2, f64) {
+        let at = geo.world(self.at.0, self.at.1);
+        // (which way north is there, on this map)
+        let n = geo.world(self.at.0 + 1e-4, self.at.1) - at;
+        (at, (self.turn + n.x.atan2(n.y).to_degrees()).rem_euclid(360.0))
+    }
+
+    /// Its plan, going round it: its own, or its box.
+    fn round(&self, (lo, hi): (Vec3, Vec3)) -> Vec<DVec2> {
+        if self.plan.is_empty() {
+            return [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)].map(|p| DVec2::new(p.0 as f64, p.1 as f64)).to_vec();
+        }
+        self.plan.iter().map(|p| DVec2::new(p.0 as f64, p.1 as f64)).collect()
     }
 }
 
@@ -91,49 +149,68 @@ pub struct Put {
     pub cleared: usize,
 }
 
+struct Todo {
+    piece: &'static Piece,
+    at: DVec2,
+    turn: f64,
+    round: Vec<DVec2>,
+}
+
 /// All of them put where they stand, the ground under each made level, the generated
-/// buildings in their way taken off: one undo step. (Their files are installed.)
+/// buildings in their way taken off: one undo step. (Their files are installed.) No street is
+/// laid or changed: that of the roundabout is [`texalar_street`]'s.
 pub fn put_all(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Put {
     let mut r = Put::default();
-    let mut todo = Vec::new();
-    for p in &PIECES {
-        let at = geo.world(p.at.0, p.at.1);
-        // (which way north is there, on this map)
-        let n = geo.world(p.at.0 + 1e-4, p.at.1) - at;
-        let turn = (p.turn + n.x.atan2(n.y).to_degrees()).rem_euclid(360.0);
-        let file = p.file();
+    let mut todo: Vec<Todo> = Vec::new();
+    static ALL: [Piece; PIECES.len()] = PIECES;
+    for p in &ALL {
+        let (at, turn) = p.place(&geo);
         let Some(doc) = ed.doc.as_ref() else { return r };
-        // (the square without its trees stands for the square)
-        let same = |f: &str| is_one(f) && f.rsplit(['\\', '/']).next().is_some_and(|n| n.to_ascii_lowercase().starts_with(&p.stem.to_ascii_lowercase()));
-        if doc.tiles.iter().any(|(k, t)| t.tile.objects.iter().any(|o| same(&o.file) && (tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])).distance(at) < 30.0)) {
+        if doc.tiles.iter().any(|(k, t)| t.tile.objects.iter().any(|o| p.is(&o.file) && (tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])).distance(at) < 30.0)) {
             r.there += 1;
         } else if !doc.tiles.contains_key(&tile_of(at)) {
             r.off += 1;
-        } else if let Some(m) = assets.object_wait(&file, 10_000) {
-            todo.push((file, at, turn, (m.lo, m.hi), p.ground));
+        } else if let Some(m) = assets.object_wait(&p.file(), 10_000) {
+            todo.push(Todo { piece: p, at, turn, round: p.round((m.lo, m.hi)) });
         }
     }
-    let Some(doc) = ed.doc.as_mut().filter(|_| !todo.is_empty()) else { return r };
-    ed.history.begin(tr("Centre of Morón", "Centre of Morón"));
+    if todo.is_empty() {
+        return r;
+    }
+    let Some(doc) = ed.doc.as_mut() else { return r };
+    ed.history.begin(tr("Places of Morón", "Places of Morón"));
     ed.history.touch_global(doc);
-    let mut floor = [None; 2];
+    let mut floor = [None; PIECES.len()];
     // the ground: of each group the height in the middle of what is there
     for (g, floor) in floor.iter_mut().enumerate() {
         let mut zs: Vec<f64> = Vec::new();
-        for (_, at, turn, (lo, hi), _) in todo.iter().filter(|t| t.4 == g) {
-            let m = object_matrix(glam::DVec3::ZERO, [*turn, 0.0, 0.0]);
+        for t in todo.iter().filter(|t| t.piece.ground == g) {
+            let m = object_matrix(glam::DVec3::ZERO, [t.turn, 0.0, 0.0]);
+            let mut see = |p: DVec2| {
+                let q = m.transform_point3(Vec3::new(p.x as f32, p.y as f32, 0.0));
+                zs.push(doc.ground(t.at + DVec2::new(q.x as f64, q.y as f64)));
+            };
+            if t.piece.lies {
+                // (along the walls)
+                t.round.windows(2).for_each(|w| (0..8).for_each(|i| see(w[0].lerp(w[1], i as f64 / 8.0))));
+                continue;
+            }
+            let (lo, hi) = t.round.iter().fold((t.round[0], t.round[0]), |b, p| (b.0.min(*p), b.1.max(*p)));
             for i in 0..=12 {
                 for j in 0..=12 {
-                    let q = m.transform_point3(Vec3::new(lo.x + (hi.x - lo.x) * i as f32 / 12.0, lo.y + (hi.y - lo.y) * j as f32 / 12.0, 0.0));
-                    zs.push(doc.ground(*at + DVec2::new(q.x as f64, q.y as f64)));
+                    let p = lo + (hi - lo) * DVec2::new(i as f64 / 12.0, j as f64 / 12.0);
+                    if out_of(&t.round, p) < 0.5 {
+                        see(p);
+                    }
                 }
             }
         }
         zs.sort_by(f64::total_cmp);
         let Some(level) = zs.get(zs.len() / 2).copied() else { continue };
         *floor = Some(level);
-        for (_, at, turn, b, _) in todo.iter().filter(|t| t.4 == g) {
-            crate::editor::level_ground(doc, &mut ed.history, *at, *turn, *b, level);
+        for t in todo.iter().filter(|t| t.piece.ground == g && !t.piece.lies) {
+            let reach = t.round.iter().map(|p| p.length()).fold(0.0, f64::max);
+            crate::editor::level_ground_about(doc, &mut ed.history, t.at, t.turn, reach, level, |p| out_of(&t.round, p));
         }
     }
     // what was generated there
@@ -141,10 +218,10 @@ pub fn put_all(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Put {
     for (k, t) in &doc.tiles {
         for o in t.tile.objects.iter().filter(|o| crate::building_gen::is_generated(&o.file)) {
             let w = tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]);
-            if todo.iter().any(|(_, at, turn, (lo, hi), _)| {
-                let d = w - *at;
-                let l = object_matrix(glam::DVec3::ZERO, [*turn, 0.0, 0.0]).inverse().transform_point3(Vec3::new(d.x as f32, d.y as f32, 0.0));
-                l.x > lo.x && l.x < hi.x && l.y > lo.y && l.y < hi.y
+            if todo.iter().any(|t| {
+                let d = w - t.at;
+                let l = object_matrix(glam::DVec3::ZERO, [t.turn, 0.0, 0.0]).inverse().transform_point3(Vec3::new(d.x as f32, d.y as f32, 0.0));
+                !t.piece.lies && out_of(&t.round, DVec2::new(l.x as f64, l.y as f64)) == 0.0
             }) {
                 gone.push((*k, o.id));
             }
@@ -155,16 +232,16 @@ pub fn put_all(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Put {
         ed.history.touch_tile(doc, k);
         doc.delete_object(k, id);
     }
-    for (file, at, turn, _, g) in todo {
-        let k = tile_of(at);
+    for t in &todo {
+        let k = tile_of(t.at);
         ed.history.touch_tile(doc, k);
         let id = doc.new_id();
-        let p = at - tile_origin(k);
+        let p = t.at - tile_origin(k);
         // (its front may stand where the level ground runs out into the slope about)
-        let z = floor[g].map_or(0.0, |l| l - doc.ground(at));
-        if let Some(t) = doc.tiles.get_mut(&k) {
-            t.tile.objects.push(omsi_map::MapObject { file, id, pos: [p.x, p.y, z], rot: [turn, 0.0, 0.0], ..Default::default() });
-            t.touch_content();
+        let z = floor[t.piece.ground].map_or(0.0, |l| l - doc.ground(t.at));
+        if let Some(tile) = doc.tiles.get_mut(&k) {
+            tile.tile.objects.push(omsi_map::MapObject { file: t.piece.file(), id, pos: [p.x, p.y, z], rot: [t.turn, 0.0, 0.0], ..Default::default() });
+            tile.touch_content();
             r.put += 1;
         }
     }
@@ -172,12 +249,115 @@ pub fn put_all(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Put {
     r
 }
 
+/// How far a place is outside a plan (0 inside).
+fn out_of(round: &[DVec2], p: DVec2) -> f64 {
+    let (mut inside, mut near) = (false, f64::MAX);
+    for i in 0..round.len() {
+        let (a, b) = (round[i], round[(i + 1) % round.len()]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+            inside = !inside;
+        }
+        near = near.min(crate::roads::dist_to_segment(p, a, b));
+    }
+    if inside { 0.0 } else { near }
+}
+
+/// A ring of road: what it runs round, how far off its middle line, its type and half width.
+pub(crate) struct RingRoad {
+    pub core: Core,
+    pub r: f64,
+    pub rel: String,
+    pub half: f64,
+}
+
+/// The street of the roundabout of Texalar alone, a ring round where its island stands: the
+/// streets that ran across it are cut back to it and joined, as the roundabout of the Roads
+/// tool does. One undo step. Whether it was laid (not where it lies already); None: not on
+/// the map's tiles.
+pub fn texalar_street(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Option<bool> {
+    let (at, turn) = PIECES.iter().find(|p| p.stem == TEXALAR)?.place(&geo);
+    let g = ed.ring_road(assets, at, turn)?;
+    let laid = ed.doc.as_ref()?.tiles.iter().flat_map(|(k, t)| t.tile.splines.iter().map(|s| (tile_origin(*k), s))).any(|(o, s)| {
+        !s.deleted && s.file.eq_ignore_ascii_case(&g.rel) && (g.core.dist(o + DVec2::new(s.pos[0], s.pos[1])) - g.r).abs() < 1.0
+    });
+    if laid {
+        return Some(false);
+    }
+    if ed.ring_is_free(assets, &g) {
+        return Some(ed.lay_ring_alone(assets, &g));
+    }
+    let kept = ed.road_type.replace(g.rel.clone());
+    ed.build_ring(assets, at.extend(ed.doc.as_ref()?.ground(at)), g.core, g.r);
+    ed.road_type = kept;
+    Some(true)
+}
+
+impl Editor {
+    /// The ring round the island at `at`: its road type written if it is not there yet. None
+    /// where it would run off the map's tiles, or its type cannot be read.
+    pub(crate) fn ring_road(&mut self, assets: &mut Assets, at: DVec2, turn: f64) -> Option<RingRoad> {
+        let content = self.content_dir.clone()?;
+        let dir = content.join("Splines").join("openMapper").join("texture");
+        let spec = ring_type(&dir);
+        let rel = spec.write(&content).ok()?;
+        let half = assets.spline_wait(&rel, 10_000)?.half_width as f64;
+        let core = Core::oval(at, turn + ISLAND.2, ISLAND.1);
+        // (its roadway's inner edge lies along the island's kerb)
+        let r = ISLAND.0 - spec.edges().0 as f64;
+        let doc = self.doc.as_ref()?;
+        let on = |i: i32| { let (q, u) = core.place(i as f64 * 11.25, r); doc.tiles.contains_key(&tile_of(q + u * (r + half))) };
+        (0..32).all(on).then_some(RingRoad { core, r, rel, half })
+    }
+
+    /// Whether no street of the map comes where the ring would lie.
+    pub(crate) fn ring_is_free(&self, assets: &mut Assets, g: &RingRoad) -> bool {
+        let Some(doc) = self.doc.as_ref() else { return false };
+        for (k, t) in &doc.tiles {
+            for s in t.tile.splines.iter().filter(|s| !s.deleted) {
+                let Some(half) = assets.spline(&s.file).filter(|m| m.joinable()).map(|m| m.half_width as f64) else { continue };
+                let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(*k));
+                let n = (s.length / 2.0).ceil().max(1.0) as usize;
+                if (0..=n).any(|i| g.core.dist(c.point_at(s.length * i as f64 / n as f64).truncate()) < g.r + g.half + half) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+/// The ring's road type, as the library has it.
+pub fn ring_file() -> String {
+    format!("Splines\\openMapper\\{}.sli", RoadSpec { name: RING.into(), ..Default::default() }.file_stem())
+}
+
+const RING: &str = "OA Rotonda 3 carriles";
+
+/// The ring's road: three lanes one way of old asphalt, a cement footway outside and nothing
+/// inside, where the island's own kerb stands.
+fn ring_type(textures: &Path) -> RoadSpec {
+    let walk = crate::street_photo::footway(textures, crate::street_photo::Walk::Cement, 2.0, false, false, 1).unwrap_or_default();
+    RoadSpec {
+        name: RING.into(),
+        lanes_fwd: 3,
+        lanes_back: 0,
+        lane_width: 3.7,
+        footway: 0.0,
+        footway_right: Some(2.0),
+        footway_tex: walk.clone(),
+        footway_right_tex: walk,
+        footway_v: crate::street_photo::footway_v(),
+        photo: crate::street_photo::Road::AsphaltOld.code().into(),
+        ..Default::default()
+    }
+}
+
 /// What to say of it.
 pub fn say(r: &Put) -> String {
     if r.put == 0 && r.there == 0 {
-        return tr("The map has no tiles where the centre of Morón is: add them, or put each piece with a click", "The map has no tiles where the centre of Morón is: add them, or put each piece with a click").into();
+        return tr("The map has no tiles where these places of Morón are: add them, or put each piece with a click", "The map has no tiles where these places of Morón are: add them, or put each piece with a click").into();
     }
-    let mut s = format!("{} {}", tr("Centre of Morón, pieces put:", "Centre of Morón, pieces put:"), r.put);
+    let mut s = format!("{} {}", tr("Places of Morón, pieces put:", "Places of Morón, pieces put:"), r.put);
     for (n, what) in [(r.there, tr("there already:", "there already:")), (r.cleared, tr("generated buildings taken off:", "generated buildings taken off:")), (r.off, tr("off the map's tiles:", "off the map's tiles:"))] {
         if n > 0 {
             s += &format!(". {}{} {n}", what[..1].to_uppercase(), &what[1..]);

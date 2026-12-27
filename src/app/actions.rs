@@ -1556,7 +1556,8 @@ impl App {
                 self.zone.toggle();
                 self.streets.open &= !self.zone.open;
             }
-            Action::Landmarks { put } => {
+            a @ (Action::Landmarks { .. } | Action::Texalar) => {
+                let (put, round) = (!matches!(a, Action::Landmarks { put: false }), matches!(a, Action::Texalar));
                 let Some(roots) = self.roots.clone() else { return };
                 match crate::landmarks::install(&roots.content) {
                     Err(e) => return self.ed.toast(format!("{e:#}")),
@@ -1574,6 +1575,15 @@ impl App {
                     return self.ed.toast(tr("The map has no place on the Earth yet: find it here first, or put each piece with a click", "The map has no place on the Earth yet: find it here first, or put each piece with a click"));
                 };
                 if let Some(a) = self.assets.as_mut() {
+                    if round {
+                        let done = crate::landmarks::texalar_street(&mut self.ed, a, geo);
+                        self.lib.add_file(&roots.content, &omsi_cfg::resolve_path(&roots.content, &crate::landmarks::ring_file()), crate::library::Kind::Spline);
+                        return self.ed.toast(match done {
+                            Some(true) => tr("Street of the roundabout laid: draw your streets up to it and they join by themselves", "Street of the roundabout laid: draw your streets up to it and they join by themselves"),
+                            Some(false) => tr("The street of the roundabout lies there already", "The street of the roundabout lies there already"),
+                            None => tr("The map has no tiles where the roundabout of Texalar is: add them first", "The map has no tiles where the roundabout of Texalar is: add them first"),
+                        });
+                    }
                     let r = crate::landmarks::put_all(&mut self.ed, a, geo);
                     self.ed.toast(crate::landmarks::say(&r));
                 }

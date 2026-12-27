@@ -202,8 +202,11 @@ pub(super) fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &
             }
         });
         if shelf {
-            if st.dock.objects == Shelf::Moron && pill(ui, Icon::Flag, tr("Put them all in their real place", "Put them all in their real place"), false).on_hover_text(tr("The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back", "The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back")).clicked() {
+            if st.dock.objects == Shelf::Moron && pill(ui, Icon::Flag, tr("Put them all in their real place", "Put them all in their real place"), false).on_hover_text(tr("The town hall and its square, the cathedral, the station, the university, the hospital, the cemetery, the football ground, the depots of line 216 and the rest, each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back", "The town hall and its square, the cathedral, the station, the university, the hospital, the cemetery, the football ground, the depots of line 216 and the rest, each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back")).clicked() {
                 actions.push(Action::Landmarks { put: true });
+            }
+            if st.dock.objects == Shelf::Moron && pill(ui, Icon::Junction, tr("Texalar: only the street of the roundabout", "Texalar: only the street of the roundabout"), false).on_hover_text(tr("Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back", "Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back")).clicked() {
+                actions.push(Action::Texalar);
             }
             let armed = ed.sample == Some(Sample::Object);
             if pill(ui, Icon::Dropper, if narrow { "" } else { tr("Copy one of the map", "Copy one of the map") }, armed).on_hover_text(tr("Click an object in the view", "Щёлкните объект в виде")).clicked() {
@@ -355,7 +358,7 @@ fn shelf(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, th
         }
         _ => st.dock.reveal.take(),
     };
-    if logic.is_none() && tab == Shelf::Moron && !searching && !lib.scanning && items.len() < 7 {
+    if logic.is_none() && tab == Shelf::Moron && !searching && !lib.scanning && items.len() < crate::landmarks::OBJECTS {
         // (their files are written when they are first looked for)
         let asked = Id::new("landmarks asked for");
         if !ui.data(|d| d.get_temp::<bool>(asked).unwrap_or(false)) {

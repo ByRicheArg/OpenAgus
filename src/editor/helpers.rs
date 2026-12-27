@@ -474,11 +474,22 @@ pub(crate) fn world_sample(doc: &Document, gx: i64, gy: i64, n: i64) -> Option<f
 /// The ground under an outline (`lo`..`hi` in the frame of something at `centre` turned
 /// `heading`) made `level`, blending into the ground about over 3 m.
 pub(crate) fn level_ground(doc: &mut Document, hist: &mut History, centre: DVec2, heading: f64, (lo, hi): (Vec3, Vec3), level: f64) {
+    let r = ((hi.x - lo.x).hypot(hi.y - lo.y) as f64) * 0.5 + DVec2::new(((lo.x + hi.x) * 0.5) as f64, ((lo.y + hi.y) * 0.5) as f64).length();
+    level_ground_about(doc, hist, centre, heading, r, level, |l| {
+        let dx = (lo.x as f64 - l.x).max(l.x - hi.x as f64).max(0.0);
+        let dy = (lo.y as f64 - l.y).max(l.y - hi.y as f64).max(0.0);
+        dx.hypot(dy)
+    });
+}
+
+/// The same under any plan: `outside` how far a place (as the model has it) is outside it, `r`
+/// how far from its origin the plan reaches.
+pub(crate) fn level_ground_about(doc: &mut Document, hist: &mut History, centre: DVec2, heading: f64, r: f64, level: f64, outside: impl Fn(DVec2) -> f64) {
     const MARGIN: f64 = 3.0;
+    let r = r + MARGIN;
     let cell = tile_size() / (TERRAIN_SAMPLES - 1) as f64;
     let n = (TERRAIN_SAMPLES - 1) as i64;
     let inv = object_matrix(DVec3::ZERO, [heading, 0.0, 0.0]).inverse();
-    let r = ((hi.x - lo.x).hypot(hi.y - lo.y) as f64) * 0.5 + MARGIN + DVec2::new(((lo.x + hi.x) * 0.5) as f64, ((lo.y + hi.y) * 0.5) as f64).length();
     let (gx0, gx1) = (((centre.x - r) / cell).floor() as i64, ((centre.x + r) / cell).ceil() as i64);
     let (gy0, gy1) = (((centre.y - r) / cell).floor() as i64, ((centre.y + r) / cell).ceil() as i64);
     for gy in gy0..=gy1 {
@@ -486,9 +497,7 @@ pub(crate) fn level_ground(doc: &mut Document, hist: &mut History, centre: DVec2
             let p = DVec2::new(gx as f64 * cell, gy as f64 * cell) - centre;
             let l = inv.transform_point3(Vec3::new(p.x as f32, p.y as f32, 0.0));
             // how far outside the outline (0 inside)
-            let dx = (lo.x - l.x).max(l.x - hi.x).max(0.0) as f64;
-            let dy = (lo.y - l.y).max(l.y - hi.y).max(0.0) as f64;
-            let out = dx.hypot(dy);
+            let out = outside(DVec2::new(l.x as f64, l.y as f64));
             if out >= MARGIN {
                 continue;
             }

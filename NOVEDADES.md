@@ -4,6 +4,26 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.3 - 2026-12-27
+
+### Más lugares de Morón
+- **Doce objetos nuevos, hechos mirando fotos y a medida:** la Universidad de Morón y la plaza que tiene abajo (con los juegos, el pasto y recorridos para la gente), el hospital, el cementerio (la entrada y las paredes, nada adentro para que no pese), la cancha, la entrada de la base aérea, los dos predios de la 216 (Morón y Libertad), la Tokio, una hamburguesería y la isla de la rotonda de Texalar.
+- **«Poner todo en su lugar real»** ahora los pone también a ellos. Los que caen fuera de los tiles del mapa no se ponen. Se empareja solo el terreno de cada lugar, no todo alrededor.
+
+### La calle de la rotonda va aparte
+- La rotonda de Texalar es un objeto solo: la isla con el monumento, sin calle. La calle la hacés vos.
+- **Si la querés hecha, hay un botón aparte: «Texalar: solo la calle de la rotonda»**, en Objetos → Morón. Pone alrededor un anillo de calle del editor, de tres carriles y una sola mano. Dibujás tus calles hasta él y se unen solas; las que ya pasaban por ahí las recorta y las une.
+
+### Arreglado
+- En las rotondas de dos o más carriles, en cada boca seguía de largo solo una parte de los carriles y los autos del resto se quedaban sin camino. Ahora siguen todos.
+
+### A tener en cuenta
+- La hamburguesería no lleva logo ni nombre de marca, y la cancha no lleva el escudo del club.
+- Las alturas están sacadas a ojo de las fotos. Los predios van sin colectivos adentro.
+- Si el botón de la calle recorta calles que ya estaban, pueden quedar con curvas para entrar al anillo. Queda más prolijo dibujarlas de nuevo hasta él.
+- Los cruces de rotonda que ya tenías armados toman el arreglo cuando se rehacen.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.9.2 - 2026-12-27
 
 ### El centro de Morón

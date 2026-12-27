@@ -338,6 +338,19 @@ fn auto_ways(lanes: &[LaneEnd], arm_count: usize, fork: bool) -> Vec<(&LaneEnd, 
     if lanes.iter().any(|l| l.bus) { corridor::ways(lanes, arm_count, fork) } else { cars_ways(&lanes.iter().collect::<Vec<_>>(), arm_count, fork) }
 }
 
+/// Whether arm `j` is arm `i`'s own road going on round a bend: one-way roads of as many
+/// lanes (two or more), the only such arms of the junction. So a roundabout's ring, that turns
+/// by more than a corner's worth within a junction on it: taken for a turn, it kept one or
+/// two lanes of its three.
+fn bends_on(lanes: &[&LaneEnd], arms: usize, i: usize, j: usize) -> bool {
+    let of = |arm: usize, incoming: bool| lanes.iter().filter(move |l| l.arm == arm && l.kind == 0 && l.incoming == incoming);
+    // (how many lanes a one-way arm has, coming in or going out)
+    let one_way = |arm: usize, incoming: bool| Some(of(arm, incoming).count()).filter(|n| *n >= 2 && of(arm, !incoming).count() == 0);
+    let Some(n) = one_way(i, true).filter(|n| one_way(j, false) == Some(*n)) else { return false };
+    let bend = of(i, true).next().zip(of(j, false).next()).map_or(180.0, |(a, b)| signed_turn(a.flow, b.flow).abs());
+    bend < 95.0 && (0..arms).filter(|k| *k != i && *k != j).all(|k| one_way(k, true) != Some(n) && one_way(k, false) != Some(n))
+}
+
 fn cars_ways<'a>(lanes: &[&'a LaneEnd], arm_count: usize, fork: bool) -> Vec<(&'a LaneEnd, &'a LaneEnd, i32, usize)> {
     let arms = lanes.iter().map(|l| l.arm).max().map(|m| m + 1).unwrap_or(0);
     let joint = arm_count == 2;
@@ -359,7 +372,7 @@ fn cars_ways<'a>(lanes: &[&'a LaneEnd], arm_count: usize, fork: bool) -> Vec<(&'
             if !joint && turn.abs() > 150.0 {
                 continue;
             }
-            let blinker = if joint { 0 } else { blinker_of(turn) };
+            let blinker = if joint || bends_on(lanes, arms, i, j) { 0 } else { blinker_of(turn) };
             let pairs: Vec<(&LaneEnd, &LaneEnd)> = if blinker == 3 {
                 vec![(ins[0], outs[0])]
             } else if blinker == 2 {

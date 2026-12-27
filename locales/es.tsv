@@ -6755,14 +6755,20 @@ Traffic lights taken away	Semáforos quitados
 Click on a junction of three streets or more	Hacé clic en un cruce de tres calles o más
 Click on a junction	Clic en un cruce
 Click on a junction: it gets traffic lights, or loses them. Their times are in its properties.	Clic en un cruce: le pone semáforos o se los quita. Los tiempos están en sus propiedades.
-Centre of Morón	Centro de Morón
-The map has no tiles where the centre of Morón is: add them, or put each piece with a click	El mapa no tiene tiles donde está el centro de Morón: agregalos, o poné cada pieza con un clic
-Centre of Morón, pieces put:	Centro de Morón, piezas puestas:
 there already:	ya estaban:
 generated buildings taken off:	edificios generados que se sacaron:
 off the map's tiles:	fuera de los tiles del mapa:
 The map has no place on the Earth yet: find it here first, or put each piece with a click	El mapa todavía no tiene su lugar en la Tierra: buscalo acá primero, o poné cada pieza con un clic
 Morón	Morón
 Put them all in their real place	Poner todo en su lugar real
-Centre of Morón in its real place	Centro de Morón en su lugar real
-The town hall, its square, the cathedral, the station and its square, each where it stands: the map needs its place on the Earth. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back	La municipalidad, su plaza, la catedral, la estación y su plaza, cada una donde está de verdad: el mapa tiene que tener su lugar en la Tierra. Empareja el suelo debajo y saca los edificios generados que estorban. Con deshacer una vez vuelve todo atrás
+The town hall and its square, the cathedral, the station, the university, the hospital, the cemetery, the football ground, the depots of line 216 and the rest, each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back	La municipalidad y su plaza, la catedral, la estación, la universidad, el hospital, el cementerio, la cancha, los predios de la 216 y los demás, cada uno donde está: el mapa necesita su lugar en la Tierra, y los que caen fuera de sus tiles no se ponen. Se empareja el suelo debajo y se sacan los edificios generados que estorban. Con deshacer una vez vuelve todo atrás
+Places of Morón	Lugares de Morón
+Places of Morón, pieces put:	Lugares de Morón, puestos:
+Morón: every place where it is	Morón: todo en su lugar real
+The map has no tiles where these places of Morón are: add them, or put each piece with a click	El mapa no tiene tiles donde están estos lugares de Morón: agregalos, o poné cada objeto con un clic
+The map has no tiles where the roundabout of Texalar is: add them first	El mapa no tiene tiles donde está la rotonda de Texalar: agregalos primero
+Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back	Solo la calle que da la vuelta, en su lugar real, aparte de la isla (que es un objeto como los demás). Las calles que ya estén ahí se recortan y se unen; las demás dibujalas hasta ella y se unen solas. Con deshacer una vez vuelve atrás
+Texalar: only the street of the roundabout	Texalar: solo la calle de la rotonda
+Street of the roundabout of Texalar	Calle de la rotonda de Texalar
+Street of the roundabout laid: draw your streets up to it and they join by themselves	Calle de la rotonda puesta: dibujá las tuyas hasta ella y se unen solas
+The street of the roundabout lies there already	La calle de la rotonda ya está puesta

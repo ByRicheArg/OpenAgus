@@ -563,20 +563,21 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
                 (s(tr("Fork in a Y", "Fork in a Y")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::Y), Picture::Fork(0)),
                 (s(tr("Exit right", "Съезд вправо")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::ExitRight), Picture::Fork(1)),
                 (s(tr("Exit left", "Съезд влево")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::ExitLeft), Picture::Fork(-1)),
-                (s(tr("Zebra crossing", "Zebra crossing")), s(tr("At a corner or along a street", "At a corner or along a street")), ed.insert_crossing.on, Picture::Zebra),
+                (s(tr("Zebra crossing", "Zebra crossing")), s(tr("At a corner or along a street", "At a corner or along a street")), ed.insert_crossing.on && !ed.insert_crossing.lamps, Picture::Zebra),
+                (s(tr("Traffic lights", "Светофоры")), s(tr("Click on a junction", "Click on a junction")), ed.insert_crossing.on && ed.insert_crossing.lamps, Picture::Icon(Icon::Traffic)),
                 (s(tr("Complex junction editor…", "Редактор сложных перекрёстков…")), s(tr("Made to measure", "Made to measure")), false, Picture::Icon(Icon::Junction)),
                 (s(tr("Road types and junctions…", "Типы дорог и перекрёстки…")), String::new(), false, Picture::Icon(Icon::Road)),
             ];
             if let Some(i) = cards(ui, "junctions", &list) {
                 match i {
-                    7 => actions.push(Action::ComplexJunctions),
-                    8 => actions.push(Action::RoadTypes),
+                    8 => actions.push(Action::ComplexJunctions),
+                    9 => actions.push(Action::RoadTypes),
                     _ => {
                         let_go(ed);
                         match i {
                             0 | 1 => (ed.roundabout, ed.ring_oval) = (true, i == 1),
                             2 => ed.set_road_mode(RoadMode::Grid),
-                            6 => ed.insert_crossing.on = true,
+                            6 | 7 => (ed.insert_crossing.on, ed.insert_crossing.lamps) = (true, i == 7),
                             _ => (ed.fork_tool, ed.fork.shape) = (true, [Shape::Y, Shape::ExitRight, Shape::ExitLeft][i - 3]),
                         }
                     }

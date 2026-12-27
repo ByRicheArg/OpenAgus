@@ -797,6 +797,7 @@ impl Editor {
             self.history.touch_tile(doc, k);
         }
         self.history.touch_global(doc);
+        self.note_extras(assets);
         // (the author's places looked for before anything is moved)
         let keep = self.authors_places(assets);
         // (all over the circle, and all over what the junctions taken apart covered)
@@ -820,6 +821,7 @@ impl Editor {
         for id in self.orphaned_junctions(assets) {
             self.rebuild_junction(assets, id);
         }
+        self.give_extras(assets);
         self.finish_step();
         made
     }
@@ -886,10 +888,14 @@ impl Editor {
         if k.is_some_and(|k| !self.pending_arms.contains_key(&id) && self.merged_again(assets, k, id)) {
             return;
         }
+        // (what it has goes to the one made in its place, unless that is being seen to)
+        let mine = self.extras_were.is_none();
+        if mine { self.note_extras(assets) }
         if self.dissolve(assets, id) {
             let places: Vec<DVec2> = ends.iter().map(|e| (*e + at) * 0.5).chain([at]).chain(ends.iter().copied()).collect();
             self.join_together(assets, &places, 18.0);
         }
+        if mine { self.give_extras(assets) }
     }
 
     /// The place on a merged junction's roads nearest `p`, where `p` lies on one: a road drawn

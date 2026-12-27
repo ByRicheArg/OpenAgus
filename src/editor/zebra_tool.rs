@@ -80,6 +80,7 @@ impl Editor {
 
     /// The tool's click.
     pub fn zebra_click(&mut self, assets: &mut Assets) {
+        if self.insert_crossing.lamps { return self.lights_click(assets) }
         let Some(c) = self.cursor else { return };
         let Some(s) = self.zebra_spot(assets, c.truncate()) else { return self.insert_crossing_click(assets) };
         self.zebra_at(assets, s);
@@ -130,6 +131,7 @@ impl Editor {
         match self.insert_crossing.ask.take() {
             Some(Ask::Arm(k, id, out, on)) => self.set_maker_zebra(assets, k, id, out, on),
             Some(Ask::Map(which, on)) => { self.zebras_everywhere(assets, which, on); }
+            Some(Ask::Lights(k, id, on)) => { self.set_lights(assets, k, id, on); }
             None => {}
         }
     }
@@ -197,6 +199,11 @@ impl Editor {
 
     /// Where a click would put one, or what it would take away.
     pub(super) fn plan_zebra(&mut self, assets: &mut Assets) {
+        self.insert_crossing.lamp_spot = if self.insert_crossing.lamps { self.cursor.and_then(|c| self.lights_spot(assets, c.truncate())) } else { None };
+        if self.insert_crossing.lamps {
+            (self.insert_crossing.spot, self.insert_crossing.street) = (None, None);
+            return;
+        }
         self.insert_crossing.spot = self.cursor.and_then(|c| self.zebra_spot(assets, c.truncate()));
         self.insert_crossing.half = self.insert_crossing.spot.and_then(|s| self.zebra_half(assets, s.end.truncate())).unwrap_or(3.0);
         self.insert_crossing.street = if self.insert_crossing.spot.is_some() { None } else {
@@ -210,6 +217,12 @@ impl Editor {
     }
 
     pub(super) fn zebra_extras(&self, x: &mut FrameExtras, cam: &crate::camera::Camera, w: f32) {
+        if let Some((_, _, at, r, on)) = self.insert_crossing.lamp_spot.filter(|_| self.insert_crossing.lamps) {
+            let color = if on { [1.0, 0.4, 0.4, 0.95] } else { [0.45, 0.95, 0.5, 0.95] };
+            let p = |i: usize| at + (roads::dir(i as f64 * 7.5) * r).extend(0.3);
+            for i in 0..48 { shapes::line(&mut x.overlay, cam, p(i), p(i + 1), w * 1.6, color) }
+            return;
+        }
         let (at, out, on) = match (&self.insert_crossing.spot, self.insert_crossing.street) {
             (Some(s), _) => (s.end - if s.piece { DVec3::ZERO } else { (roads::dir(s.out) * 2.0).extend(0.0) }, s.out, s.on),
             (None, Some((p, h))) => (p, h, false),

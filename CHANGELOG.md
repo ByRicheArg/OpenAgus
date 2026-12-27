@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.1 - 2026-12-27
+
+- Junctions keep their traffic lights and zebra crossings when a road is drawn into them or they are made again; joint junctions take what their road types ask for.
+- Traffic lights at the street maker's junctions, from their properties; and a tool that puts them up or takes them away with a click at any junction.
+
 ## 0.9.0 - 2026-12-27
 
 - The zebra crossing tool works at junctions: a click by a corner puts one over that street or takes it away, on the street maker's junctions, joint junctions and the Roads tool's own; further along a street it cuts one in as before. All the junctions of a map, or those with lights, at once.

@@ -13,7 +13,8 @@ use crate::ui::check;
 /// Its tick box and, while it is on, whether the crossing gets lights.
 pub fn options(ui: &mut egui::Ui, ed: &mut Editor) {
     let others = ed.bus_pocket || ed.fork_tool || ed.roundabout || ed.multi.on;
-    let r = check(ui, &mut ed.insert_crossing.on, icons::labelled(Icon::Walk, tr("Insert crossing", "Вставить переход")));
+    let lamps = ed.insert_crossing.lamps;
+    let r = check(ui, &mut ed.insert_crossing.on, if lamps { icons::labelled(Icon::Traffic, tr("Traffic lights", "Светофоры")) } else { icons::labelled(Icon::Walk, tr("Insert crossing", "Вставить переход")) });
     let r = r.on_hover_text(tr("Tick it, then press on a road: a short piece of the same road is cut in there with zebra bars, lowered kerbs and a footpath across joined to the footways on both sides. Cars give way to people on it. One undo takes it away; in its properties it can get lights or be taken out again", "Включите и нажмите на дорогу: в неё вставляется короткий кусок той же дороги с зеброй, опущенными бордюрами и тропой поперёк, соединённой с тротуарами с обеих сторон. Машины уступают людям на нём. Одна отмена убирает его; в его свойствах можно добавить светофор или убрать переход"));
     if r.changed() && ed.insert_crossing.on {
         ed.bus_pocket = false;
@@ -30,6 +31,10 @@ pub fn options(ui: &mut egui::Ui, ed: &mut Editor) {
     }
     ed.insert_crossing.others_were = ed.bus_pocket || ed.fork_tool || ed.roundabout || ed.multi.on;
     if !ed.insert_crossing.on {
+        return;
+    }
+    if ed.insert_crossing.lamps {
+        ui.label(egui::RichText::new(tr("Click on a junction: it gets traffic lights, or loses them. Their times are in its properties.", "Click on a junction: it gets traffic lights, or loses them. Their times are in its properties.")).small().color(crate::theme::pal().text_dim));
         return;
     }
     egui::Frame::new().inner_margin(Margin { left: 18, ..Default::default() }).show(ui, |ui| {

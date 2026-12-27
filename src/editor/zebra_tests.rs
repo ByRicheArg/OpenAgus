@@ -175,3 +175,119 @@ fn zebras_at_joint_and_common_junctions() {
         }
     }
 }
+
+fn arms_and_zebras(ed: &Editor, a: &mut Assets, d: &std::path::Path) -> Vec<(DVec2, usize, usize)> {
+    let content = d.join("content");
+    let mut v = Vec::new();
+    for id in ed.own_plates() {
+        let arms = ed.plate_streets(a, id);
+        let n = arms.len();
+        let (k, o) = ed.doc.as_ref().unwrap().tiles.iter().find_map(|(k, t)| t.tile.objects.iter().find(|o| o.id == id).map(|o| (*k, o.clone()))).unwrap();
+        // (one asked for on a street counts for another a few degrees off as well)
+        let had = crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &o.file));
+        let z = arms.iter().filter(|a| had.crossing_at(a.1)).count();
+        v.push((tile_origin(k) + DVec2::new(o.pos[0], o.pos[1]), n, z));
+    }
+    v
+}
+
+/// Everything a person can draw with a few streets, by hand.
+fn by_hand() -> Vec<(&'static str, Vec<(bool, [(f64, f64); 2])>)> {
+    vec![
+        ("T", super::median_tests::T.to_vec()), ("X", X.to_vec()), ("NEAR", NEAR.to_vec()),
+        ("Y", vec![(true, [(40., 150.), (260., 150.)]), (false, [(240., 260.), (150., 150.)])]),
+        ("SHARP", vec![(true, [(40., 150.), (260., 150.)]), (false, [(270., 200.), (150., 150.)])]),
+        ("BLOCKS", vec![(true, [(20., 150.), (280., 150.)]), (false, [(80., 20.), (80., 280.)]), (false, [(200., 20.), (200., 280.)]), (false, [(20., 230.), (280., 230.)])]),
+        ("FIVE", vec![(true, [(20., 150.), (280., 150.)]), (false, [(150., 20.), (150., 280.)]), (false, [(150., 150.), (260., 250.)])]),
+    ]
+}
+
+/// The junctions' lights, and the heads that stand for them.
+fn lit(ed: &Editor) -> Vec<(bool, usize)> {
+    let doc = ed.doc.as_ref().unwrap();
+    ed.own_plates().into_iter().map(|id| (ed.plate_options(id).unwrap().2.lights, crate::junction::children(doc, id).len())).collect()
+}
+
+#[test]
+fn what_junctions_have_is_kept_as_more_streets_are_drawn() {
+    for (name, s) in by_hand() {
+        for style in [true, false] {
+            let (mut ed, mut a, d) = super::line236_tests::begin(&format!("hand{name}{style}"));
+            let (plain, av) = (ed.road_type.clone().unwrap(), super::median_tests::avenue(&d, &mut a, 0.0, false));
+            if style {
+                for t in [&plain, &av] {
+                    let mut st = ed.road_styles.get(t);
+                    (st.crossings, st.lights) = (true, true);
+                    ed.road_styles.set(t, st);
+                }
+            }
+            let all = |ed: &mut Editor, a: &mut Assets, what: &str| {
+                super::aim_tests::ready(ed, a);
+                let v = arms_and_zebras(ed, a, &d);
+                assert!(!v.is_empty() && v.iter().all(|j| j.1 == j.2), "{name} style={style} {what}: {v:?}");
+                let l = lit(ed);
+                assert!(l.iter().all(|l| l.0 && l.1 >= 2), "{name} style={style} {what}: lights {l:?}");
+            };
+            for (wide, p) in &s {
+                ed.road_type = Some(if *wide { av.clone() } else { plain.clone() });
+                super::line236_tests::draw(&mut ed, &mut a, &p.map(|p| DVec2::new(p.0, p.1)));
+                super::aim_tests::ready(&mut ed, &mut a);
+            }
+            if !style {
+                assert!(arms_and_zebras(&ed, &mut a, &d).iter().all(|j| j.2 == 0));
+                // each by a click with the tools
+                ed.set_tool(Tool::Roads);
+                for id in ed.own_plates() {
+                    let at = ed.plate_options(id).unwrap().1;
+                    (ed.insert_crossing.on, ed.insert_crossing.lamps) = (true, true);
+                    ed.cursor = Some(at.extend(0.0));
+                    ed.plan_road(&mut a);
+                    ed.zebra_click(&mut a);
+                    settle(&mut ed, &mut a);
+                }
+                (ed.insert_crossing.on, ed.insert_crossing.lamps) = (false, false);
+                assert!(lit(&ed).iter().all(|l| l.0 && l.1 >= 2), "{name}: {:?} {:?}", lit(&ed), said(&ed));
+                super::aim_tests::ready(&mut ed, &mut a);
+                ed.zebras_everywhere(&mut a, Which::Lights, true);
+            }
+            all(&mut ed, &mut a, "made");
+            let steps = ed.history.undo_len();
+            ed.road_type = Some(plain.clone());
+            super::line236_tests::draw(&mut ed, &mut a, &[DVec2::new(20., 100.), DVec2::new(280., 170.)]);
+            // (what another junction had is not given to a new one of its own)
+            super::aim_tests::ready(&mut ed, &mut a);
+            let v = arms_and_zebras(&ed, &mut a, &d);
+            println!("SHOW {name} {style}: {v:?} {:?}", lit(&ed));
+            if name != "BLOCKS" || style { all(&mut ed, &mut a, "one more street") }
+            assert_eq!(ed.history.undo_len(), steps + 1, "{name}: one step");
+            look(&mut ed, &mut a, &d, &format!("hand_{name}_{style}"), (165., 150.), 70.);
+            ed.undo();
+            all(&mut ed, &mut a, "undone");
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
+#[test]
+fn lights_at_the_street_makers_junctions() {
+    let input = super::photo_street_tests::blocks(openmapper_roadnet::Region::Argentina);
+    let (mut ed, mut a, d, _) = super::photo_street_tests::built("lamps", &input, true);
+    let at = DVec2::new(310., 60.);
+    let find = |ed: &Editor| ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().map(move |o| (*k, o))).find(|(k, o)| (is_own_junction(&o.file) || crate::cjunction::is_creator_object(&o.file)) && (tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]) - at).length() < 3.0).map(|(k, o)| (k, o.id)).unwrap();
+    press(&mut ed, &mut a, 296., 60.);
+    let (k, id) = find(&ed);
+    assert_eq!(ed.lights_of(k, id), Some(false));
+    ed.select(Some(Sel::Object(k, id)));
+    ed.insert_crossing.ask = Some(crate::crossing_insert::Ask::Lights(k, id, true));
+    for _ in 0..3 { settle(&mut ed, &mut a) }
+    let (k, id) = find(&ed);
+    assert_eq!(ed.lights_of(k, id), Some(true), "{:?}", said(&ed));
+    assert!(ed.selection().contains(&Sel::Object(k, id)));
+    assert!(crate::junction::children(ed.doc.as_ref().unwrap(), id).len() >= 2);
+    assert_eq!(ed.plate_options(id).unwrap().2.crossings.len(), 1, "its zebra stays");
+    look(&mut ed, &mut a, &d, "lamps_maker", (310., 60.), 50.);
+    ed.undo();
+    let (k, id) = find(&ed);
+    assert_eq!(ed.lights_of(k, id), Some(false));
+    let _ = std::fs::remove_dir_all(d);
+}

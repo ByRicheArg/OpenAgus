@@ -710,6 +710,7 @@ impl Editor {
                 let start_mid = start.mid.map(|m| (m, start.pos));
                 let end_mid = end.and_then(|e| e.mid.map(|m| (m, e.pos)));
                 self.adopt_beside(assets, made);
+                self.note_extras(assets);
                 let plates = self.own_plates();
                 self.fold_now = self.road_plate_start.is_none() && self.road_plate_end.is_none();
                 let n = self.make_junctions(assets, made, half as f64, start_mid, end_mid);
@@ -762,6 +763,7 @@ impl Editor {
                     last = selection::free_end_at(doc, s.end()).filter(|e| e.2).map(|e| (e.0, e.1)).or(last);
                 }
             }
+            self.give_extras(assets);
             self.finish_step();
         }
         self.road_bends.clear();

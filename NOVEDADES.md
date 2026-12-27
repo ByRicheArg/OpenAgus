@@ -4,6 +4,24 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.1 - 2026-12-27
+
+### Pasos de cebra en las calles que dibujás a mano
+- **Ya no se borran solos.** Si ponías las cebras y después dibujabas otra calle que tocaba ese cruce, el cruce se rehacía y las perdía. Ahora las conserva, y si todas las calles tenían, la calle nueva también la recibe.
+- **«Pasos de cebra en todos los accesos» (en Tipos de carretera y cruces) ahora también vale en cruces muy juntos y en calles que se juntan en ángulo cerrado.** Ahí se ignoraba.
+- «Rehacer los cruces de esta zona» también las conserva.
+
+### Semáforos
+- **Tampoco se borran más al seguir dibujando.**
+- **Se pueden poner en los cruces del generador.** Antes no aparecía la opción. Está al elegir el cruce.
+- **Herramienta nueva: Carreteras → Cruces → Semáforos.** Un clic en un cruce se los pone, otro clic se los quita. Anda en cruces comunes, unidos y del generador, y un círculo marca cuál vas a tocar.
+- «Semáforos automáticos» (en Tipos de carretera y cruces) también vale ahora en los cruces unidos.
+
+### A tener en cuenta
+- Las cebras y semáforos que ya se habían borrado no vuelven solos: ponelos de nuevo.
+- Al poner semáforos en un cruce del generador, pasa a ser uno común del editor y las veredas de las esquinas se dibujan un poco distinto. En las rotondas no se pueden poner.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.9.0 - 2026-12-27
 
 ### Pasos de cebra

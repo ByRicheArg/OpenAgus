@@ -305,6 +305,9 @@ impl History {
         self.undo.last().map(|s| s.label.as_str())
     }
 
+    #[cfg(test)]
+    pub fn undo_len(&self) -> usize { self.undo.len() }
+
     pub fn undo(&mut self, doc: &mut Document) {
         self.commit();
         self.settle(doc);

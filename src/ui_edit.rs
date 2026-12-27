@@ -1782,7 +1782,14 @@ fn maker_zebra_rows(ui: &mut egui::Ui, ed: &mut Editor, k: TileKey, id: i64) {
     use crate::crossing_insert::Ask;
     let Some(arms) = ed.maker_zebras(k, id) else { return };
     section(ui, Icon::Junction, tr("Junction", "Перекрёсток"));
+    let lights = ed.lights_of(k, id);
     egui::Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| {
+        if let Some(on) = lights {
+            let mut now = on;
+            if check(ui, &mut now, tr("Traffic lights", "Светофоры")).changed() {
+                ed.insert_crossing.ask = Some(Ask::Lights(k, id, now));
+            }
+        }
         ui.label(RichText::new(tr("Zebra crossings", "Пешеходные переходы")).strong());
         if let Some(on) = all_or_none(ui) {
             ed.insert_crossing.ask = Some(Ask::Arm(k, id, None, on));

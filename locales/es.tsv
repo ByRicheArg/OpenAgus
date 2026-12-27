@@ -4475,7 +4475,7 @@ Join with the piece before	Unir con la pieza anterior
 Straighten	Enderezar
 Make a junction here	Hacer un cruce aquí
 Make the junctions round here again	Rehacer los cruces de esta zona
-Open Agus's junctions within 60 m of the click are made again, all together; those too close to each other become one. Traffic lights and other settings of the old ones are lost	Los cruces de Open Agus a menos de 60 m del clic se hacen de nuevo todos juntos; los que están demasiado cerca se convierten en uno solo. Se pierden los semáforos y otros ajustes de los anteriores
+Open Agus's junctions within 60 m of the click are made again, all together; those too close to each other become one. Their traffic lights and zebra crossings are kept, other settings of theirs are lost	Los cruces de Open Agus a menos de 60 m del clic se hacen de nuevo todos juntos; los que están demasiado cerca se convierten en uno solo. Conservan los semáforos y los pasos de cebra; los demás ajustes se pierden
 Junctions made again	Cruces rehechos
 Cutting with walls	Bajo nivel con muros
 Tunnel	Túnel
@@ -6749,3 +6749,9 @@ Every street into a junction with traffic lights gets its zebra crossing. One un
 All the junctions	Todos los cruces
 Every paved street into every junction gets its zebra crossing. One undo takes them all away	Cada calle asfaltada que llega a un cruce recibe su paso de cebra. Con deshacer se quitan todos juntos
 Take them all away	Quitar todos
+This junction cannot have traffic lights	Este cruce no puede tener semáforos
+Traffic lights put up: click again to take them away	Semáforos puestos: otro clic los quita
+Traffic lights taken away	Semáforos quitados
+Click on a junction of three streets or more	Hacé clic en un cruce de tres calles o más
+Click on a junction	Clic en un cruce
+Click on a junction: it gets traffic lights, or loses them. Their times are in its properties.	Clic en un cruce: le pone semáforos o se los quita. Los tiempos están en sus propiedades.

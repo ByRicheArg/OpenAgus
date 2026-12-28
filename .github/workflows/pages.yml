@@ -1,24 +1,24 @@
-# Builds the website (site/: a static generator) from the documentation (docs/*.md, CHANGELOG.md)
-# and publishes it to GitHub Pages at https://turbo-devv.github.io/openMapper/. It is rebuilt when a
-# release is published, since the site carries the latest release and its downloads (read at build
-# time, see site/src/github.mjs).
+# Arma la página web de Open Agus (pagina/) y la publica en GitHub Pages:
+# https://agustinrichettajuan-collab.github.io/OpenAgus/
+# Se vuelve a armar cuando cambia y después de cada release, así el botón baja siempre la última
+# versión y se ven sus novedades.
 #
-# Needs Settings > Pages > Source: "GitHub Actions" in the repository.
+# Hace falta una sola vez: Settings > Pages > Source: "GitHub Actions".
 name: Website
 
 on:
   push:
     branches: [main]
     paths:
-      - "site/**"
-      - "docs/**"
-      - "CHANGELOG.md"
-      - "README.md"
+      - "pagina/**"
+      - "docs/capturas/**"
       - "assets/logos/**"
       - "assets/icons/app/**"
       - ".github/workflows/pages.yml"
-  release:
-    types: [published]
+  # (un release hecho por GitHub Actions no avisa a otros trabajos: se espera al que lo publica)
+  workflow_run:
+    workflows: ["Windows rapido"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -32,28 +32,24 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Build the site
-        working-directory: site
+        with:
+          ref: main
+      - name: Armar la página
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # the address the site is served under (a custom domain at its root: "/")
-          SITE_BASE: /openMapper/
-        run: |
-          node --version
-          npm ci --no-audit --no-fund
-          node build.mjs --check
+        run: node pagina/build.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site/dist
-      # (the artifact is listed a moment after it is uploaded; deploy-pages looks for it at once)
-      - name: Wait for the artifact to be listed
-        run: sleep 20
+          path: pagina/dist
+      # (el archivo tarda un momento en aparecer en la lista)
+      - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v5

@@ -161,7 +161,12 @@ impl App {
         let follows = m.src.model.parts.iter().any(|p| p.modifiers.iter().any(|s| s.on && matches!(s.modifier, openmapper_mesh::modifiers::Modifier::Ground { .. })));
         let written = m.write_if_due(&roots, now, if follows { Some(&ground) } else { None });
         match written {
-            Ok(true) => self.forget_object(&m.rel),
+            Ok(true) => {
+                if m.photo { crate::facade::forget_layers(&roots, &m.rel) }
+                // (its pictures are written under names of their own, once: only the model anew,
+                // so a move is followed on the building as it goes)
+                self.read_object_again(&m.rel, !m.photo)
+            }
             Ok(false) => {}
             Err(e) => {
                 m.dirty = false;
@@ -172,13 +177,18 @@ impl App {
 
     /// An object's files were written anew: its model and pictures are read again.
     pub(super) fn forget_object(&mut self, rel: &str) {
+        self.read_object_again(rel, true);
+    }
+
+    /// (`pictures`: those in its folder too.)
+    fn read_object_again(&mut self, rel: &str, pictures: bool) {
         let Some(roots) = &self.roots else { return };
         let (dir, _) = editable::folder_of(roots, rel);
         crate::hot::own_change();
         if let Some(a) = &mut self.assets {
             // (read again in place, the old model and pictures drawn until the new ones are
             // here; the model waited for, that the next frame draws the new one)
-            a.reread_object(rel, Some(&dir), 2000);
+            a.reread_object(rel, pictures.then_some(dir.as_path()), 2000);
         }
         if let Some(g) = &mut self.gfx {
             g.renderer.model_written(rel);
@@ -253,12 +263,81 @@ impl App {
         self.ed.xform = crate::editor::Xform::Select;
     }
 
+    /// Photos on a building's walls: its faces chosen in the view, and the UV editor beside it
+    /// to move them over the picture. An object others share, or not the editor's own, gets a
+    /// copy of its own (at the first change). `paste`: with the picture copied from the screen.
+    pub(super) fn photos_on(&mut self, sel: Sel, paste: bool) {
+        let Sel::Object(k, id) = sel else { return };
+        let Some(roots) = self.roots.clone() else { return };
+        let file = self.ed.doc.as_ref().and_then(|d| crate::selection::any_object(d, k, id)).map(|o| o.file.clone()).unwrap_or_default();
+        if self.ed.mesh.as_ref().is_some_and(|m| m.photo && m.editing && m.inst == sel) {
+            self.ui.uv_open = true;
+            if paste { self.ui.uv.paste() }
+            return;
+        }
+        self.drop_mesh_session(false);
+        self.ed.shape = None;
+        if editable::is_editable(&roots, &file) && crate::meshops::users(&self.ed, &file) > 1 {
+            if let Err(e) = crate::meshops::make_single(&mut self.ed, &roots, &self.lib, sel) {
+                self.ed.error(e.to_string());
+                return;
+            }
+        }
+        self.mesh_known = None;
+        self.ed.set_tool(crate::editor::Tool::Select);
+        self.ed.select(Some(sel));
+        self.toggle_edit_mode();
+        let eye = self.cam.eye();
+        let place = self.ed.doc.as_ref().and_then(|d| crate::selection::any_object(d, k, id).map(|o| (d.object_world(k, o, self.ed.mesh.as_ref().is_some_and(|m| m.src.abs_height)), o.rot))).map(|(w, r)| editable::placement(w, r));
+        let Some(m) = self.ed.mesh.as_mut().filter(|m| m.editing) else { return };
+        (m.photo, m.tex_preview, m.shade, m.xray) = (true, true, 0.0, false);
+        // (the part with the most walls to it, on a model of several)
+        m.part = (0..m.src.model.parts.len()).max_by_key(|i| m.src.model.parts[*i].mesh.faces.len()).unwrap_or(0);
+        if let Some(p) = place { m.place = p }
+        m.choose_facing(eye);
+        self.ui.uv.begin();
+        self.ui.uv_open = true;
+        if paste { self.ui.uv.paste() }
+    }
+
+    /// Out of it, what was changed written.
+    pub(super) fn photos_done(&mut self) {
+        let Some(editing) = self.ed.mesh.as_ref().filter(|m| m.photo).map(|m| m.editing) else { return };
+        if editing { self.toggle_edit_mode() }
+        if let Some(m) = self.ed.mesh.as_mut() { (m.photo, m.live, m.tex_preview, m.shade) = (false, false, false, 0.5) }
+        self.ui.uv_open = false;
+    }
+
     /// A key in the edit mode, Blender's where the view's own keys allow: whether it was
     /// taken.
     pub(super) fn mesh_key(&mut self, code: KeyCode) -> bool {
         let (ctrl, shift, alt) = (self.keys.ctrl, self.keys.shift, self.keys.alt);
         let view = self.ed.gizmo_view();
         let Some(m) = self.ed.mesh.as_mut().filter(|m| m.editing) else { return false };
+        if self.ui.uv_open && self.ui.uv.key(code, (ctrl, alt), m) {
+            return true;
+        }
+        // (F on several faces: one large face of them, as Blender's)
+        if code == KeyCode::KeyF && !ctrl && !alt && m.mode == SelectMode::Face && m.sel.faces.len() > 1 {
+            if let Some(why) = m.join_faces() { self.ed.toast(why) }
+            return true;
+        }
+        if m.photo {
+            // (the building's shape is left alone: only what chooses faces, and undo)
+            match code {
+                KeyCode::Tab | KeyCode::Escape => self.photos_done(),
+                KeyCode::KeyZ if ctrl && shift => m.redo(),
+                KeyCode::KeyZ if ctrl => m.undo(),
+                KeyCode::KeyY if ctrl => m.redo(),
+                KeyCode::KeyL if !ctrl => {
+                    let walls: std::collections::BTreeSet<usize> = m.sel.faces.iter().flat_map(|f| crate::ui_uv::wall_of(m.mesh(), *f)).collect();
+                    m.sel = Selection::from_faces(m.mesh(), walls);
+                }
+                KeyCode::Delete | KeyCode::Backspace => {}
+                _ => return false,
+            }
+            return true;
+        }
         match code {
             KeyCode::Tab => {
                 self.toggle_edit_mode();

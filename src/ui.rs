@@ -139,6 +139,10 @@ pub enum Action {
     Facade(crate::doc::Sel),
     /// The same, the picture copied from the screen put on the wall seen.
     FacadePaste(crate::doc::Sel),
+    /// The photos a building had in layers, in their own window.
+    FacadeLayers(crate::doc::Sel),
+    /// Out of the photos' mode.
+    PhotosDone,
     /// A look (the original or a texture variant) put on the selected objects, or on every
     /// object of their kind.
     PutLook { rel: String, all: bool },
@@ -282,6 +286,8 @@ pub enum Action {
     Trace,
     /// Save and run the map in openOMSI offscreen with its checks.
     GameCheck,
+    /// openOMSI's program chosen by hand for the test drives.
+    PickGame,
     /// Save the map and pack it into a .zip to share.
     Export,
     /// A plan of the map as an SVG picture.

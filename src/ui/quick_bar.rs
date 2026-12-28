@@ -69,7 +69,6 @@ pub(super) fn can_run(id: &str, ed: &Editor, f: BarFacts) -> bool {
     match id {
         "Undo" | "key:undo" => f.can_undo,
         "Redo" | "key:redo" => f.can_redo,
-        TEST_DRIVE | "key:test_drive" | "Test drive from the start point nearest the view" | "See this view in openOMSI" | "Check in openOMSI…" => f.game_found || (id == TEST_DRIVE && crate::drive::running()),
         "Cut" | "Copy" | "Duplicate" | "Delete" | "Deselect" | "Go to selection" | "Save as preset…" => any,
         "Paste" => ed.clip.is_some(),
         _ => true,
@@ -115,7 +114,7 @@ pub(super) fn tip(c: &Command, ed: &Editor, f: BarFacts) -> String {
         "Assets" => format!("{}{}", tr("Assets: every object and road type, with pictures", "Ассеты: все объекты и типы дорог с картинками"), key_hint(Cmd::Assets)),
         TEST_DRIVE if crate::drive::running() => format!("{}{}", tr("Close the openOMSI session started from here", "Закрыть сессию openOMSI, запущенную отсюда"), key_hint(Cmd::TestDrive)),
         TEST_DRIVE if f.game_found => format!("{}{}", tr("Choose where to start, the vehicle, the time and the weather, then drive the map in openOMSI", "Выбрать место старта, транспорт, время и погоду и проехать карту в openOMSI"), key_hint(Cmd::TestDrive)),
-        TEST_DRIVE => tr("openOMSI was not found: install it to test maps", "openOMSI не найден: установите его, чтобы проверять карты").to_string(),
+        TEST_DRIVE => tr("openOMSI was not found by itself: click here and choose its openomsi.exe", "openOMSI was not found by itself: click here and choose its openomsi.exe").to_string(),
         _ => format!("{}{}", c.name, key_of(c)),
     }
 }
@@ -334,7 +333,7 @@ fn command_button(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c: &Comm
     r.context_menu(|ui| {
         // (Test drive's own: where to start from)
         if c.id == TEST_DRIVE {
-            play_here_items(ui, f.game_found, actions);
+            play_here_items(ui, actions);
             ui.separator();
         }
         bar_menu(ui, st, at);

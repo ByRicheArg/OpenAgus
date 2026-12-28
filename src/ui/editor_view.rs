@@ -502,15 +502,19 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 }
                 ui.separator();
                 menu_caption(ui, tr("Drive it", "Проехать"));
-                if menu_item(ui, Icon::Play, tr("Test drive in openOMSI", "Тест-драйв в openOMSI"), &key(Cmd::TestDrive), game_found) {
+                if menu_item(ui, Icon::Play, tr("Test drive in openOMSI", "Тест-драйв в openOMSI"), &key(Cmd::TestDrive), true) {
                     actions.push(Action::Play);
                 }
-                play_here_items(ui, game_found, actions);
+                play_here_items(ui, actions);
                 if menu_item(ui, Icon::Play, tr("Test drive in OMSI 2 (the original)…", "Тест-драйв в оригинальном OMSI 2…"), "", true) {
                     actions.push(Action::PlayOriginal);
                 }
-                if menu_item(ui, Icon::Verified, tr("Check in openOMSI…", "Проверка в openOMSI…"), "", game_found) {
+                if menu_item(ui, Icon::Verified, tr("Check in openOMSI…", "Проверка в openOMSI…"), "", true) {
                     actions.push(Action::GameCheck);
+                }
+                let which = if game_found { tr("Another openomsi.exe…", "Another openomsi.exe…") } else { tr("Choose openomsi.exe…", "Choose openomsi.exe…") };
+                if menu_item(ui, Icon::Folder, which, "", true) {
+                    actions.push(Action::PickGame);
                 }
             });
             ui.menu_button(tr("Transit", "Транспорт"), |ui| {
@@ -599,11 +603,11 @@ pub(super) fn tool_cmd(t: Tool) -> crate::controls::Cmd {
 
 /// Test drives from somewhere else than the first start point (Map menu, and a right-click
 /// on Test drive).
-pub(super) fn play_here_items(ui: &mut egui::Ui, game_found: bool, actions: &mut Vec<Action>) {
-    if menu_item(ui, Icon::Flag, tr("Test drive from the start point nearest the view", "Тест-драйв с ближайшей к виду точки старта"), "Shift+F5", game_found) {
+pub(super) fn play_here_items(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+    if menu_item(ui, Icon::Flag, tr("Test drive from the start point nearest the view", "Тест-драйв с ближайшей к виду точки старта"), "Shift+F5", true) {
         actions.push(Action::PlayHere(false));
     }
-    if menu_item(ui, Icon::Visible, tr("See this view in openOMSI", "Посмотреть этот вид в openOMSI"), "", game_found) {
+    if menu_item(ui, Icon::Visible, tr("See this view in openOMSI", "Посмотреть этот вид в openOMSI"), "", true) {
         actions.push(Action::PlayHere(true));
     }
 }

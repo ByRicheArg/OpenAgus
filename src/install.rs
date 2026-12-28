@@ -96,6 +96,9 @@ pub struct Prefs {
     /// editor (None: not asked yet; the default is off).
     #[serde(default)]
     pub tile_streaming: Option<bool>,
+    /// openOMSI's program chosen by hand for the test drives (empty: found by itself).
+    #[serde(default)]
+    pub game_exe: String,
     /// The open map is not read in again by itself when another program changes its files
     /// (File > Reload from disk still does it).
     #[serde(default)]
@@ -445,7 +448,16 @@ pub fn omsi2_exe(root: &Path) -> Option<PathBuf> {
 /// The openOMSI game to test maps with: of every copy found (beside openMapper, the one
 /// openOMSI's launcher names and the program beside it, the macOS app), the newest build -
 /// an old app left in /Applications must not win over the current one.
-pub fn find_game() -> Option<PathBuf> {
+///
+/// The launcher does not write down where the game is (it starts the one beside it), so what
+/// says so is looked at too: where its installer puts it, what that wrote in the registry,
+/// and the shortcuts on the desktop and in the Start menu. `chosen`: the one picked by hand,
+/// which goes before all.
+pub fn find_game(chosen: &str) -> Option<PathBuf> {
+    let by_hand = PathBuf::from(chosen.trim());
+    if !chosen.trim().is_empty() && by_hand.is_file() {
+        return Some(by_hand);
+    }
     // (only today's name, as openOMSI's launcher takes it: on Windows `omsi.exe` is also
     // OMSI 2's own program, whatever its case, and a launcher or openMapper kept in the OMSI 2
     // folder had a test drive start that instead of openOMSI, #184)
@@ -464,6 +476,9 @@ pub fn find_game() -> Option<PathBuf> {
             dirs.push(dir.to_path_buf());
         }
     }
+    dirs.push(openomsi_data_dir());
+    #[cfg(windows)]
+    dirs.extend(windows_places());
     for d in &dirs {
         for n in names {
             cands.push(d.join(n));
@@ -483,8 +498,67 @@ pub fn find_game() -> Option<PathBuf> {
     let game = found.into_iter().next().map(|f| f.1);
     if let Some(g) = &game {
         log::info!("openOMSI for test drives: {}", g.display());
+    } else {
+        log::info!("openOMSI was not found for test drives; looked in {dirs:?}");
     }
     game
+}
+
+/// The folders openOMSI may be installed in on Windows.
+#[cfg(windows)]
+fn windows_places() -> Vec<PathBuf> {
+    let var = |n: &str| std::env::var_os(n).map(PathBuf::from);
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let user = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let key = user.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\openOMSI");
+    if let Some(d) = key.ok().and_then(|k| k.get_value::<String, _>("InstallLocation").ok()) {
+        dirs.push(PathBuf::from(d.trim_matches('"')));
+    }
+    dirs.extend(var("LOCALAPPDATA").map(|d| d.join("Programs").join("openOMSI")));
+    dirs.extend(["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|n| var(n)).map(|d| d.join("openOMSI")));
+    // (unpacked from its .zip it stands anywhere: a shortcut to it says where)
+    let mut at: Vec<PathBuf> = Vec::new();
+    for h in ["USERPROFILE", "PUBLIC", "OneDrive"].iter().filter_map(|n| var(n)) {
+        at.push(h.join("Desktop"));
+        at.push(h.join("Escritorio"));
+    }
+    for m in ["APPDATA", "ProgramData"].iter().filter_map(|n| var(n)) {
+        let m = m.join("Microsoft").join("Windows").join("Start Menu").join("Programs");
+        at.extend(std::fs::read_dir(&m).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        at.push(m);
+    }
+    for f in at.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()) {
+        if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+            dirs.extend(std::fs::read(&f).ok().and_then(|b| shortcut_folder(&b)));
+        }
+    }
+    dirs
+}
+
+/// The folder of the openOMSI program (the game or its launcher) a Windows shortcut starts:
+/// its path is looked for in the file as it stands there, in the system's letters or in
+/// sixteen bits each.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn shortcut_folder(lnk: &[u8]) -> Option<PathBuf> {
+    let wide = |from: usize| String::from_utf16_lossy(&lnk[from.min(lnk.len())..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>());
+    let narrow: String = lnk.iter().map(|b| *b as char).collect();
+    for text in [wide(0), wide(1), narrow] {
+        // (letter for letter as long as the text it came from)
+        let low: String = text.chars().map(|c| c.to_ascii_lowercase()).collect();
+        for name in ["\\openomsi.exe", "\\openomsi-launcher-app.exe"] {
+            for (end, _) in low.match_indices(name) {
+                let head = &text[..end];
+                // (from its drive's letter on)
+                let Some(colon) = head.rfind(":\\") else { continue };
+                let Some(drive) = head[..colon].chars().next_back().filter(|c| c.is_ascii_alphabetic()) else { continue };
+                let path = &head[colon - drive.len_utf8()..];
+                if !path.chars().any(|c| c.is_control()) {
+                    return Some(PathBuf::from(path));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Both content roots in the order the game searches them: the content folder (mods and the
@@ -676,5 +750,29 @@ mod tests {
         ed3.apply_plant_settings(&old);
         assert_eq!(ed3.scatter, crate::scatter::Options::default());
         assert_eq!(ed3.plant_presets.len(), crate::scatter::starter_presets().len());
+    }
+
+    #[test]
+    fn a_shortcut_says_where_openomsi_is() {
+        let narrow = |t: &str| [&[0x4c, 0, 0, 0, 1, 0x14, 2, 0][..], t.as_bytes(), &[0, 0, 9]].concat();
+        let wide = |t: &str, odd: bool| { let mut v = vec![7u8; if odd { 5 } else { 4 }]; v.extend([0, 0]); v.extend(t.encode_utf16().flat_map(|c| c.to_le_bytes())); v.extend([0, 0, 1, 0]); v };
+        let there = Some(PathBuf::from("D:\\Juegos\\openOMSI 0.3"));
+        assert_eq!(shortcut_folder(&narrow("D:\\Juegos\\openOMSI 0.3\\openomsi.exe")), there);
+        assert_eq!(shortcut_folder(&narrow("D:\\Juegos\\openOMSI 0.3\\openomsi-launcher-app.exe")), there);
+        for odd in [false, true] {
+            assert_eq!(shortcut_folder(&wide("D:\\Juegos\\Peña\\OpenOMSI.exe", odd)), Some(PathBuf::from("D:\\Juegos\\Peña")));
+        }
+        assert_eq!(shortcut_folder(&narrow("D:\\Juegos\\OMSI 2\\Omsi.exe")), None, "OMSI 2 itself is not it");
+        assert_eq!(shortcut_folder(&narrow("\\openomsi.exe")), None);
+        assert_eq!(shortcut_folder(&[]), None);
+    }
+
+    #[test]
+    fn the_openomsi_chosen_by_hand_goes_first() {
+        let f = std::env::temp_dir().join(format!("oa-game-{}.exe", std::process::id()));
+        std::fs::write(&f, b"x").unwrap();
+        assert_eq!(find_game(&f.to_string_lossy()), Some(f.clone()));
+        std::fs::remove_file(&f).unwrap();
+        assert_ne!(find_game(&f.to_string_lossy()), Some(f), "one that is gone is not taken");
     }
 }

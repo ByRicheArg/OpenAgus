@@ -26,7 +26,7 @@ pub(super) fn tool_panel(
         return;
     }
     if ed.mesh.as_ref().map(|m| m.editing).unwrap_or(false) {
-        section(ui, Icon::Model3d, tr("Edit mesh", "Редактирование меша"));
+        if ed.mesh.as_ref().is_some_and(|m| m.photo) { section(ui, Icon::Image, tr("Photos on its walls", "Photos on its walls")) } else { section(ui, Icon::Model3d, tr("Edit mesh", "Редактирование меша")) }
         Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| scrolled(ui, "mesh scroll", |ui| crate::ui_mesh::edit_panel(ui, ed, &mut st.uv_open, &mut st.mesh_pics, actions)));
         return;
     }

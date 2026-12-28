@@ -745,6 +745,14 @@ impl Editor {
                 m.confirm();
                 return;
             }
+            if m.photo {
+                // (a second click soon on it: its whole wall)
+                let hit = m.pick(&view);
+                let double = hit.is_some() && self.last_mesh_click.is_some_and(|(h, t)| Some(h) == hit && t.elapsed().as_millis() < 450);
+                m.click_photo(&view, shift && !double, double);
+                self.last_mesh_click = if double { None } else { hit.map(|h| (h, Instant::now())) };
+                return;
+            }
             let hit = m.pick(&view);
             let double = hit.is_some() && self.last_mesh_click.map(|(h, t)| Some(h) == hit && t.elapsed().as_millis() < 450).unwrap_or(false);
             m.click(hit, shift, double);

@@ -4,6 +4,35 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.4 - 2026-12-28
+
+### Fotos en los edificios: ahora se mueven las caras sobre la foto
+- **Funciona como el editor UV de Blender.** La foto queda quieta y movés encima las caras que marcaste. En el edificio lo ves en el momento.
+- **«Fotos en sus paredes»**, con el edificio elegido: hacés clic en una cara, con Mayús sumás más y con doble clic marcás la pared entera.
+- **La foto** la elegís, la pegás con Ctrl + V o la soltás en la ventana. Entra con el doble de detalle que antes.
+- **Para acomodarla:** arrastrás, estirás de los cuadraditos o usás las teclas de Blender (G mover, S tamaño, R girar, X o Y para un solo sentido, Mayús más fino, Esc cancelar). También podés mover punto por punto, girar 90° y espejar.
+- **«Enderezar la foto»:** para las sacadas de costado. Ponés cuatro puntos en las esquinas del frente, con una lupa, y queda derecha sobre toda la pared.
+- **La foto termina en la vereda.** Las paredes siguen un metro y medio bajo tierra, y esa parte ya no se come la planta baja.
+- La forma del edificio no cambia nunca, solo sus imágenes.
+
+### Unir caras en el editor 3D
+- **«Unir las caras en una (F)»:** marcás varias caras que se tocan y están en la misma pared, y pasan a ser una sola grande. Sirve también desde las fotos.
+
+### Probar el mapa en openOMSI
+- El botón ya no queda apagado. El editor busca openOMSI solo: donde lo instaló Windows, en los accesos directos y en las carpetas de siempre.
+- Si no lo encuentra, te pide el openomsi.exe una sola vez y lo recuerda. También está en Mapa → «Elegir openomsi.exe…».
+
+### Arreglado
+- **Rayas amarillas y marrones en el asfalto de los cruces.** El cruce repetía el borde de la calle, donde la textura tiene hojas y mugre del cordón. Ahora usa solo asfalto. Los cruces que ya tenías se limpian solos al abrir el mapa.
+- La vereda de los cruces dobla la esquina sin dientes ni partes estiradas, también en las ochavas.
+
+### A tener en cuenta
+- El arreglo de la vereda en cruces ya hechos aparece cuando se rehacen. El del asfalto, no hace falta.
+- En una calle con mucha pendiente puede asomar un poco de la parte de pared que va bajo tierra.
+- «Unir las caras» no une caras con un hueco en el medio.
+- La búsqueda de openOMSI no se pudo probar en una PC con Windows. Si no te lo encuentra, elegí el openomsi.exe a mano.
+- Para jugar con un amigo, los dos con la misma versión.
+
 ## 0.9.3 - 2026-12-27
 
 ### Más lugares de Morón

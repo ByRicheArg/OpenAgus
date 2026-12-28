@@ -243,6 +243,7 @@ fn cull_nearby(items: Vec<(DVec3, crate::crossing_edit::Joint)>, own: usize, cen
 impl App {
     pub fn new(open: Option<PathBuf>) -> App {
         let prefs = Prefs::load();
+        let game = install::find_game(&prefs.game_exe);
         // (OPENMAPPER_LANG=en|ru: checks of either language without a person at the screen)
         i18n::set(i18n::from_code(&std::env::var("OPENMAPPER_LANG").unwrap_or_else(|_| prefs.language.clone())));
         let mut app = App {
@@ -272,7 +273,7 @@ impl App {
             texture_scan: None,
             maps_scan: None,
             switches_for: 0,
-            game: install::find_game(),
+            game,
             open_at_start: open,
             quit: false,
             view: egui::Rect::NOTHING,
@@ -956,6 +957,8 @@ impl ApplicationHandler for App {
                 if self.facade.open && ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp"].contains(&ext.as_str()) {
                     // (a photo dropped while a building's walls are being dressed)
                     self.facade.drop_file(p);
+                } else if self.ui.uv_open && self.ed.mesh.as_ref().is_some_and(|m| m.editing) && ["png", "jpg", "jpeg", "bmp", "tga", "dds", "tif", "tiff", "webp"].contains(&ext.as_str()) {
+                    self.ui.uv.drop_file(p);
                 } else if self.retex.open && ["png", "jpg", "jpeg", "bmp", "tga", "dds", "tif", "tiff", "webp"].contains(&ext.as_str()) {
                     // (a picture dropped while the Textures window is open goes into it)
                     self.retex.drop_file(p);

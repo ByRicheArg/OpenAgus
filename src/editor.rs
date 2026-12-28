@@ -2173,6 +2173,8 @@ mod zebra_tests;
 #[cfg(test)]
 mod landmark_tests;
 #[cfg(test)]
+mod photo_look_tests;
+#[cfg(test)]
 mod bridge_tests;
 #[cfg(test)]
 mod chamfer_tests;

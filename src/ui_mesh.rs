@@ -966,9 +966,61 @@ pub fn many_panel(ui: &mut egui::Ui, keep: &mut bool, objects: usize, splines: u
     }
 }
 
+/// The left panel while photos are put on a building's walls. What to tell, if anything.
+fn photo_panel(ui: &mut egui::Ui, m: &mut Session, uv_open: &mut bool, actions: &mut Vec<Action>) -> Option<&'static str> {
+    let mut said = None;
+    let step = |ui: &mut egui::Ui, n: &str, t: &str| {
+        ui.horizontal_top(|ui| {
+            ui.label(RichText::new(n).strong().color(pal().accent));
+            ui.add(egui::Label::new(t).wrap());
+        });
+    };
+    step(ui, "1", tr("Click the faces on the building. Shift adds more, a double click takes the whole wall.", "Click the faces on the building. Shift adds more, a double click takes the whole wall."));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(tr("A click takes", "A click takes")).color(pal().text_dim));
+        ui.selectable_value(&mut m.walls, false, tr("One face", "One face"));
+        ui.selectable_value(&mut m.walls, true, tr("The whole wall", "The whole wall"));
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tr("Every face", "Every face")).clicked() { m.sel = edit::Selection::from_faces(m.mesh(), 0..m.mesh().faces.len()) }
+        if ui.button(tr("None", "Ничего")).clicked() { m.sel = Default::default() }
+        ui.label(RichText::new(format!("{}: {}", tr("Chosen", "Chosen"), m.sel.faces.len())).color(pal().text_dim));
+    });
+    let several = m.sel.faces.len() > 1;
+    if ui.add_enabled(several, egui::Button::new(icons::labelled(Icon::Merge, tr("Join the faces into one (F)", "Join the faces into one (F)")))).on_hover_text(tr("The faces chosen that touch and lie on the same wall become one large face. The shape stays as it is", "The faces chosen that touch and lie on the same wall become one large face. The shape stays as it is")).clicked() && let Some(why) = m.join_faces() {
+        said = Some(why);
+    }
+    ui.add_space(6.0);
+    step(ui, "2", tr("Choose or paste a photo (Ctrl + V), or keep the picture they have.", "Choose or paste a photo (Ctrl + V), or keep the picture they have."));
+    ui.add_space(6.0);
+    step(ui, "3", tr("In the window, move the faces over the photo. The building shows it as you go.", "In the window, move the faces over the photo. The building shows it as you go."));
+    if !*uv_open && ui.button(icons::labelled(Icon::Image, tr("Open the window", "Open the window"))).clicked() {
+        *uv_open = true;
+    }
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        if ui.add_enabled(m.can_undo(), egui::Button::new(icons::labelled(Icon::Undo, tr("Undo", "Отменить")))).clicked() { m.undo() }
+        if ui.add_enabled(m.can_redo(), egui::Button::new(icons::labelled(Icon::Redo, tr("Redo", "Повторить")))).clicked() { m.redo() }
+    });
+    ui.add_space(6.0);
+    if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new(tr("Done", "Готово")).strong())).clicked() {
+        actions.push(Action::PhotosDone);
+    }
+    ui.label(RichText::new(tr("The building's shape does not change: only its pictures.", "The building's shape does not change: only its pictures.")).small().color(pal().text_dim));
+    // (photos put on up to 0.9.3 lie in layers of their own)
+    if m.layers && !m.dirty && !m.can_undo() && ui.button(tr("The photos it had, in layers…", "The photos it had, in layers…")).clicked() {
+        actions.push(Action::FacadeLayers(m.inst));
+    }
+    said
+}
+
 /// The edit mode's tools (the left panel while it is on).
 pub fn edit_panel(ui: &mut egui::Ui, ed: &mut Editor, uv_open: &mut bool, pics: &mut crate::ui_tex::TexCache, actions: &mut Vec<Action>) {
     let Some(m) = ed.mesh.as_mut().filter(|m| m.editing) else { return };
+    if m.photo {
+        if let Some(why) = photo_panel(ui, m, uv_open, actions) { ed.toast(why) }
+        return;
+    }
     ui.horizontal(|ui| {
         let w = (ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0;
         for (mode, label, key) in [(SelectMode::Vertex, tr("Vertices", "Вершины"), "1"), (SelectMode::Edge, tr("Edges", "Рёбра"), "2"), (SelectMode::Face, tr("Faces", "Грани"), "3")] {
@@ -1010,6 +1062,12 @@ pub fn edit_panel(ui: &mut egui::Ui, ed: &mut Editor, uv_open: &mut bool, pics: 
         }
     });
 
+    let mut said: Option<&str> = None;
+    let several = m.sel.faces.len() > 1;
+    if ui.add_enabled(several, egui::Button::new(icons::labelled(Icon::Merge, tr("Join the faces into one (F)", "Join the faces into one (F)")))).on_hover_text(tr("The faces chosen that touch and lie on the same wall become one large face. The shape stays as it is", "The faces chosen that touch and lie on the same wall become one large face. The shape stays as it is")).clicked() && let Some(why) = m.join_faces() {
+        said = Some(why);
+    }
+    if let Some(why) = said { ed.toast(why) }
     let view = ed.gizmo_view();
     let Some(m) = ed.mesh.as_mut() else { return };
     egui::CollapsingHeader::new(icons::heading(Icon::Select, tr("Select", "Выделение"))).id_salt("tab select").default_open(true).show(ui, |ui| {

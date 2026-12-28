@@ -477,7 +477,9 @@ impl App {
             self.spline_ed.window(&ctx, self.roots.as_ref(), selected_spline_rel.as_deref(), &mut actions);
             let mut shelf = crate::ui_spline::pick::Shelf { lib: &self.lib, thumbs: &g.renderer.thumbs, wanted: &mut wanted_thumbs, favourites: &self.ui.favourites, recent: &self.ui.recent_assets, roots: self.roots.as_ref() };
             self.spline_ed.picker_window(&ctx, &mut shelf, &mut actions);
-            crate::ui_uv::window(&ctx, &mut self.ui.uv, &mut self.ui.uv_open, &mut self.ed, self.roots.as_ref());
+            let asks = crate::ui_uv::window(&ctx, &mut self.ui.uv, &mut self.ui.uv_open, &mut self.ed, self.roots.as_ref());
+            if let Some(e) = asks.error { self.ed.error(e) }
+            if asks.leave { actions.push(Action::PhotosDone) }
             crate::ui_collab::window(&ctx, &mut self.collab, &mut self.ed, self.roots.as_ref());
             self.importer.window(&ctx, self.roots.as_ref());
             crate::ui_newmap::dialog(&ctx, &mut self.ui.new_map, self.roots.as_ref(), &self.texture_files, &self.swatches, &mut wanted_swatches, &mut actions);
@@ -493,7 +495,7 @@ impl App {
             Some((rect, hovered)) => {
                 self.view = rect;
                 // (a preset dragged out of the toolbox: the view follows the pointer under it)
-                self.mouse.over_ui = !hovered || (g.egui_ctx.egui_is_using_pointer() && !self.ui.groups.dragging() && self.ed.traffic_rules.dragging.is_none());
+                self.mouse.over_ui = !hovered || self.ui.uv.holds() || (g.egui_ctx.egui_is_using_pointer() && !self.ui.groups.dragging() && self.ed.traffic_rules.dragging.is_none());
             }
             None => {
                 self.view = egui::Rect::NOTHING;

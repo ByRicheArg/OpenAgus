@@ -516,7 +516,7 @@ pub fn write_pictures(roots: &Roots, map: &str) -> anyhow::Result<()> {
     write_into(&dir.join("texture"))
 }
 
-fn write_into(tex: &Path) -> anyhow::Result<()> {
+pub(crate) fn write_into(tex: &Path) -> anyhow::Result<()> {
     let _one = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
     if there(tex) {
         return Ok(());
@@ -536,7 +536,7 @@ fn write_into(tex: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn source(name: &str, h: &House) -> editable::Source {
+pub(crate) fn source(name: &str, h: &House) -> editable::Source {
     let (day, night) = FILES[h.sheet()];
     let mat = Material { name: "Building".into(), color: [1.0; 4], texture: Some(day.into()), night_map: Some(night.into()), specular: [0.03; 3], ..Default::default() };
     editable::Source { name: name.into(), model: Model { parts: vec![Part::new("Building", h.build())], materials: vec![mat] }, collision: true, ..Default::default() }

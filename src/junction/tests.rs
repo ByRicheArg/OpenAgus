@@ -442,7 +442,7 @@ fn a_plates_asphalt_brings_its_seasons_cfg_and_surf() {
     std::fs::write(road.join("asph.surf"), "[surface]\r\n1\r\n").unwrap();
     let out = plain_like(&road.join("asph.png"), 0.25, 0.125, 8.0, 3.0 / 0.9, &to).expect("the plate's asphalt");
     let stem = out.file_stem().unwrap().to_string_lossy().to_string();
-    assert!(stem.starts_with("asph_junction2_800_") && out.extension().unwrap() == "png", "{out:?}");
+    assert!(stem.starts_with("asph_junction3_800_") && out.extension().unwrap() == "png", "{out:?}");
     assert!(omsi_texture::decode_file(&to.join(format!("{stem}_wintersnow.png"))).is_ok(), "the winter picture, made the same way");
     assert_eq!(std::fs::read_to_string(to.join(format!("{stem}.png.cfg"))).unwrap(), "[matl_nightmap]\r\n");
     assert_eq!(std::fs::read_to_string(to.join(format!("{stem}.surf"))).unwrap(), "[surface]\r\n1\r\n");
@@ -962,4 +962,82 @@ fn all_four_footways_follow_the_kerbs_at_a_crossroads() {
         }
     }
     assert_eq!(checked, walks.len());
+}
+
+/// A road's texture with leaves and a gutter along its edges, as many OMSI roads have them:
+/// asphalt between 0.09 and 0.91 of it, wheel tracks a little darker in it.
+#[cfg(test)]
+pub(crate) fn leafy(dir: &Path) -> PathBuf {
+    let (w, h) = (512u32, 256u32);
+    let mut seed = 777u32;
+    let mut dice = || { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as i32 };
+    let img = image::RgbaImage::from_fn(w, h, |x, _| {
+        let u = (x as f64 + 0.5) / w as f64;
+        let e = u.min(1.0 - u);
+        let g = dice() % 18;
+        let c: [i32; 3] = if e < 0.045 { if dice() % 3 > 0 { [150 + g, 118 + g, 52] } else { [70, 58, 40] } } else if e < 0.09 { [128 + g, 124 + g, 118 + g] } else { let t = if (0.2..0.3).contains(&e) { 6 } else { 0 }; [84 + g - t, 86 + g - t, 94 + g - t] };
+        image::Rgba([c[0] as u8, c[1] as u8, c[2] as u8, 255])
+    });
+    let f = dir.join("calle.png");
+    img.save(&f).unwrap();
+    f
+}
+
+/// The plate's asphalt has none of the leaves and gutter along a road's edge, and one made
+/// before with them is made clean where it lies.
+#[test]
+fn leaves_along_a_road_stay_out_of_its_junctions() {
+    let dir = test_dir("leaves");
+    let tex = leafy(&dir);
+    // (a street 7 m wide, its lanes 3.5 m: the lane reaches the texture's edge)
+    let out = clean_asphalt_image(&tex, 0.25, 1.0 / 7.0, 7.0, 3.5).unwrap();
+    let yellow = |i: &image::RgbaImage| i.pixels().filter(|p| p[0] as i32 - p[2] as i32 > 20).count();
+    assert_eq!(yellow(&out), 0);
+    assert!(out.pixels().all(|p| p[0] < 112), "nor the gutter");
+    // one as it was made: the whole lane, repeated
+    let old = dir.join("calle_junction2_700_0011aaff.png");
+    let img = omsi_texture::decode_file(&tex).unwrap();
+    clean_asphalt_from(&img, (0.25, 3.5, 0.5, false), 7.0).save(&old).unwrap();
+    assert!(yellow(&image::open(&old).unwrap().to_rgba8()) > 1000);
+    assert_eq!(renew_plain(&dir), 1);
+    assert_eq!(yellow(&image::open(&old).unwrap().to_rgba8()), 0);
+    assert_eq!(renew_plain(&dir), 0, "once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Round a corner the footway's picture runs on from piece to piece, also between two roads
+/// whose footways' pictures lie the other way across: a corner of the mesh has one place in the
+/// picture for all the faces of its strip that meet there.
+#[test]
+fn a_footways_picture_runs_on_round_the_corner() {
+    let side = |u: [f64; 2], v: f64| vec![SideProfile { texture: Some(PathBuf::from("walk.png")), points: vec![(0.0, 0.15, u[0], v), (2.5, 0.15, u[1], v), (2.5, 0.0, u[1], v)] }];
+    let mut arms = Vec::new();
+    for (out, l, r) in [(0.0, side([0.0, 1.0], 0.2), side([1.0, 0.0], 0.2)), (120.0, side([1.0, 0.1], 0.4), side([0.2, 0.9], 0.4)), (240.0, side([0.0, 1.0], 0.2), side([0.0, 1.0], 0.3))] {
+        let mut g = arm_geo_of(&test_road(), false, false, (roads::dir(out) * 14.0).extend(0.0), out, 0.0);
+        (g.left, g.right) = (l, r);
+        arms.push(g);
+    }
+    for cut in [0.0, 5.0] {
+        let m = junction_mesh(&arms, DVec3::ZERO, None, 8.0, 0.0, cut, None);
+        let walk = m.textures.iter().position(|t| t.is_some()).unwrap();
+        let key = |p: [f64; 3]| p.map(|v| (v * 1000.0).round() as i64);
+        let mut seen: std::collections::HashMap<[i64; 3], [f64; 2]> = Default::default();
+        let mut flat = 0;
+        for (f, _) in m.tris.iter().filter(|t| t.1 == walk) {
+            let q = f.map(|v| (m.verts[v].0, m.verts[v].2));
+            for (p, uv) in q {
+                let was = *seen.entry(key([p[0] as f64, p[1] as f64, p[2] as f64])).or_insert([uv[0] as f64, uv[1] as f64]);
+                assert!((was[0] - uv[0] as f64).abs() < 1e-3 && (was[1] - uv[1] as f64).abs() < 1e-3, "{p:?}: {was:?} {uv:?}");
+            }
+            // (and a level face of it is no smear: its picture has an area)
+            let (a, b) = ([q[1].1[0] - q[0].1[0], q[1].1[1] - q[0].1[1]], [q[2].1[0] - q[0].1[0], q[2].1[1] - q[0].1[1]]);
+            let (e, g) = ([q[1].0[0] - q[0].0[0], q[1].0[1] - q[0].0[1]], [q[2].0[0] - q[0].0[0], q[2].0[1] - q[0].0[1]]);
+            let area = (e[0] * g[1] - e[1] * g[0]).abs() as f64;
+            if area > 0.2 && q.iter().all(|v| (v.0[2] as f64 - 0.15).abs() < 1e-3) {
+                flat += 1;
+                assert!((a[0] * b[1] - a[1] * b[0]).abs() as f64 / area > 0.01, "a smear at {:?}", q[0].0);
+            }
+        }
+        assert!(flat > 20, "{flat}");
+    }
 }

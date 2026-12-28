@@ -979,15 +979,22 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
         // would end in a step at its mouth)
         let blend = !from_arm.is_empty() && from_arm.len() == to_arm.len();
         let joint = arms.len() == 2 && blend;
-        let strips: Vec<(&SideProfile, &Vec<(f64, f64, f64, f64)>, Vec<(f64, f64, f64, f64)>)> = if blend {
-            matched_parts(from_arm, to_arm).into_iter().map(|(f, t, pts)| (if back { t } else { f }, &f.points, pts)).collect()
+        let strips: Vec<(&SideProfile, Vec<(f64, f64, f64, f64)>, Vec<(f64, f64, f64, f64)>)> = if blend {
+            // (the shape grows from the one into the other, the picture's place across and its
+            // scale along stay those of the arm it is taken from: turned from the one's into the
+            // other's, as when it runs the other way across there, it slid along the corner and
+            // the paving's joints came out as saw teeth)
+            let as_on = |shape: &[(f64, f64, f64, f64)], pic: &[(f64, f64, f64, f64)]| -> Vec<(f64, f64, f64, f64)> {
+                (0..shape.len().max(pic.len())).map(|i| { let (s, p) = (shape[i.min(shape.len() - 1)], pic[i.min(pic.len() - 1)]); (s.0, s.1, p.2, p.3) }).collect()
+            };
+            matched_parts(from_arm, to_arm).into_iter().map(|(f, t, pts)| if back { let g = as_on(&f.points, &pts); (t, g, pts) } else { let g = as_on(&pts, &f.points); (f, f.points.clone(), g) }).collect()
         } else {
-            sides.iter().map(|p| (p, &p.points, p.points.clone())).collect()
+            sides.iter().map(|p| (p, p.points.clone(), p.points.clone())).collect()
         };
         // (the strip that lies farthest out: its edge is where the plots begin)
         let farthest = (cut_off > 0.0 && arms.len() > 2).then(|| strips.iter().enumerate().map(|(n, x)| (n, x.1.iter().map(|q| q.0).fold(0.0, f64::max))).max_by(|x, y| x.1.total_cmp(&y.1))).flatten().filter(|f| f.1 > 0.8).map(|f| f.0);
         for (strip_no, (prof, p_from, p_to)) in strips.into_iter().enumerate() {
-            let p_to = &p_to;
+            let (p_from, p_to) = (&p_from, &p_to);
             let mat = mesh.material(prof.texture.clone());
             let n = p_from.len().max(p_to.len());
             // (the profile at a place along the kerb, the shorter one's last point repeated)
@@ -1011,8 +1018,8 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
                 for i in 0..n.saturating_sub(1) {
                     let (d0, z0, u0, vs0) = w0[i];
                     let (d1, z1, u1, vs1) = w0[i + 1];
-                    let (e0, y0, _, _) = w1[i];
-                    let (e1, y1, _, _) = w1[i + 1];
+                    let (e0, y0, f0, ws0) = w1[i];
+                    let (e1, y1, f1, ws1) = w1[i + 1];
                     // the face's normal in the cross-section: up for a flat part, towards the road
                     // for the face of a kerb
                     let (dd, dz) = (d1 - d0, z1 - z0);
@@ -1032,7 +1039,7 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
                     let nrm = DVec3::new(-r.x * dz, -r.y * dz, dd);
                     let nrm = if nrm.length() < 1e-9 { DVec3::Z } else { nrm };
                     let (ua, ub) = ([u0, v(s0, vs0)], [u1, v(s0, vs1)]);
-                    let (uc, ud) = ([u0, v(s1, vs0)], [u1, v(s1, vs1)]);
+                    let (uc, ud) = ([f0, v(s1, ws0)], [f1, v(s1, ws1)]);
                     mesh.tri([pa, pb, pc], [ua, ub, uc], nrm, mat);
                     mesh.tri([pb, pd, pc], [ub, ud, uc], nrm, mat);
                 }
@@ -1040,13 +1047,14 @@ fn junction_mesh(arms: &[ArmGeo], centre: DVec3, core_tex: Option<PathBuf>, peri
             if farthest == Some(strip_no) && p_from.len() > 1 && p_to.len() > 1 {
                 let far = |w: &[(f64, f64, f64, f64)]| w.iter().enumerate().max_by(|a, b| a.1.0.total_cmp(&b.1.0)).map(|x| x.0).unwrap_or(0);
                 let k = far(&at(0.0));
-                let next = if k == 0 { 1 } else { k - 1 };
+                // (its paving's other side, not the foot of its back edge right below)
+                let w = at(0.0);
+                let next = (0..w.len()).filter(|i| (w[k].0 - w[*i].0).abs() > 0.3).min_by_key(|i| i.abs_diff(k)).unwrap_or(if k == 0 { 1 } else { k - 1 });
                 let edge: Vec<(DVec3, f64, f64)> = st.iter().map(|&(p, h, s)| {
                     let (d, z, u, vs) = at(s / total)[k];
                     let xy = p + roads::right(h) * d;
                     (rel(DVec3::new(xy.x, xy.y, a.end.z + (b.end.z - a.end.z) * (s / total) + z)), u, if back { v0 - vdir * vs * (total - s) } else { v0 + vdir * vs * s })
                 }).collect();
-                let w = at(0.0);
                 let (ra, rb) = (a.left_w + w[k].0, b.right_w + at(1.0)[k].0);
                 let on = |g: &ArmGeo, side: f64| ((g.end - centre).truncate() + roads::right(g.out) * side, roads::dir(g.out));
                 if let Some(cut) = chamfer::Cut::between(on(a, -ra), on(b, rb), cut_off) {
@@ -2039,7 +2047,7 @@ pub fn place_texture(tex: &Path, to_dir: &Path) -> Option<String> {
     None
 }
 
-/// The plain asphalt made from `tex` as `<stem>_junction2_<cm>_<picture>.<same extension>` in
+/// The plain asphalt made from `tex` as `<stem>_junction3_<cm>_<picture>.<same extension>` in
 /// `to_dir` (`cm`: the metres it spans, which the picture is cut for; `picture`: what is in the
 /// road's picture, so two packs' asphalt of one name each get their own), with the same made
 /// from each of its companions (its winter pictures, in their formats) and the others (.cfg,
@@ -2047,8 +2055,8 @@ pub fn place_texture(tex: &Path, to_dir: &Path) -> Option<String> {
 fn plain_like(tex: &Path, u: f64, u_per_m: f64, period: f64, lane_m: f64, to_dir: &Path) -> Option<PathBuf> {
     let stem = tex.file_stem()?.to_string_lossy().to_string();
     let ext = tex.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "png".into());
-    // (2: made with every painted line, dashed ones too, kept out; a `_junction` picture made
-    // before may hold a dashed line, and a name already there is not made again. The span in
+    // (3: made with every painted line, dashed ones too, and leaves and gutters kept out; one
+    // made before may hold them, and a name already there is not made again. The span in
     // the name: two road types sharing a texture over different lengths each get a picture
     // of their own scale, where one made for the other stretched the plate's grain. The
     // picture's mark: made from one pack's `str_asphdrk_1line.bmp`, the plate of another's
@@ -2059,7 +2067,7 @@ fn plain_like(tex: &Path, u: f64, u_per_m: f64, period: f64, lane_m: f64, to_dir
         std::fs::read(tex).ok()?.hash(&mut h);
         h.finish() as u32
     };
-    let new_stem = format!("{stem}_junction2_{}_{picture:08x}", (period * 100.0).round() as i64);
+    let new_stem = format!("{stem}_junction3_{}_{picture:08x}", (period * 100.0).round() as i64);
     let out = to_dir.join(format!("{new_stem}.{ext}"));
     // (one cut short, a full disk say, is made again)
     if out.exists() && omsi_texture::decode_file(&out).is_err() {
@@ -2128,6 +2136,9 @@ fn clean_band(img: &omsi_texture::Image, u: f64, u_per_m: f64, lane_m: f64) -> (
             is_paint(cover, runs) || *m > mean_base + 0.1
         })
         .collect();
+    // (and what lies along a road's edge in its picture: leaves, earth, the gutter's stones)
+    let litter = littered(&img.rgba, w, h, k0..=k1, rows);
+    let painted: Vec<bool> = if litter.iter().filter(|l| **l).count() * 10 <= litter.len() * 6 { painted.iter().zip(&litter).map(|(a, b)| *a || *b).collect() } else { painted };
     if !painted.iter().any(|p| *p) {
         return plain;
     }
@@ -2162,10 +2173,65 @@ fn clean_band(img: &omsi_texture::Image, u: f64, u_per_m: f64, lane_m: f64) -> (
     ((k0 as f64 + c) / w as f64, band_u / u_per_m, band_u, true)
 }
 
+/// The columns of a picture that are not of the surface most of it shows: of another colour
+/// (leaves, earth, moss, yellow paint) in some of their height, or much darker or lighter in
+/// a good part of it (a gutter's stones, a tarred joint).
+fn littered(rgba: &[u8], w: usize, h: usize, columns: std::ops::RangeInclusive<i64>, rows: usize) -> Vec<bool> {
+    let at = |k: i64, r: usize| {
+        let sy = (((r as f64 + 0.5) / rows as f64 * h as f64) as usize).min(h - 1);
+        let p = &rgba[(sy * w + k.rem_euclid(w as i64) as usize) * 4..][..3];
+        let [r, g, b] = [p[0], p[1], p[2]].map(|c| c as f32 / 255.0);
+        [(r + g + b) / 3.0, r - b, g - (r + b) * 0.5]
+    };
+    let cols: Vec<Vec<[f32; 3]>> = columns.map(|k| (0..rows).map(|r| at(k, r)).collect()).collect();
+    let usual: [f32; 3] = std::array::from_fn(|c| {
+        let mut v: Vec<f32> = cols.iter().flatten().map(|p| p[c]).collect();
+        v.sort_by(f32::total_cmp);
+        v.get(v.len() / 2).copied().unwrap_or(0.0)
+    });
+    let part = |c: &[[f32; 3]], odd: &dyn Fn(&[f32; 3]) -> bool| c.iter().filter(|p| odd(p)).count() as f32 / c.len().max(1) as f32;
+    cols.iter().map(|c| part(c, &|p| (p[1] - usual[1]).abs() > 0.1 || (p[2] - usual[2]).abs() > 0.08) >= 0.08 || part(c, &|p| (p[0] - usual[0]).abs() > 0.15) >= 0.3).collect()
+}
+
+/// The plates' asphalt made before leaves and gutters were kept out of it, made clean where it
+/// lies (the junctions that show it keep its name): those in a map's `folder`. How many were.
+pub fn renew_plain(folder: &Path) -> usize {
+    let mut n = 0;
+    for f in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path()) {
+        let name = f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        // (`<road's>_junction2_<centimetres it spans>_<mark>`)
+        let Some(period) = name.split_once("_junction2_").and_then(|(_, r)| r.split('_').next()?.parse::<f64>().ok()).map(|cm| cm / 100.0).filter(|p| *p >= 1.0) else { continue };
+        let Ok(img) = omsi_texture::decode_file(&f) else { continue };
+        let (w, h) = (img.width as usize, img.height as usize);
+        if w == 0 || h == 0 || img.rgba.len() < w * h * 4 {
+            continue;
+        }
+        let bad = littered(&img.rgba, w, h, 0..=w as i64 - 1, h.min(128));
+        let some = bad.iter().filter(|b| **b).count();
+        if some == 0 || some * 10 > w * 6 {
+            continue;
+        }
+        // (the widest clean stretch of it, repeated)
+        let clear = |k: usize| !(0..=w / 100).any(|d| bad[(k + d) % w] || bad[(k + w - d) % w]);
+        let Some((at, long)) = (0..w).map(|k| (k, (0..w).take_while(|d| clear((k + d) % w)).count())).max_by_key(|r| r.1).filter(|r| r.1 * 20 > w) else { continue };
+        let u = (at as f64 + long as f64 * 0.5) / w as f64;
+        let clean = clean_asphalt_from(&img, (u, long as f64 / w as f64 * period, (long as f64 - 0.02) / w as f64, true), period);
+        if save_like(&clean, &f).is_some() {
+            n += 1;
+        }
+    }
+    n
+}
+
 fn clean_asphalt_image(tex: &Path, u: f64, u_per_m: f64, period: f64, lane_m: f64) -> Option<image::RgbaImage> {
     let img = omsi_texture::decode_file(tex).ok()?;
+    let band = clean_band(&img, u, u_per_m, lane_m);
+    Some(clean_asphalt_from(&img, band, period))
+}
+
+/// The picture of [`clean_asphalt`] from a band of the road's (as [`clean_band`] gives it).
+fn clean_asphalt_from(img: &omsi_texture::Image, (centre_u, band_m, band_u, mirror): (f64, f64, f64, bool), period: f64) -> image::RgbaImage {
     let (w, h) = (img.width as usize, img.height as usize);
-    let (centre_u, band_m, band_u, mirror) = clean_band(&img, u, u_per_m, lane_m);
     let size = 512usize;
     let mut buf = image::RgbaImage::new(size as u32, size as u32);
     // (each band side by side taken from another stretch of the road, so its patches and
@@ -2191,7 +2257,7 @@ fn clean_asphalt_image(tex: &Path, u: f64, u_per_m: f64, period: f64, lane_m: f6
         }
     }
     flatten_columns(&mut buf);
-    Some(buf)
+    buf
 }
 
 /// Each column brought to the picture's mean brightness: the wheel tracks and the worn
@@ -2732,4 +2798,4 @@ pub fn asphalt_texture(omsi: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -1004,3 +1004,49 @@ fn random_edits_keep_meshes_sound() {
         }
     }
 }
+
+/// A wall of panels made each on its own (no vertices shared, a storey's panels cut elsewhere
+/// than the next one's) made one face.
+#[test]
+fn panels_of_a_wall_are_joined_into_one_face() {
+    let mut m = Mesh::default();
+    // (on the wall y = 0, looked at from the south: x right, z up)
+    let panel = |m: &mut Mesh, x: (f32, f32), z: (f32, f32), y: f32, uv: &dyn Fn(f32, f32) -> Vec2| {
+        let first = m.positions.len() as u32;
+        let c = [(x.0, z.0), (x.1, z.0), (x.1, z.1), (x.0, z.1)];
+        m.positions.extend(c.map(|(x, z)| Vec3::new(x, y, z)));
+        m.faces.push(Face::new((first..first + 4).collect(), c.map(|(x, z)| uv(x, z)).to_vec(), 0));
+    };
+    let on = |x: f32, z: f32| Vec2::new(x / 10.0, 1.0 - z / 6.0);
+    panel(&mut m, (0.0, 4.0), (0.0, 3.0), 0.0, &on);
+    panel(&mut m, (4.0, 10.0), (0.0, 3.0), 0.0, &on);
+    panel(&mut m, (0.0, 7.0), (3.0, 6.0), 0.0, &on);
+    panel(&mut m, (7.0, 10.0), (3.0, 6.0), 0.0, &on);
+    // (one in another plane, one apart)
+    panel(&mut m, (0.0, 4.0), (0.0, 3.0), 5.0, &on);
+    panel(&mut m, (20.0, 24.0), (0.0, 3.0), 0.0, &on);
+    assert!(m.face_normal(0).y < -0.99);
+    let before = m.clone();
+    let (sel, left) = join_faces(&mut m, &Selection::from_faces(&before, 0..6));
+    assert_eq!((m.faces.len(), sel.faces.len(), left), (3, 1, 2));
+    let f = &m.faces[*sel.faces.iter().next().unwrap()];
+    assert_eq!(f.verts.len(), 4, "no points left along its sides");
+    assert!((m.face_area(*sel.faces.iter().next().unwrap()) - 60.0).abs() < 1e-3 && m.face_normal(*sel.faces.iter().next().unwrap()).y < -0.99);
+    for (v, uv) in f.verts.iter().zip(&f.uvs) {
+        let p = m.positions[*v as usize];
+        assert!(uv.distance(on(p.x, p.z)) < 1e-4, "its picture runs on: {p:?} {uv:?}");
+    }
+    // an L of three of them keeps its six corners; pictures of their own: the largest's, whole
+    let mut m = before.clone();
+    for (i, f) in m.faces.iter_mut().enumerate() { f.uvs = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)].map(|c| Vec2::new(c.0, c.1) * 0.1 + Vec2::splat(i as f32 * 0.1)).to_vec() }
+    let (sel, left) = join_faces(&mut m, &Selection::from_faces(&before, 0..3));
+    let f = &m.faces[*sel.faces.iter().next().unwrap()];
+    assert_eq!((m.faces.len(), left, f.verts.len()), (4, 0, 6));
+    assert!(f.uvs.iter().all(|u| u.min_element() > 0.199 && u.max_element() < 0.301), "{:?}", f.uvs);
+    // a frame round a hole is no one face; nothing is changed
+    let mut m = Mesh::default();
+    for (x, z) in [((0.0, 6.0), (0.0, 1.0)), ((0.0, 6.0), (3.0, 4.0)), ((0.0, 2.0), (1.0, 3.0)), ((4.0, 6.0), (1.0, 3.0))] { panel(&mut m, x, z, 0.0, &on) }
+    let before = m.clone();
+    let (_, left) = join_faces(&mut m, &Selection::all(&before));
+    assert_eq!((m.faces.len(), left), (4, 4));
+}

@@ -11,6 +11,7 @@ use glam::{DMat4, DQuat, DVec2, DVec3, Mat4, Vec3};
 use openmapper_mesh::edit::{self, SelectMode, Selection};
 use openmapper_mesh::{edge_key, Mesh};
 
+use crate::i18n::tr;
 use crate::doc::Sel;
 use crate::editable::{self, Source};
 use crate::gizmo::{self, View};
@@ -77,6 +78,16 @@ pub struct Session {
     pub mode: SelectMode,
     pub sel: Selection,
     pub editing: bool,
+    /// Only its pictures are worked on (photos on a building's walls): faces are chosen, the
+    /// shape is left alone.
+    pub photo: bool,
+    /// It has photos in layers (`facade::has_layers`).
+    pub layers: bool,
+    /// A click chooses the whole wall (else one face).
+    pub walls: bool,
+    /// The files are written while a move of its UVs still goes on, so it is seen on the building.
+    pub live: bool,
+    wrote_at: Instant,
     /// The files need writing (since `changed_at`).
     pub dirty: bool,
     changed_at: Instant,
@@ -116,6 +127,11 @@ impl Session {
             mode: SelectMode::Vertex,
             sel: Selection::default(),
             editing: false,
+            photo: false,
+            layers: crate::facade::has_layers(roots, rel),
+            walls: false,
+            live: false,
+            wrote_at: Instant::now(),
             dirty: false,
             changed_at: Instant::now(),
             undo: Vec::new(),
@@ -153,6 +169,11 @@ impl Session {
             self.undo.remove(0);
         }
         self.redo.clear();
+    }
+
+    /// The last one let go: what it was for was given up.
+    pub fn drop_checkpoint(&mut self) {
+        self.undo.pop();
     }
 
     pub fn changed(&mut self) {
@@ -193,11 +214,12 @@ impl Session {
     /// Write the files once a change has rested a moment (or at once with `now`): whether
     /// they were written.
     pub fn write_if_due(&mut self, roots: &Roots, now: bool, ground: Option<&dyn Fn(glam::Vec2) -> f32>) -> anyhow::Result<bool> {
-        if !self.dirty || self.modal.is_some() || self.drag_base.is_some() || (!now && self.changed_at.elapsed().as_millis() < 350) {
+        if !self.dirty || self.modal.is_some() || self.drag_base.is_some() || (!now && self.changed_at.elapsed().as_millis() < 350 && !(self.live && self.wrote_at.elapsed().as_millis() >= 120)) {
             return Ok(false);
         }
         editable::save_on(roots, &self.rel, &self.src, ground)?;
         self.dirty = false;
+        self.wrote_at = Instant::now();
         Ok(true)
     }
 
@@ -340,6 +362,52 @@ impl Session {
         }
     }
 
+    /// The faces chosen made one large face (each patch of them that lies flat and touches).
+    /// What to say when some were not.
+    pub fn join_faces(&mut self) -> Option<&'static str> {
+        let (mut n, mut before) = (0, 0);
+        self.apply(|mesh, s, _| {
+            before = mesh.faces.len();
+            let (sel, left) = edit::join_faces(mesh, s);
+            n = left;
+            Some(sel)
+        });
+        self.mode = SelectMode::Face;
+        if self.mesh().faces.len() == before {
+            self.undo();
+            self.redo.clear();
+            return Some(tr("Those faces cannot be made one: they have to touch and lie on the same flat wall, without a hole between them", "Those faces cannot be made one: they have to touch and lie on the same flat wall, without a hole between them"));
+        }
+        (n > 0).then_some(tr("Joined, but for some that do not touch or lie on another wall", "Joined, but for some that do not touch or lie on another wall"))
+    }
+
+    /// A click while the photos are worked on: the face (`wall`: its whole wall) under the
+    /// pointer, in whichever part it is; Shift adds or takes away.
+    pub fn click_photo(&mut self, view: &View, shift: bool, wall: bool) {
+        self.mode = SelectMode::Face;
+        let o = self.place.inverse().transform_point3(view.ray().0);
+        let d = self.place.inverse().transform_vector3(view.ray().1).normalize();
+        let hit = self.src.model.parts.iter().enumerate().filter(|(_, p)| p.visible).filter_map(|(i, p)| ray_tris(&p.mesh.triangles(180.0), o, d).map(|h| (h.0, i, h.1))).min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, part, face)) = hit else {
+            if !shift { self.sel = Selection::default() }
+            return;
+        };
+        if part != self.part {
+            (self.part, self.sel) = (part, Selection::default());
+        }
+        let got = if wall || self.walls { crate::ui_uv::wall_of(self.mesh(), face) } else { [face].into() };
+        let mut faces = if shift { self.sel.faces.clone() } else { Default::default() };
+        if shift && got.is_subset(&faces) { faces.retain(|f| !got.contains(f)) } else { faces.extend(got) }
+        self.sel = Selection::from_faces(self.mesh(), faces);
+    }
+
+    /// The wall that looks at the eye the most chosen (nothing, on a model without walls).
+    pub fn choose_facing(&mut self, eye: DVec3) {
+        let eye = self.place.inverse().transform_point3(eye).as_vec3();
+        self.mode = SelectMode::Face;
+        self.sel = Selection::from_faces(self.mesh(), crate::ui_uv::facing(self.mesh(), eye));
+    }
+
     /// Everything of the mode inside a box on the screen (view points) selected, added to
     /// the selection with `add`.
     pub fn box_select(&mut self, view: &View, a: DVec2, b: DVec2, add: bool) {
@@ -377,6 +445,9 @@ impl Session {
 
     /// The handles at the middle of the selection, along the object's own axes.
     pub fn gizmo(&self, mode: gizmo::Mode) -> Option<gizmo::Gizmo> {
+        if self.photo {
+            return None;
+        }
         if self.sel.is_empty() || self.modal.is_some() {
             return None;
         }
@@ -595,6 +666,9 @@ impl Session {
                 let picked_face = active && sel_faces.contains(&fi);
                 let alpha = if self.xray {
                     if picked_face { 0.6 } else if active { 0.22 } else { 0.12 }
+                } else if self.photo {
+                    // (the photo is what is looked at: the faces chosen are only outlined)
+                    0.0
                 } else if self.tex_preview {
                     // (the textures show through the shading; the picked faces always show)
                     if picked_face { self.shade.max(0.45) } else { self.shade }
@@ -640,7 +714,7 @@ impl Session {
             } else {
                 [0.05, 0.05, 0.06, 0.9]
             };
-            let w = if sel_edges.contains(&k) || hover_edge == Some(k) { 2.4 } else { 1.4 };
+            let w = if self.photo && sel_edges.contains(&k) { 3.4 } else if sel_edges.contains(&k) || hover_edge == Some(k) { 2.4 } else if self.photo { 0.8 } else { 1.4 };
             gizmo::ribbon(marks, eye, lift(pa, mpp * 2.0), lift(pb, mpp * 2.0), mpp * w, color);
         }
         match self.mode {

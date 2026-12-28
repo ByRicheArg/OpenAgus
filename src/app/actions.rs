@@ -68,6 +68,12 @@ impl App {
         // (scaled copies of a name OMSI 2 does not read, made by an earlier openMapper)
         if let Some(roots) = &self.roots {
             crate::scaled::renew_old_copies(roots, &mut doc);
+            // (the asphalt of junctions made before 0.9.4, without the road's leaves and gutter)
+            let pictures = omsi_cfg::resolve_path(&roots.content, &format!("Sceneryobjects\\openMapper\\{}\\texture", crate::junction::folder_name(&doc)));
+            let n = crate::junction::renew_plain(&pictures);
+            if n > 0 {
+                log::info!("{n} pictures of junctions' asphalt made clean");
+            }
             // (the houses put before the fronts from photographs get theirs)
             let (roots, houses) = (roots.clone(), crate::zone::made_on(&doc));
             if !houses.is_empty() {
@@ -991,11 +997,7 @@ impl App {
     /// Map > Check in openOMSI: saved, then run by the game offscreen with its checks, its
     /// picture taken from the view as it is.
     pub(super) fn game_check(&mut self) {
-        if self.game.is_none() {
-            self.ed.error(tr("openOMSI was not found", "openOMSI не найдена"));
-            return;
-        }
-        if !self.save() {
+        if self.need_game().is_none() || !self.save() {
             return;
         }
         let (Some(game), Some(roots), Some(doc)) = (&self.game, &self.roots, &self.ed.doc) else { return };
@@ -1030,6 +1032,43 @@ impl App {
         Some(vec!["--view".into(), "free".into(), "--cam".into(), format!("{:.2},{:.2},{:.2},{:.1},{:.1}", eye.x, eye.y, eye.z, self.cam.yaw, -self.cam.pitch)])
     }
 
+/// openOMSI's program: found by itself (one installed since the start too), else asked for.
+    pub(super) fn need_game(&mut self) -> Option<PathBuf> {
+        if self.game.as_ref().is_none_or(|g| !g.is_file()) {
+            self.game = crate::install::find_game(&self.prefs.game_exe);
+        }
+        if self.game.is_none() {
+            self.pick_game();
+        }
+        self.game.clone()
+    }
+
+    pub(super) fn pick_game(&mut self) {
+        let mut d = rfd::FileDialog::new().set_title(tr("Where is openOMSI? Choose its openomsi.exe", "Where is openOMSI? Choose its openomsi.exe"));
+        if cfg!(windows) {
+            d = d.add_filter("openomsi.exe", &["exe"]);
+        }
+        if let Some(dir) = self.game.as_ref().and_then(|g| g.parent()) {
+            d = d.set_directory(dir);
+        }
+        let Some(f) = d.pick_file() else {
+            if self.game.is_none() {
+                self.ed.error(tr("openOMSI was not found: install it, or choose its openomsi.exe in Map > Choose openomsi.exe…", "openOMSI was not found: install it, or choose its openomsi.exe in Map > Choose openomsi.exe…"));
+            }
+            return;
+        };
+        // (the launcher picked, or OMSI 2's own program: the game beside it, or a word why not)
+        let name = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let game = if name.starts_with("openomsi") && !name.contains("launcher") { f } else { f.with_file_name(if cfg!(windows) { "openomsi.exe" } else { "openomsi" }) };
+        if !game.is_file() {
+            self.ed.error(tr("That is not openOMSI: the test drive needs its openomsi.exe (OMSI 2's Omsi.exe is another program)", "That is not openOMSI: the test drive needs its openomsi.exe (OMSI 2's Omsi.exe is another program)"));
+            return;
+        }
+        self.prefs.game_exe = game.to_string_lossy().to_string();
+        self.prefs.save();
+        self.game = Some(game);
+    }
+
     pub(super) fn play(&mut self, extra: Vec<String>) -> bool {
         // (one session at a time: a second click or key press must not start another)
         if self.drive.is_running() {
@@ -1039,15 +1078,7 @@ impl App {
         if !self.save() {
             return false;
         }
-        // (openOMSI installed since openMapper started is found now, not after a restart)
-        if self.game.as_ref().map(|g| !g.is_file()).unwrap_or(true) {
-            self.game = crate::install::find_game();
-        }
-        // (every way out says why: a click on Start that does nothing is the worst answer, #184)
-        let Some(game) = self.game.clone() else {
-            self.ed.error(tr("openOMSI was not found: install it with its launcher, or put openomsi.exe beside Open Agus", "openOMSI не найден: установите его через лаунчер или положите openomsi.exe рядом с Open Agus"));
-            return false;
-        };
+        let Some(game) = self.need_game() else { return false };
         let Some(roots) = self.roots.clone() else {
             self.ed.error(tr("The OMSI 2 folder is not set", "Папка OMSI 2 не выбрана"));
             return false;
@@ -1392,7 +1423,12 @@ impl App {
                 self.prefs.save();
             }
             // (the bottom bar's button and F5: close the session that runs, else ask what to drive)
-            Action::Play => self.drive.button(),
+            Action::Play => {
+                if self.drive.is_running() || self.need_game().is_some() {
+                    self.drive.button();
+                }
+            }
+            Action::PickGame => self.pick_game(),
             Action::Hammer(w) => self.ui.hammer.open(w),
             Action::RunCmd(c) => {
                 let mut more = Vec::new();
@@ -1592,13 +1628,15 @@ impl App {
                 self.streets.toggle();
                 self.zone.open &= !self.streets.open;
             }
-            a @ (Action::Facade(_) | Action::FacadePaste(_)) => {
-                let (sel, paste) = match a { Action::FacadePaste(s) => (s, true), Action::Facade(s) => (s, false), _ => return };
+            Action::Facade(sel) => self.photos_on(sel, false),
+            Action::FacadePaste(sel) => self.photos_on(sel, true),
+            Action::PhotosDone => self.photos_done(),
+            Action::FacadeLayers(sel) => {
+                self.photos_done();
                 if let Some(roots) = &self.roots {
                     match self.facade.open_for(&mut self.ed, roots, &self.lib, sel) {
                         Ok(()) => {
                             self.facade.face(&self.ed, &self.cam);
-                            if paste { self.facade.paste() }
                         }
                         Err(e) => self.ed.error(e.to_string()),
                     }
@@ -2022,6 +2060,7 @@ impl App {
             // (a picture copied from the screen goes on the wall in the photos' window, or on the
             // building selected)
             Action::Paste if self.facade.open => self.facade.paste(),
+            Action::Paste if self.ui.uv_open && self.ed.mesh.as_ref().is_some_and(|m| m.editing) => self.ui.uv.paste(),
             Action::Paste => match self.ed.selection()[..] {
                 [s @ Sel::Object(..)] if self.ed.clip.is_none() && crate::ui_facade::picture_copied() => self.do_action(Action::FacadePaste(s), el),
                 _ => self.ed.paste(&self.lib),

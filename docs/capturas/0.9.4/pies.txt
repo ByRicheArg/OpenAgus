@@ -1,0 +1,6 @@
+01-caras-sobre-la-foto.jpg	Las caras marcadas se mueven sobre la foto (la foto es un dibujo de ejemplo)
+02-enderezar-la-foto.jpg	Enderezar: cuatro puntos en las esquinas del frente
+03-en-el-edificio.jpg	Cómo queda en el edificio, con las caras unidas en una sola
+04-punto-por-punto.jpg	También punto por punto
+05-textura-del-edificio.jpg	O sobre la textura que ya tiene el edificio
+06-cruce-sin-rayas.jpg	Un cruce de calles con hojas en el cordón: el asfalto sale limpio y la vereda dobla la esquina

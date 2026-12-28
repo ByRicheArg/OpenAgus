@@ -315,6 +315,129 @@ pub fn dissolve_faces(mesh: &mut Mesh, sel: &Selection) -> Selection {
     Selection::from_faces(mesh, first..n)
 }
 
+/// The selected faces that lie in one plane and touch made one large face each such patch, with
+/// no points left along its straight sides. They need not share vertices or whole edges (a
+/// wall's storeys, windows and panels made each on its own do not). A picture that ran on over
+/// them runs on; else the patch shows what its largest face did. A patch round a hole stays as
+/// it is. Gives the large faces (selected), and how many of those chosen were left as they were.
+pub fn join_faces(mesh: &mut Mesh, sel: &Selection) -> (Selection, usize) {
+    use glam::DVec2;
+    let mut left: Vec<usize> = sel_faces(mesh, sel).into_iter().filter(|f| mesh.face_normal(*f).length_squared() > 0.5).collect();
+    let chosen = left.len();
+    let mut gone: HashSet<usize> = HashSet::new();
+    let mut made: Vec<Face> = Vec::new();
+    left.sort_by(|a, b| mesh.face_area(*b).total_cmp(&mesh.face_area(*a)));
+    while !left.is_empty() {
+        // those in the plane of the largest left, on it as (right, up)
+        let seed = left[0];
+        let n = mesh.face_normal(seed).as_dvec3().normalize();
+        let origin = mesh.positions[mesh.faces[seed].verts[0] as usize].as_dvec3();
+        let right = if n.z.abs() < 0.9 { glam::DVec3::Z.cross(n).normalize() } else { glam::DVec3::Y.cross(n).normalize() };
+        let up = n.cross(right);
+        let at = |v: u32| { let d = mesh.positions[v as usize].as_dvec3() - origin; DVec2::new(d.dot(right), d.dot(up)) };
+        let (group, rest): (Vec<usize>, Vec<usize>) = left.iter().partition(|f| mesh.face_normal(**f).as_dvec3().dot(n) > 0.9995 && mesh.faces[**f].verts.iter().all(|v| (mesh.positions[*v as usize].as_dvec3() - origin).dot(n).abs() < 0.012));
+        left = rest;
+        if group.len() < 2 {
+            continue;
+        }
+        // their points, those on one another as one
+        let mut pts: Vec<(DVec2, u32)> = Vec::new();
+        let rings: Vec<Vec<usize>> = group.iter().map(|f| {
+            let mut r: Vec<usize> = Vec::new();
+            for v in &mesh.faces[*f].verts {
+                let p = at(*v);
+                let i = pts.iter().position(|q| q.0.distance(p) < 0.004).unwrap_or_else(|| { pts.push((p, *v)); pts.len() - 1 });
+                if r.last() != Some(&i) && r.first() != Some(&i) { r.push(i) }
+            }
+            r
+        }).collect();
+        // their sides, cut where another's corner lies on them; what two share is inside
+        let mut sides: BTreeSet<(usize, usize)> = BTreeSet::new();
+        for r in &rings {
+            for k in 0..r.len() {
+                let (a, b) = (r[k], r[(k + 1) % r.len()]);
+                let (pa, d) = (pts[a].0, pts[b].0 - pts[a].0);
+                let long = d.length();
+                if long < 1e-6 { continue }
+                let mut on: Vec<(f64, usize)> = (0..pts.len()).filter(|i| *i != a && *i != b).filter_map(|i| { let q = pts[i].0 - pa; let t = q.dot(d) / long; (t > 0.004 && t < long - 0.004 && (q.perp_dot(d) / long).abs() < 0.004).then_some((t, i)) }).collect();
+                on.sort_by(|x, y| x.0.total_cmp(&y.0));
+                let mut from = a;
+                for to in on.into_iter().map(|o| o.1).chain([b]) {
+                    if from != to && !sides.remove(&(to, from)) { sides.insert((from, to)); }
+                    from = to;
+                }
+            }
+        }
+        // round their outlines (where two patches touch at a corner, each closes on its own)
+        let mut loops: Vec<Vec<usize>> = Vec::new();
+        while let Some(first) = sides.pop_first() {
+            let mut lp = vec![first.0];
+            let mut e = first;
+            loop {
+                if e.1 == lp[0] { break }
+                lp.push(e.1);
+                let d = pts[e.1].0 - pts[e.0].0;
+                let next = sides.range((e.1, 0)..(e.1 + 1, 0)).copied().max_by(|x, y| { let t = |s: &(usize, usize)| d.angle_to(pts[s.1].0 - pts[s.0].0); t(x).total_cmp(&t(y)) });
+                let Some(x) = next else { lp.clear(); break };
+                sides.remove(&x);
+                e = x;
+                if lp.len() > pts.len() * 2 { lp.clear(); break }
+            }
+            if lp.len() > 2 { loops.push(lp) }
+        }
+        let area = |l: &[usize]| (0..l.len()).map(|i| pts[l[i]].0.perp_dot(pts[l[(i + 1) % l.len()]].0)).sum::<f64>() * 0.5;
+        let within = |p: DVec2, l: &[usize]| (0..l.len()).filter(|i| { let (a, b) = (pts[l[*i]].0, pts[l[(i + 1) % l.len()]].0); (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x }).count() % 2 == 1;
+        let middle = |f: usize| { let v = &mesh.faces[f].verts; let t = mesh.triangulate_face(f); let t = t.iter().copied().max_by(|x, y| { let a = |t: &[usize; 3]| (at(v[t[1]]) - at(v[t[0]])).perp_dot(at(v[t[2]]) - at(v[t[0]])).abs(); a(x).total_cmp(&a(y)) }).unwrap_or([0; 3]); (at(v[t[0]]) + at(v[t[1]]) + at(v[t[2]])) / 3.0 };
+        for l in loops.iter().filter(|l| area(l) > 1e-5) {
+            let of: Vec<usize> = group.iter().copied().filter(|f| within(middle(*f), l)).collect();
+            // (faces on top of one another, or a hole in the middle: not one face)
+            let whole: f64 = of.iter().map(|f| mesh.face_area(*f) as f64).sum();
+            if of.len() < 2 || (whole - area(l)).abs() > 0.004 * whole + 1e-3 {
+                continue;
+            }
+            // no points along its straight sides
+            let mut ring = l.clone();
+            loop {
+                let k = ring.len();
+                let Some(i) = (0..k).find(|i| { let (a, b, c) = (pts[ring[(i + k - 1) % k]].0, pts[ring[*i]].0, pts[ring[(i + 1) % k]].0); let d = c - a; k > 3 && ((b - a).perp_dot(d) / d.length().max(1e-9)).abs() < 0.003 && (b - a).dot(c - b) > 0.0 }) else { break };
+                ring.remove(i);
+            }
+            // the picture: how the largest face's lies on it, if the others' go on from it
+            let big = of.iter().copied().max_by(|a, b| mesh.face_area(*a).total_cmp(&mesh.face_area(*b))).unwrap_or(of[0]);
+            let face = &mesh.faces[big];
+            let lie = mesh.triangulate_face(big).into_iter().filter_map(|t| {
+                let [p, q, r] = t.map(|k| at(face.verts[k]));
+                let [a, b, c] = t.map(|k| face.uvs[k].as_dvec2());
+                let det = (q - p).perp_dot(r - p);
+                (det.abs() > 1e-6).then_some((det.abs(), move |x: DVec2| { let d = x - p; let (s, t) = (d.perp_dot(r - p) / det, (q - p).perp_dot(d) / det); a + (b - a) * s + (c - a) * t }))
+            }).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1);
+            let runs_on = |f: &dyn Fn(DVec2) -> DVec2| of.iter().all(|g| mesh.faces[*g].material == face.material && mesh.faces[*g].verts.iter().zip(&mesh.faces[*g].uvs).all(|(v, uv)| f(at(*v)).distance(uv.as_dvec2()) < 0.004));
+            let uvs: Vec<Vec2> = match &lie {
+                Some(f) if runs_on(f) => ring.iter().map(|i| f(pts[*i].0).as_vec2()).collect(),
+                _ => {
+                    let box_of = |p: &[DVec2]| p.iter().fold((DVec2::MAX, DVec2::MIN), |b, q| (b.0.min(*q), b.1.max(*q)));
+                    let (lo, hi) = box_of(&ring.iter().map(|i| pts[*i].0).collect::<Vec<_>>());
+                    let (a, b) = box_of(&face.verts.iter().map(|v| at(*v)).collect::<Vec<_>>());
+                    let k = (b - a) / (hi - lo).max(DVec2::splat(1e-6));
+                    ring.iter().map(|i| { let p = a + (pts[*i].0 - lo) * k; lie.as_ref().map_or(DVec2::ZERO, |f| f(p)).as_vec2() }).collect()
+                }
+            };
+            made.push(face_like(ring.iter().map(|i| pts[*i].1).collect(), uvs, face));
+            gone.extend(of);
+        }
+    }
+    if made.is_empty() {
+        return (sel.clone(), chosen);
+    }
+    let old = std::mem::take(&mut mesh.faces);
+    mesh.faces = old.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, f)| f).collect();
+    let first = mesh.faces.len();
+    mesh.faces.extend(made);
+    let n = mesh.faces.len();
+    compact(mesh);
+    (Selection::from_faces(mesh, first..n), chosen - gone.len())
+}
+
 /// What [`delete`] takes away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delete {

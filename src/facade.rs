@@ -253,6 +253,16 @@ pub fn photo_dir(roots: &Roots, rel: &str) -> PathBuf {
     editable::folder_of(roots, rel).0.join("fotos")
 }
 
+/// Whether a building has photos in layers, as they were put on up to 0.9.3.
+pub fn has_layers(roots: &Roots, rel: &str) -> bool {
+    file_of(roots, rel).is_file()
+}
+
+/// Its layers let go: its pictures were changed since, and they would put them back.
+pub fn forget_layers(roots: &Roots, rel: &str) {
+    let _ = std::fs::remove_file(file_of(roots, rel));
+}
+
 impl Facade {
     /// The building's photos as they were left, or none yet.
     pub fn open(roots: &Roots, rel: &str) -> anyhow::Result<Facade> {
@@ -307,12 +317,20 @@ impl Facade {
 /// Take a photo in: turned as the camera held it, made smaller if it is huge, kept in the
 /// building's own folder. Its file name and size.
 pub fn take_in(roots: &Roots, rel: &str, from: &Path) -> anyhow::Result<(String, RgbaImage)> {
+    take_picture(roots, rel, read_picture(from)?)
+}
+
+/// A photo's file read, turned as the camera held it.
+pub fn read_picture(from: &Path) -> anyhow::Result<image::DynamicImage> {
+    if from.extension().is_some_and(|e| ["dds", "tga"].iter().any(|x| e.eq_ignore_ascii_case(x))) {
+        return crate::models::picture(None, Some(from)).map(image::DynamicImage::ImageRgba8).ok_or_else(|| anyhow::anyhow!("{}", from.display()));
+    }
     use image::ImageDecoder;
     let mut d = image::ImageReader::open(from)?.with_guessed_format()?.into_decoder()?;
     let turned = d.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut img = image::DynamicImage::from_decoder(d)?;
     img.apply_orientation(turned);
-    take_picture(roots, rel, img)
+    Ok(img)
 }
 
 /// [`take_in`] a picture that is no file: one copied from the screen.

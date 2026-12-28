@@ -749,7 +749,6 @@ Tile grid (G)	Cuadrícula de tiles (G)
 Assets: every object and road type, with pictures (B)	Recursos: todos los objetos y tipos de carretera, con imágenes (B)
 Test drive	Prueba de conducción
 Save the map and drive it in openOMSI (F5)	Guardar el mapa y conducirlo en openOMSI (F5)
-openOMSI was not found: install it to test maps	No se encontró openOMSI: instálalo para probar mapas
 Test drive from the start point nearest the view	Prueba de conducción desde el punto de inicio más cercano a la vista
 See this view in openOMSI	Ver esta vista en openOMSI
 loading	cargando
@@ -6272,7 +6271,6 @@ AI paths object	Objeto de rutas de IA
 AI paths object made, paths:	Objeto de rutas de IA creado, rutas:
 splines without lanes:	splines sin carriles:
 . The splines are kept: delete them if the object takes their place	. Los splines se conservan: bórralos si el objeto los sustituye
-openOMSI was not found: install it with its launcher, or put openomsi.exe beside Open Agus	No se encontró openOMSI: instálalo con su lanzador o pon openomsi.exe junto a Open Agus
 The OMSI 2 folder is not set	La carpeta de OMSI 2 no está definida
 AI paths object from the splines	Objeto de rutas de IA desde los splines
 The lanes of the selected splines (invisible AI splines or whole roads) become the [path]s of one object of their own, an AI cube, saved as a standalone .sco and opened in the crossing editor	Los carriles de los splines seleccionados (splines de IA invisibles o carreteras enteras) se convierten en los [path] de un objeto propio, un cubo de IA, guardado como .sco independiente y abierto en el editor de cruces
@@ -6772,3 +6770,44 @@ Texalar: only the street of the roundabout	Texalar: solo la calle de la rotonda
 Street of the roundabout of Texalar	Calle de la rotonda de Texalar
 Street of the roundabout laid: draw your streets up to it and they join by themselves	Calle de la rotonda puesta: dibujá las tuyas hasta ella y se unen solas
 The street of the roundabout lies there already	La calle de la rotonda ya está puesta
+openOMSI was not found by itself: click here and choose its openomsi.exe	openOMSI no se encontró solo: hacé clic acá y elegí su openomsi.exe
+Another openomsi.exe…	Usar otro openomsi.exe…
+Choose openomsi.exe…	Elegir openomsi.exe…
+Where is openOMSI? Choose its openomsi.exe	¿Dónde está openOMSI? Elegí su openomsi.exe
+openOMSI was not found: install it, or choose its openomsi.exe in Map > Choose openomsi.exe…	No se encontró openOMSI: instalalo, o elegí su openomsi.exe en Mapa > Elegir openomsi.exe…
+That is not openOMSI: the test drive needs its openomsi.exe (OMSI 2's Omsi.exe is another program)	Ese no es openOMSI: la prueba de conducción necesita su openomsi.exe (el Omsi.exe de OMSI 2 es otro programa)
+Choose the faces on the building first: click one, Shift adds more	Primero elegí las caras en el edificio: hacé clic en una, con Mayús sumás más
+Photos on its walls	Fotos en sus paredes
+It goes on the faces chosen on the building. Or drop it onto the window	Va sobre las caras que marcaste en el edificio. También podés soltarla en la ventana
+The picture under the faces chosen: any of the building's	La imagen que está debajo de las caras marcadas: cualquiera de las del edificio
+Pull it straight	Enderezar la foto
+For a photo taken from one side: put four points on the corners of the front, and it covers the faces, straight	Para una foto sacada de costado: ponés cuatro puntos en las esquinas del frente y queda derecha, cubriendo las caras marcadas
+The faces chosen, all together (3)	Las caras marcadas, todas juntas (3)
+Each corner of the faces on its own (1)	Cada esquina de las caras por separado (1)
+As on the building	Como en el edificio
+Each face where it stands on the wall, in its own proportions, where they lie now	Cada cara donde está en la pared, con sus proporciones, en el lugar que ocupan ahora
+The whole picture	Toda la foto
+Stretched over all of the picture	Estiradas sobre toda la foto
+The other faces too	Ver las otras caras
+Click a face of the building (Shift adds more)	Hacé clic en una cara del edificio (con Mayús sumás más)
+X or Y: one way only · Shift: finer · click: leave it here · Esc: as it was	X o Y: en un solo sentido · Mayús: más fino · clic: dejarlo acá · Esc: como estaba
+Drag a point · Shift adds · drag beside them: a box · G move · S size · R turn · wheel: nearer	Arrastrá un punto · Mayús suma · arrastrar al costado: recuadro · G mover · S tamaño · R girar · rueda: acercar
+Drag: move · handles: stretch (Shift keeps the shape) · G move · S size · R turn · wheel: nearer · right button: the view	Arrastrar: mover · cuadraditos: estirar (Mayús mantiene la forma) · G mover · S tamaño · R girar · rueda: acercar · botón derecho: mover la vista
+Put the four points on the corners of the front	Poné los cuatro puntos en las esquinas del frente
+Done: put it on the faces	Listo: ponerla en las caras
+Wheel: nearer · right button: move the photo	Rueda: acercar · botón derecho: mover la foto
+Those faces cannot be made one: they have to touch and lie on the same flat wall, without a hole between them	Esas caras no se pueden unir: tienen que tocarse y estar en la misma pared plana, sin un hueco en el medio
+Joined, but for some that do not touch or lie on another wall	Unidas, menos algunas que no se tocan o están en otra pared
+Join the faces into one (F)	Unir las caras en una (F)
+The faces chosen that touch and lie on the same wall become one large face. The shape stays as it is	Las caras marcadas que se tocan y están en la misma pared pasan a ser una sola cara grande. La forma queda igual
+Click the faces on the building. Shift adds more, a double click takes the whole wall.	Hacé clic en las caras del edificio. Con Mayús sumás más, con doble clic marcás la pared entera.
+A click takes	Un clic marca
+One face	Una cara
+The whole wall	Toda la pared
+Every face	Todas
+Chosen	Marcadas
+Choose or paste a photo (Ctrl + V), or keep the picture they have.	Elegí o pegá una foto (Ctrl + V), o dejá la imagen que ya tienen.
+In the window, move the faces over the photo. The building shows it as you go.	En la ventana, mové las caras sobre la foto. En el edificio lo ves mientras lo hacés.
+Open the window	Abrir la ventana
+The building's shape does not change: only its pictures.	La forma del edificio no cambia: solo sus imágenes.
+The photos it had, in layers…	Las fotos que tenía, por capas…

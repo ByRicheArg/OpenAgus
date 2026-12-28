@@ -572,6 +572,11 @@ fn copied() -> Option<Copied> {
     c.get_text().ok().map(|t| PathBuf::from(t.trim().trim_matches('"'))).filter(|p| is_picture(p) && p.is_file()).map(Copied::File)
 }
 
+/// The picture that was copied, or the picture file that was.
+pub fn copied_picture() -> Option<Result<image::RgbaImage, PathBuf>> {
+    copied().map(|c| match c { Copied::Picture(i) => Ok(i), Copied::File(f) => Err(f) })
+}
+
 /// Whether there is a picture to paste.
 pub fn picture_copied() -> bool {
     copied().is_some()

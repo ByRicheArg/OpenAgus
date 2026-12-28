@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.4 - 2026-12-28
+
+- Photos on buildings: a UV editor as Blender's. The faces chosen on the building are moved over the picture (G, S, R, X/Y, box handles, point by point), seen on the building at once; a photo taken from the side is pulled straight with four points; photos up to 2048 px, their foot at the street.
+- 3D editor: join the chosen faces that touch in one plane into one (F).
+- The test drive is never greyed out: openOMSI is looked for where Windows installed it, by its shortcuts and in the usual folders, or its openomsi.exe is chosen by hand and remembered.
+- Fixed: stripes on junction asphalt from leaves and dirt at the edge of the road's texture (maps are cleaned as they open); footways of junctions run on round corners and chamfers without teeth or smears.
+
 ## 0.9.3 - 2026-12-27
 
 - More places of Morón as scenery objects: university and its square, hospital, cemetery, football ground, air base entrance, the two depots of line 216, two food shops, and the island of the Texalar roundabout. The street round it is laid apart, with a button of its own, and takes in the streets there. Only the plan of each place is levelled.

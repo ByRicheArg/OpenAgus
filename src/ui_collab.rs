@@ -23,6 +23,10 @@ pub fn window(ctx: &egui::Context, c: &mut Collab, ed: &mut Editor, roots: Optio
                 ui.spinner();
                 ui.label(tr("Joining… (a big map takes a while to come)", "Подключение… (большая карта передаётся не сразу)"));
             });
+            if c.got() > 100_000 {
+                ui.label(RichText::new(tr("The map is coming: {n} MB so far", "The map is coming: {n} MB so far").replace("{n}", &format!("{:.1}", c.got() as f64 / 1e6))).small().color(pal().text_dim));
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            }
             if ui.button(tr("Cancel", "Отмена")).clicked() {
                 c.cancel_join();
             }
@@ -214,6 +218,8 @@ fn files(ui: &mut egui::Ui, s: &crate::collab::share::Status) {
             ui.spinner();
             ui.label(tr("Bringing the streets, buildings and pictures of the map: {n} files to go", "Bringing the streets, buildings and pictures of the map: {n} files to go").replace("{n}", &s.left.to_string()));
         });
+        ui.add(egui::ProgressBar::new(s.came as f32 / (s.came + s.left).max(1) as f32).desired_height(6.0));
+        ui.label(RichText::new(tr("You can work meanwhile: what comes shows up by itself.", "You can work meanwhile: what comes shows up by itself.")).small().color(pal().text_dim));
     } else {
         ui.label(RichText::new(tr("The streets, buildings and stops made here are the same for everybody ({in} files came, {out} went)", "The streets, buildings and stops made here are the same for everybody ({in} files came, {out} went)").replace("{in}", &s.came.to_string()).replace("{out}", &s.went.to_string())).small().color(pal().text_dim));
     }

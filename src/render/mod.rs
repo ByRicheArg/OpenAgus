@@ -508,6 +508,10 @@ pub struct Renderer {
     scene_by_sel: HashMap<Sel, Vec<u32>>,
     /// Each tile's object instances (by what they were made from).
     tile_groups: HashMap<TileKey, (u64, Groups)>,
+    /// The tiles with a thing whose model is not here yet: they look again as models come in,
+    /// the others only when one here was replaced (`swap_epoch`).
+    tile_waits: std::collections::HashSet<TileKey>,
+    swap_epoch: u64,
     /// Counts up when models have come in since the tiles last looked.
     asset_epoch: u64,
     assets_seen: (usize, usize, u64),
@@ -825,6 +829,7 @@ impl Renderer {
     pub fn model_written(&mut self, rel: &str) {
         self.forget_thumbs(&[rel.to_string()]);
         self.asset_epoch += 1;
+        self.swap_epoch += 1;
         self.tile_groups.clear();
     }
 
@@ -838,6 +843,13 @@ impl Renderer {
             None => self.thumbs.clear(),
         }
         self.asset_epoch += 1;
+        self.swap_epoch += 1;
+    }
+
+    /// Files came whose models are asked for or read again (`Scope::Arrived`): each shows up in
+    /// its tiles as it is read; only its thumbnail is made again.
+    pub fn models_arrive(&mut self, objects: &[String]) {
+        self.forget_thumbs(objects);
     }
 
     fn forget_thumbs(&mut self, keys: &[String]) {

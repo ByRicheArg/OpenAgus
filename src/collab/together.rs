@@ -38,7 +38,7 @@ impl Friend {
         let came = self.c.take_files();
         if !came.is_empty() {
             super::share::take_styles(&came, &self.roots.content, &mut self.ed.road_styles);
-            self.a.refresh(crate::assets::Scope::Files(&came));
+            self.a.refresh(crate::assets::Scope::Arrived(&came));
             self.came.extend(came);
         }
         self.ed.tick(&mut self.a, 0.0, false);

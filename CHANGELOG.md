@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.5 - 2026-12-28
+
+- Multiplayer: a map of 144 tiles and 2500 buildings comes in 5 s instead of 88 (two editors on one machine), and the editor no longer stands still meanwhile: only what came is read, not everything in its folder; the houses' pictures are made on each computer from the program's own; files are read and packed by a thread of the host's own; folders' lists are read once. A bar shows how much is to come.
+- Tiles are made again on the screen only when something of theirs came.
+
 ## 0.9.4 - 2026-12-28
 
 - Photos on buildings: a UV editor as Blender's. The faces chosen on the building are moved over the picture (G, S, R, X/Y, box handles, point by point), seen on the building at once; a photo taken from the side is pulled straight with four points; photos up to 2048 px, their foot at the street.

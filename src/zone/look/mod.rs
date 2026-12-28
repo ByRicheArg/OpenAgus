@@ -495,6 +495,11 @@ impl House {
     }
 }
 
+/// Whether a file is one of the pictures `write_into` makes.
+pub(crate) fn is_sheet(name: &str) -> bool {
+    FILES.iter().any(|(d, n)| name.eq_ignore_ascii_case(d) || name.eq_ignore_ascii_case(n))
+}
+
 fn there(tex: &Path) -> bool {
     FILES.iter().all(|(d, n)| tex.join(d).is_file() && tex.join(n).is_file())
 }

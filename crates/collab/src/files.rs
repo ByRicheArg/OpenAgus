@@ -7,12 +7,18 @@ use std::collections::BTreeSet;
 pub trait FileStore: Send + Sync {
     /// Every file an object or a road needs, itself included.
     fn bundle(&self, path: &str) -> Vec<String>;
+    /// The same of many at once.
+    fn bundles(&self, paths: &[String]) -> Vec<String> {
+        paths.iter().flat_map(|p| self.bundle(p)).collect()
+    }
     fn read(&self, path: &str) -> Option<Vec<u8>>;
     /// What its bytes come to.
     fn hash(&self, path: &str) -> Option<u64> {
         self.read(path).map(|d| hash(&d))
     }
     fn write(&self, path: &str, data: &[u8]) -> bool;
+    /// All of a lot is written.
+    fn written(&self) {}
     /// Whether the game has this file here, whoever made it.
     fn has(&self, path: &str) -> bool {
         self.read(path).is_some()

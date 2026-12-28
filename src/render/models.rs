@@ -264,6 +264,7 @@ impl Renderer {
             if seen == u64::MAX || assets.textures_arrived != seen {
                 self.swap_wait = None;
                 self.asset_epoch += 1;
+                self.swap_epoch += 1;
             }
         }
     }

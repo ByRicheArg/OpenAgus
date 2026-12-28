@@ -76,7 +76,8 @@ pub fn own_path(dir: &Path, rel: &str) -> PathBuf {
     let mut cur = dir.to_path_buf();
     for comp in rel.split(['\\', '/']).filter(|c| !c.is_empty() && *c != ".") {
         let exact = cur.join(comp);
-        if exact.exists() {
+        // (Windows knows a name however it is spelled: not there is not there)
+        if exact.exists() || cfg!(windows) {
             cur = exact;
             continue;
         }

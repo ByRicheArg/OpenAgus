@@ -49,14 +49,17 @@ impl App {
                     }
                 }
             }
-            self.reload_changed(Some(&came));
+            self.files_arrived(&came);
         }
         // (what a running openOMSI writes into the content folder is not the catalogue's news)
         let game_runs = self.drive.is_running();
         if let Some(why) = self.drive.take_failure() {
             self.ed.error(why);
         }
-        if let Some(changed) = self.hot.as_ref().and_then(|h| h.poll()).filter(|_| !self.prefs.content_watch_off && !game_runs) {
+        let mut changed = self.hot.as_ref().and_then(|h| h.poll()).unwrap_or_default();
+        // (what the others of a session sent is read as it comes)
+        changed.retain(|c| !self.collab.just_came(&c.0));
+        if !changed.is_empty() && !self.prefs.content_watch_off && !game_runs {
             log::info!("content files changed on disk: reading {} of them again", changed.len());
             self.reload_changed(Some(&changed));
             self.ed.toast(tr("Files changed on disk: the catalogue and models are updated", "Файлы на диске изменились: каталог и модели обновлены"));

@@ -135,6 +135,8 @@ pub struct Library {
     /// is done, and the catalogue stays whole meanwhile (it was emptied and filled again from
     /// nothing, which on a big installation took many minutes, #168).
     incoming: Option<Vec<Asset>>,
+    /// What came from the others of a session, read by a thread.
+    arriving: Vec<mpsc::Receiver<Vec<Asset>>>,
     /// Files taken in with `add_file` while such a scan runs: they may be behind where it has
     /// walked already, and are laid over what it found.
     added_while_scanning: Vec<(Asset, bool)>,
@@ -222,6 +224,21 @@ impl Library {
         any
     }
 
+    /// The objects and roads among files that came into the content folder from the others of a
+    /// session, read by a thread and taken in when it is done (`poll`).
+    pub fn arrive(&mut self, roots: &Roots, came: &[(PathBuf, bool)]) {
+        let of: Vec<(PathBuf, Kind)> = came.iter().filter_map(|(p, _)| place_of(roots, p).filter(|w| w.1).map(|w| (p.clone(), w.2))).collect();
+        if of.is_empty() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let root = roots.content.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(of.into_iter().filter_map(|(p, kind)| describe(&root, &p, kind, true)).collect());
+        });
+        self.arriving.push(rx);
+    }
+
     /// `a` in place of what the catalogue holds under `key` (None: taken out). Whether
     /// anything changed.
     fn put(&mut self, a: Option<Asset>, key: &str) -> bool {
@@ -243,6 +260,27 @@ impl Library {
     /// Take what the scan found so far.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
+        // (all that is read so far at once: the catalogue is sorted again after it)
+        let mut read = Vec::new();
+        self.arriving.retain(|rx| match rx.try_recv() {
+            Ok(v) => {
+                read.extend(v);
+                false
+            }
+            Err(e) => e == mpsc::TryRecvError::Empty,
+        });
+        if !read.is_empty() {
+            for a in read {
+                if self.incoming.is_some() {
+                    self.added_while_scanning.push((a.clone(), true));
+                }
+                let key = a.rel.to_lowercase();
+                self.put(Some(a), &key);
+            }
+            self.assets.sort_by_cached_key(|a| a.name.to_lowercase());
+            self.index = self.assets.iter().enumerate().map(|(i, a)| (a.rel.to_lowercase(), i)).collect();
+            changed = true;
+        }
         // (taken out while it is read: what came is laid into the catalogue meanwhile)
         if let Some(rx) = self.rx.take() {
             while let Ok(m) = rx.try_recv() {

@@ -295,6 +295,10 @@ pub enum Scope<'a> {
     /// What these files bear on: each changed file, and whether it came or went (rather than
     /// being written to).
     Files(&'a [(PathBuf, bool)]),
+    /// The same of files that came from the others of a session, an object's or a road's own
+    /// after all it needs: only what is named after each is read again, not all that lies in
+    /// its folder (a line's thousands of buildings lie in one).
+    Arrived(&'a [(PathBuf, bool)]),
 }
 
 /// A path as compared with another: forward slashes, lower case (OMSI's names are not case
@@ -526,12 +530,15 @@ impl Assets {
     /// `replaced_textures`); what could not be read is tried again when next asked for.
     /// Returns the keys of the objects read again (their thumbnails are made again).
     pub fn refresh(&mut self, scope: Scope) -> Vec<String> {
+        if let Scope::Arrived(files) = scope {
+            return self.arrived(files);
+        }
         self.forget_failed();
         self.tree_masks.clear();
         // (thousands may have changed at once, a zone's houses, and as many be read)
         let touched = match scope {
             Scope::All => None,
-            Scope::Files(files) => Some(Touched::by(files)),
+            Scope::Files(files) | Scope::Arrived(files) => Some(Touched::by(files)),
         };
         let touched = touched.as_ref();
         let objects: Vec<String> = self.objects.keys().filter(|k| touched.is_none_or(|t| t.model(&norm_path(&self.read_from(Id::Object(k.to_string()), k))))).cloned().collect();
@@ -554,6 +561,71 @@ impl Assets {
             self.ask(Id::Texture(t.clone()), t);
         }
         objects
+    }
+
+    fn arrived(&mut self, files: &[(PathBuf, bool)]) -> Vec<String> {
+        let mut own: std::collections::BTreeSet<String> = Default::default();
+        let mut pictures: Vec<(PathBuf, bool)> = Vec::new();
+        // (what lies in a mod's folder and is named after nothing there: all of that folder's)
+        let mut loose: Vec<(PathBuf, bool)> = Vec::new();
+        for f in files {
+            let Ok(rel) = f.0.strip_prefix(&self.content) else { continue };
+            let k = norm_asset_key(&rel.to_string_lossy());
+            if k.ends_with(".sco") || k.ends_with(".sli") {
+                own.insert(k);
+                continue;
+            }
+            let is_mods = !k.contains("/openmapper/");
+            if is_picture(&k) || k.ends_with(".cfg") {
+                pictures.push(f.clone());
+                if is_picture(&k) && !is_mods { continue }
+            }
+            let Some((dir, name)) = k.rsplit_once('/') else { continue };
+            let up = dir.rsplit_once('/').map_or("", |d| d.0);
+            // (`model/B12.x`, `B12.openmapper.json`, `Hospital_ventanas.x`)
+            let mut stem = name.split('.').next().unwrap_or(name);
+            let found = loop {
+                let it = [dir, up].iter().flat_map(|d| [format!("{d}/{stem}.sco"), format!("{d}/{stem}.sli")]).find(|k| self.objects.contains_key(k) || self.splines.contains_key(k));
+                if it.is_some() { break it }
+                match stem.rsplit_once('_') {
+                    Some((s, _)) if !s.is_empty() => stem = s,
+                    _ => break None,
+                }
+            };
+            match found {
+                Some(k) => { own.insert(k); }
+                None if is_mods => loose.push(f.clone()),
+                None => {}
+            }
+        }
+        if !loose.is_empty() {
+            let t = Touched::by(&loose);
+            own.extend(self.objects.keys().chain(self.splines.keys()).filter(|k| t.model(&norm_path(&self.content.join(k)))).cloned());
+        }
+        let mut read = Vec::new();
+        for k in own {
+            // (one that was not there is asked for again by whoever needs it)
+            if matches!(self.objects.get(&k), Some(Slot::Failed)) { self.objects.remove(&k); }
+            if matches!(self.splines.get(&k), Some(Slot::Failed)) { self.splines.remove(&k); }
+            if self.objects.contains_key(&k) {
+                let p = self.read_from(Id::Object(k.clone()), &k);
+                self.ask(Id::Object(k.clone()), p);
+                read.push(k);
+            } else if self.splines.contains_key(&k) {
+                let p = self.read_from(Id::Spline(k.clone()), &k);
+                self.ask(Id::Spline(k), p);
+            }
+        }
+        if !pictures.is_empty() {
+            self.tree_masks.clear();
+            self.textures.retain(|_, s| !matches!(s, Slot::Failed));
+            let t = Touched::by(&pictures);
+            let again: Vec<PathBuf> = self.textures.keys().filter(|p| t.picture(&norm_path(p))).cloned().collect();
+            for p in again {
+                self.ask(Id::Texture(p.clone()), p);
+            }
+        }
+        read
     }
 
     /// The file an object or spline is read from: found anew each time, so that a copy put in
@@ -591,6 +663,17 @@ impl Assets {
             self.poll();
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+    }
+
+    /// How many reads were asked for so far, and how often an object was replaced by a new read.
+    #[cfg(test)]
+    pub fn reads_so_far(&self) -> u64 {
+        self.read_count
+    }
+
+    #[cfg(test)]
+    pub fn swaps_of(&self, rel: &str) -> u64 {
+        self.reads.get(&Id::Object(norm_asset_key(rel))).map_or(0, |r| r.swaps)
     }
 
     pub(crate) fn resolve(&self, rel: &str) -> PathBuf {

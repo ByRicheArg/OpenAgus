@@ -57,10 +57,29 @@ fn stock_folder(rel: &str) -> String {
     parts[..(parts.len().saturating_sub(1)).clamp(1, 2)].join("\\")
 }
 
+/// Folders' files by name (in small letters), read once for as long as this is kept: a map's
+/// buildings lie by the thousand in one folder, and each is told by what is named after it.
+#[derive(Default)]
+pub struct Folders(BTreeMap<PathBuf, Vec<(String, PathBuf)>>);
+
+impl Folders {
+    /// The files of `dir` whose name begins with `start`.
+    fn named(&mut self, dir: &Path, start: &str) -> Vec<(String, PathBuf)> {
+        let all = self.0.entry(dir.to_path_buf()).or_insert_with(|| {
+            let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().to_lowercase(), e.path())).collect();
+            v.sort();
+            v
+        });
+        let from = all.partition_point(|f| f.0.as_str() < start);
+        all[from..].iter().take_while(|f| f.0.starts_with(start)).cloned().collect()
+    }
+}
+
 struct Collector<'a> {
     roots: &'a Roots,
     plan: Plan,
     seen: BTreeSet<String>,
+    folders: Folders,
 }
 
 impl Collector<'_> {
@@ -195,10 +214,9 @@ impl Collector<'_> {
         }
         let stem = t.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
         let name = t.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let f = e.file_name().to_string_lossy().to_lowercase();
+        for (f, p) in self.folders.named(dir, &stem) {
             if f == name || f.starts_with(&format!("{stem}_")) || f.starts_with(&format!("{name}.")) || f.starts_with(&format!("{stem}.")) {
-                self.absolute(&e.path());
+                self.absolute(&p);
             }
         }
     }
@@ -208,9 +226,14 @@ impl Collector<'_> {
 /// itself included: its own folder when it has one to itself, else what it names (the folders
 /// of roads and junctions hold those of every map). Their paths in the game's folder.
 pub fn bundle(roots: &Roots, rel: &str) -> Vec<String> {
+    bundle_in(roots, rel, &mut Folders::default())
+}
+
+/// The same, for many: `folders` kept from one to the next.
+pub fn bundle_in(roots: &Roots, rel: &str, folders: &mut Folders) -> Vec<String> {
     let Some(path) = in_content(roots, rel) else { return Vec::new() };
     let Some(own) = rel_of(&path, &roots.content) else { return Vec::new() };
-    let mut c = Collector { roots, plan: Plan::default(), seen: BTreeSet::new() };
+    let mut c = Collector { roots, plan: Plan::default(), seen: BTreeSet::new(), folders: std::mem::take(folders) };
     let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
     let stem = path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
     let alone = dir.file_name().is_some_and(|d| d.to_string_lossy().to_lowercase() == stem);
@@ -219,10 +242,9 @@ pub fn bundle(roots: &Roots, rel: &str) -> Vec<String> {
     } else {
         c.pack(&path, &own);
         // (what is named after it: what it was made from, its look and rules)
-        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let n = e.file_name().to_string_lossy().to_lowercase();
+        for (n, p) in c.folders.named(&dir, &stem) {
             if n.strip_prefix(stem.as_str()).is_some_and(|r| r.starts_with('.') || r.starts_with("_fachada")) {
-                c.absolute(&e.path());
+                c.absolute(&p);
             }
         }
         if own.to_lowercase().ends_with(".sco") {
@@ -230,6 +252,7 @@ pub fn bundle(roots: &Roots, rel: &str) -> Vec<String> {
         }
     }
     c.dependencies(&path, &own);
+    *folders = c.folders;
     c.plan.files.into_keys().map(|k| k.replace('/', "\\")).collect()
 }
 
@@ -385,7 +408,16 @@ impl ModFiles<'_> {
 /// A file of the content folder itself (never the installation's).
 pub fn in_content(roots: &Roots, rel: &str) -> Option<PathBuf> {
     let straight = rel.split(['\\', '/']).fold(roots.content.clone(), |p, part| p.join(part));
-    if straight.is_file() { Some(straight) } else { find_in(&roots.content, rel).filter(|p| p.is_file()) }
+    if straight.is_file() {
+        return Some(straight);
+    }
+    // (Windows knows a name however it is spelled. Elsewhere it is looked for in the folders'
+    // listings, which are kept: reading a folder of thousands anew for each of the thousands of
+    // files of a map that are still to come took minutes)
+    if cfg!(windows) {
+        return None;
+    }
+    Some(omsi_cfg::resolve_path(&roots.content, rel)).filter(|p| p.is_file() && p.starts_with(&roots.content))
 }
 
 /// Every file an object's text names, and the pictures its meshes name.
@@ -417,7 +449,7 @@ fn named_in(c: &mut Collector, sco: &Path, dir: &Path) {
 
 /// What exporting the (saved) map packs.
 pub fn plan(doc: &Document, roots: &Roots) -> Plan {
-    let mut c = Collector { roots, plan: Plan::default(), seen: BTreeSet::new() };
+    let mut c = Collector { roots, plan: Plan::default(), seen: BTreeSet::new(), folders: Folders::default() };
     // the map's own folder, all of it
     c.pack_dir(&doc.dir);
     crate::geo::export_filter(&doc.dir, &mut c.plan.files);

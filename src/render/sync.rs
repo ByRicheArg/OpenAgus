@@ -166,6 +166,7 @@ impl Renderer {
         // (and when models read before were replaced by their files read again)
         let assets_now = (assets.objects.len(), assets.pending, assets.rev);
         if assets_now != self.assets_seen && (assets.pending == 0 || self.assets_seen_at.elapsed().as_millis() > 400) {
+            self.swap_epoch += u64::from(assets_now.2 != self.assets_seen.2);
             self.assets_seen = assets_now;
             self.assets_seen_at = std::time::Instant::now();
             self.asset_epoch += 1;
@@ -191,16 +192,21 @@ impl Renderer {
             for (k, t) in &disp {
                 let Some(td) = doc.tiles.get(k) else { continue };
                 // (its rows run on into the tiles around: laid out again when their chains change)
-                let tkey = hash_of(&[td.content_rev, td.terrain_rev, extras.show_technical as u64, self.asset_epoch, extras.hide[0] as u64, extras.hide[1] as u64, crate::place::rows_beyond(doc, *k)]);
+                let looks = if self.tile_waits.contains(k) { [self.asset_epoch, self.swap_epoch] } else { [0, self.swap_epoch] };
+                let tkey = hash_of(&[td.content_rev, td.terrain_rev, extras.show_technical as u64, looks[0], looks[1], extras.hide[0] as u64, extras.hide[1] as u64, crate::place::rows_beyond(doc, *k)]);
                 if self.tile_groups.get(k).map(|g| g.0 == tkey).unwrap_or(false) {
                     continue;
                 }
                 let mut groups: Groups = HashMap::new();
+                let mut waits = false;
                 // what [attachObj] records may hang on: (pose, model) by IDCode
                 let mut parents: HashMap<i64, (Pose, Arc<ObjectModel>)> = HashMap::new();
                 for o in &t.objects {
                     let rel_key = o.file.to_lowercase();
-                    let Some(model) = assets.object(&o.file) else { continue };
+                    let Some(model) = assets.object(&o.file) else {
+                        waits = true;
+                        continue;
+                    };
                     if model.technical && !extras.show_technical || hidden_layer(&model, extras) {
                         continue;
                     }
@@ -219,7 +225,10 @@ impl Renderer {
                 // the rows along the splines (lamps, posts, parking bays, roadside trees)
                 let org = tile_origin(*k);
                 for a in &t.spline_attachments {
-                    let Some(model) = assets.object(&a.file) else { continue };
+                    let Some(model) = assets.object(&a.file) else {
+                        waits = true;
+                        continue;
+                    };
                     if model.technical && !extras.show_technical || hidden_layer(&model, extras) {
                         continue;
                     }
@@ -238,7 +247,10 @@ impl Renderer {
                 }
                 // objects hanging on others (signs on posts, lamps on masts)
                 for o in &t.attach_objects {
-                    let Some(model) = assets.object(&o.file) else { continue };
+                    let Some(model) = assets.object(&o.file) else {
+                        waits = true;
+                        continue;
+                    };
                     if hidden_layer(&model, extras) {
                         continue;
                     }
@@ -249,6 +261,10 @@ impl Renderer {
                     push_object(&mut groups, &rel_key, &model, o.extra.first(), pose.matrix_from(anchor), [0.0; 4], Some(Sel::Object(*k, o.id)), extras.show_technical);
                     parents.insert(o.id, (pose, model));
                 }
+                // (its key as it will be looked up next)
+                if waits { self.tile_waits.insert(*k); } else { self.tile_waits.remove(k); }
+                let looks = if waits { [self.asset_epoch, self.swap_epoch] } else { [0, self.swap_epoch] };
+                let tkey = hash_of(&[td.content_rev, td.terrain_rev, extras.show_technical as u64, looks[0], looks[1], extras.hide[0] as u64, extras.hide[1] as u64, crate::place::rows_beyond(doc, *k)]);
                 self.tile_groups.insert(*k, (tkey, groups));
             }
             let mut groups: Groups = HashMap::new();

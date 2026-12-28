@@ -347,6 +347,8 @@ impl Renderer {
             scene_buf: None,
             scene_by_sel: HashMap::new(),
             tile_groups: HashMap::new(),
+            tile_waits: Default::default(),
+            swap_epoch: 0,
             asset_epoch: 0,
             assets_seen: (0, 0, 0),
             assets_seen_at: std::time::Instant::now(),

@@ -1,9 +1,9 @@
 //! A peer's connection to a host: the handshake, then a thread reading the host's messages
 //! (picked up with `poll`, never waited for) and one writing ours.
 
-use std::io::{self, BufReader, BufWriter, Write};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -81,6 +81,11 @@ impl Client {
     /// Join `addr` (host:port). Blocks until the host welcomes or refuses (a few seconds at
     /// most for a refusal; a big map takes as long as it takes to come).
     pub fn connect(addr: &str, name: &str, password: &str, fresh: bool) -> Result<(Client, Welcome), JoinError> {
+        Client::connect_counted(addr, name, password, fresh, Default::default())
+    }
+
+    /// The same, `got` counting the bytes of the map that came so far.
+    pub fn connect_counted(addr: &str, name: &str, password: &str, fresh: bool, got: Arc<AtomicU64>) -> Result<(Client, Welcome), JoinError> {
         let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
         let mut stream = None;
         for a in addr.to_socket_addrs().map_err(JoinError::Io)? {
@@ -95,7 +100,7 @@ impl Client {
         let stream = stream.ok_or(JoinError::Io(last))?;
         stream.set_nodelay(true).map_err(JoinError::Io)?;
         stream.set_read_timeout(Some(SILENCE)).map_err(JoinError::Io)?;
-        let mut r = BufReader::new(stream.try_clone().map_err(JoinError::Io)?);
+        let mut r = BufReader::with_capacity(64 << 10, Counted(stream.try_clone().map_err(JoinError::Io)?, got));
         let (nonce, salt, work) = match wire::read(&mut r, 0) {
             Ok(Msg::Challenge { protocol, .. }) if protocol != PROTOCOL => return Err(JoinError::Refused(Refusal::Protocol(protocol))),
             // (a host asking for more work than any would is not one to wait for)
@@ -179,6 +184,17 @@ impl Client {
     /// What came since the last call.
     pub fn poll(&self) -> Vec<Event> {
         self.events.try_iter().collect()
+    }
+}
+
+/// A stream that counts what is read of it.
+struct Counted(TcpStream, Arc<AtomicU64>);
+
+impl Read for Counted {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.0.read(buf)?;
+        self.1.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
     }
 }
 

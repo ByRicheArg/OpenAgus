@@ -21,16 +21,19 @@ use openmapper_collab::files::{self, allowed, key, of_mod, CHUNK, LARGEST};
 use openmapper_collab::{Client, File, FileStore, Msg};
 
 use crate::doc::{Document, TileKey};
-use crate::export::{anywhere, bundle, in_content, mod_files};
+use crate::export::{anywhere, bundle_in, in_content, mod_files, Folders};
 use crate::install::Roots;
 use crate::road_maker::Styles;
 
 /// How often the map is looked through for new names.
 const LOOK: Duration = Duration::from_millis(400);
-/// How often the files shared are looked at for changes.
+/// How often the files shared are looked at for changes (seldomer when there are so many that a
+/// look takes long: see `Worker::run`).
 const WATCH: Duration = Duration::from_millis(1000);
+/// How long after it came a file seen changed on disk is taken for that.
+const LATELY: Duration = Duration::from_secs(20);
 /// Objects and roads asked about at once (the host reads all their files to answer).
-const AT_ONCE: usize = 24;
+const AT_ONCE: usize = 250;
 
 /// How much of mods' files goes at once, and the least time between one lot and the next (as
 /// long again as the last took, on a slow line): they are in no hurry, and the edits go first.
@@ -69,7 +72,8 @@ impl Hashes {
     }
 }
 
-/// Written whole or not at all (a program reading it never sees half of it).
+/// Written whole or not at all (a program reading it never sees half of it). After a lot of
+/// them `hot::own_change` is to be called: it makes everybody read the folders' lists anew.
 fn write(p: &Path, data: &[u8]) -> bool {
     let Some(dir) = p.parent() else { return false };
     let tmp = dir.join(format!(".{}.openmapper-new", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
@@ -78,8 +82,19 @@ fn write(p: &Path, data: &[u8]) -> bool {
         let _ = std::fs::remove_file(&tmp);
         log::warn!("multiplayer: {}: {e}", p.display());
     }
-    crate::hot::own_change();
     ok.is_ok()
+}
+
+/// Where a file goes in the content folder, its folders spelled as they are there (by their
+/// listings, which are kept: see `export::in_content`).
+fn place(roots: &Roots, rel: &str) -> PathBuf {
+    if !cfg!(windows) {
+        let p = omsi_cfg::resolve_path(&roots.content, rel);
+        if p.starts_with(&roots.content) {
+            return p;
+        }
+    }
+    crate::doc::safe::own_path(&roots.content, rel)
 }
 
 /// The host's own content folder, for its server.
@@ -96,7 +111,12 @@ impl Store {
 
 impl FileStore for Store {
     fn bundle(&self, path: &str) -> Vec<String> {
-        bundle(&self.roots, path)
+        bundle_in(&self.roots, path, &mut Folders::default())
+    }
+
+    fn bundles(&self, paths: &[String]) -> Vec<String> {
+        let mut folders = Folders::default();
+        paths.iter().flat_map(|p| bundle_in(&self.roots, p, &mut folders)).collect()
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {
@@ -119,7 +139,11 @@ impl FileStore for Store {
     }
 
     fn write(&self, path: &str, data: &[u8]) -> bool {
-        write(&crate::doc::safe::own_path(&self.roots.content, path), data)
+        write(&place(&self.roots, path), data)
+    }
+
+    fn written(&self) {
+        crate::hot::own_change();
     }
 }
 
@@ -166,6 +190,8 @@ pub struct Share {
     styles: String,
     came: Vec<(PathBuf, bool)>,
     came_at: Instant,
+    /// What came lately, and when it was given to the editor.
+    lately: HashMap<PathBuf, Instant>,
     pub status: Status,
 }
 
@@ -176,9 +202,9 @@ impl Share {
         // (few at a time: it waits for the line, not in memory)
         let (send, out) = mpsc::sync_channel(2);
         let (tell, news) = mpsc::channel();
-        let w = Worker { roots, host, mods, lack: Default::default(), nobody: Default::default(), coming: None, asked_mod: false, lend: Default::default(), gave: Default::default(), going: Default::default(), mod_asked: None, mod_after: Instant::now(), mod_came: Vec::new(), mod_last: Instant::now(), mod_shown: Instant::now(), send, tell, refs: Default::default(), hashes: Default::default(), known: Default::default(), mine: Default::default(), seen: Default::default(), users: Default::default(), ask: Default::default(), asked: false, want: Default::default(), wanted: false, status: Default::default(), said: None, look_missing: false, fresh: Default::default(), folder: crate::doc::safe::stamp().to_string() };
+        let w = Worker { roots, host, mods, lack: Default::default(), nobody: Default::default(), coming: None, asked_mod: false, lend: Default::default(), gave: Default::default(), going: Default::default(), mod_asked: None, mod_after: Instant::now(), mod_came: Vec::new(), mod_last: Instant::now(), mod_shown: Instant::now(), send, tell, refs: Default::default(), hashes: Default::default(), known: Default::default(), mine: Default::default(), seen: Default::default(), users: Default::default(), ask: Default::default(), asked: false, want: Default::default(), turn: 0, have: Default::default(), making: None, made: Default::default(), wanted: false, status: Default::default(), said: None, look_missing: false, fresh: Default::default(), folder: crate::doc::safe::stamp().to_string() };
         let _ = std::thread::Builder::new().name("collab files".into()).spawn(move || w.run(rx));
-        Share { tx, out, news, waiting: None, names: HashMap::new(), looked: None, said: 0, styles: String::new(), came: Vec::new(), came_at: Instant::now(), status: Status::default() }
+        Share { tx, out, news, waiting: None, names: HashMap::new(), looked: None, said: 0, styles: String::new(), came: Vec::new(), came_at: Instant::now(), lately: HashMap::new(), status: Status::default() }
     }
 
     /// Whether this message is about files (it is not the map's then).
@@ -251,7 +277,14 @@ impl Share {
             return Vec::new();
         }
         self.came_at = Instant::now();
+        self.lately.retain(|_, t| t.elapsed() < LATELY);
+        self.lately.extend(self.came.iter().map(|f| (f.0.clone(), Instant::now())));
         std::mem::take(&mut self.came)
+    }
+
+    pub fn just_came(&self, p: &Path) -> bool {
+        let half = p.extension().is_some_and(|e| e == "openmapper-new" || e == "part");
+        half || self.lately.get(p).is_some_and(|t| t.elapsed() < LATELY) || self.came.iter().any(|f| f.0 == *p)
     }
 }
 
@@ -291,6 +324,18 @@ pub fn take_styles(came: &[(PathBuf, bool)], content: &Path, styles: &mut Styles
     any
 }
 
+struct Want {
+    path: String,
+    hash: u64,
+    turn: u32,
+}
+
+/// An object's or a road's own file. It comes after all it needs, so that the editor does not
+/// read it before that is there.
+fn entry(k: &str) -> bool {
+    k.ends_with(".sco") || k.ends_with(".sli")
+}
+
 struct Worker {
     roots: Roots,
     host: bool,
@@ -312,7 +357,15 @@ struct Worker {
     ask: BTreeMap<String, String>,
     asked: bool,
     /// Files to come, and what they come to at the host.
-    want: BTreeMap<String, (String, u64)>,
+    want: BTreeMap<String, Want>,
+    /// How many lists of files came: what is of an earlier one comes first.
+    turn: u32,
+    /// Files here by what they come to.
+    have: HashMap<u64, String>,
+    /// Pictures every Open Agus has in it are made here, not fetched: the folder they are made
+    /// in, and the thread at it.
+    making: Option<(PathBuf, std::thread::JoinHandle<()>)>,
+    made: HashSet<PathBuf>,
     wanted: bool,
     status: Status,
     said: Option<Status>,
@@ -355,7 +408,7 @@ struct Over;
 
 impl Worker {
     fn run(mut self, rx: Receiver<In>) {
-        let mut watched = Instant::now();
+        let (mut watched, mut every) = (Instant::now(), WATCH);
         loop {
             let got = match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(m) => Some(m),
@@ -368,10 +421,14 @@ impl Worker {
                 None => Ok(()),
             };
             let r = r.and_then(|_| {
-                if watched.elapsed() >= WATCH {
-                    watched = Instant::now();
+                if watched.elapsed() >= every {
+                    let began = Instant::now();
                     self.watch()?;
+                    // (a fifth of the time at most: a line's map has ten thousand files)
+                    every = (began.elapsed() * 4).clamp(WATCH, Duration::from_secs(8));
+                    watched = Instant::now();
                 }
+                self.pictures_made();
                 self.next()?;
                 self.next_mod()
             });
@@ -379,9 +436,10 @@ impl Worker {
                 return;
             }
             if self.want.is_empty() && self.ask.is_empty() {
+                let mut folders = Folders::default();
                 for k in std::mem::take(&mut self.fresh) {
                     if let Some(r) = self.refs.get(&k).cloned() {
-                        for f in self.note(&k, &r) {
+                        for f in self.note(&k, &r, &mut folders) {
                             if let Some(h) = self.local(&f) {
                                 self.known.entry(key(&f)).or_insert(h);
                             }
@@ -422,6 +480,13 @@ impl Worker {
                 self.style(r, None);
             }
         }
+        // (the places of Morón come with every Open Agus: put there from it, if there are none)
+        if now.iter().any(|(k, r)| !self.refs.contains_key(k) && crate::landmarks::is_one(r)) && !omsi_cfg::resolve_path(&self.roots.content, crate::landmarks::FOLDER).is_dir() {
+            match crate::landmarks::install(&self.roots.content) {
+                Ok(f) => self.mod_came.extend(f.into_iter().map(|p| (p, true))),
+                Err(e) => log::warn!("multiplayer: {e}"),
+            }
+        }
         if self.mods && !self.host {
             let (has, lacks): (Vec<_>, Vec<_>) = now.iter().filter(|(k, r)| !self.refs.contains_key(*k) && of_mod(r)).map(|(k, r)| (k.clone(), r.clone())).partition(|(_, r)| anywhere(&self.roots, r).is_some());
             self.lack.extend(lacks);
@@ -436,9 +501,9 @@ impl Worker {
         let new: Vec<(String, String)> = now.iter().filter(|(k, r)| !self.refs.contains_key(*k) && allowed(r)).map(|(k, r)| (k.clone(), r.clone())).collect();
         self.refs = now;
         if self.host {
-            let mut told = Vec::new();
+            let (mut told, mut folders) = (Vec::new(), Folders::default());
             for (k, r) in new {
-                told.extend(self.note(&k, &r));
+                told.extend(self.note(&k, &r, &mut folders));
             }
             // (nobody waits for these: an editor the edit reaches asks for what it names)
             for f in told {
@@ -470,9 +535,9 @@ impl Worker {
     }
 
     /// The files of an object or a road looked after from now on; the ones not known before.
-    fn note(&mut self, k: &str, rel: &str) -> Vec<String> {
+    fn note(&mut self, k: &str, rel: &str, folders: &mut Folders) -> Vec<String> {
         let mut new = Vec::new();
-        for f in files::clean(bundle(&self.roots, rel)) {
+        for f in files::clean(bundle_in(&self.roots, rel, folders)) {
             let fk = key(&f);
             self.users.entry(fk.clone()).or_default().insert(k.to_string());
             if !self.seen.contains_key(&fk) {
@@ -493,17 +558,18 @@ impl Worker {
         match m {
             Msg::FileList { of, files: list } => {
                 self.asked = false;
+                self.turn += 1;
                 let mut at_host = HashSet::new();
                 for (path, h) in list.into_iter().filter(|l| allowed(&l.0)) {
                     at_host.insert(key(&path));
                     self.compare(path, h);
                 }
                 // what they have here that the host has not
-                let mut give = Vec::new();
+                let (mut give, mut folders) = (Vec::new(), Folders::default());
                 for r in of {
                     let k = key(&r);
                     self.ask.remove(&k);
-                    for f in self.note(&k, &r) {
+                    for f in self.note(&k, &r, &mut folders) {
                         let fk = key(&f);
                         if !at_host.contains(&fk) && !self.known.contains_key(&fk) && !self.want.contains_key(&fk) {
                             give.push(f);
@@ -602,12 +668,13 @@ impl Worker {
         let k = key(&path);
         self.known.insert(k.clone(), h);
         if self.local(&path) == Some(h) {
+            self.have.insert(h, path.clone());
             self.want.remove(&k);
             self.mine.remove(&k);
             let s = in_content(&self.roots, &path).and_then(|p| stamp(&p));
             self.seen.entry(k).or_insert((path, s, true));
         } else {
-            self.want.insert(k, (path, h));
+            self.want.insert(k, Want { path, hash: h, turn: self.turn });
         }
     }
 
@@ -615,6 +682,7 @@ impl Worker {
         if files.is_empty() {
             return Ok(());
         }
+        crate::hot::own_change();
         self.tell.send(Out::Came(files)).map_err(|_| Over)
     }
 
@@ -637,11 +705,12 @@ impl Worker {
                 self.status.aside = Some((n, dir));
             }
         }
-        let to = here.clone().unwrap_or_else(|| crate::doc::safe::own_path(&self.roots.content, &path));
+        let to = here.clone().unwrap_or_else(|| place(&self.roots, &path));
         if !write(&to, data) {
             return None;
         }
         self.known.insert(k.clone(), h);
+        self.have.insert(h, path.clone());
         self.mine.remove(&k);
         self.fresh.insert(k.clone());
         self.seen.insert(k, (path, stamp(&to), true));
@@ -703,9 +772,10 @@ impl Worker {
             }
         }
         // (what is made again may name files it did not: a new picture on a wall)
+        let mut folders = Folders::default();
         for k in again {
             if let Some(r) = self.refs.get(&k).cloned() {
-                changed.extend(self.note(&k, &r));
+                changed.extend(self.note(&k, &r, &mut folders));
             }
         }
         self.give(changed)
@@ -724,24 +794,87 @@ impl Worker {
         if self.wanted || self.want.is_empty() {
             return Ok(());
         }
+        self.make_pictures();
         // the same picture beside another building is not fetched twice
-        let here: HashMap<u64, String> = self.known.iter().filter(|(k, _)| !self.want.contains_key(*k)).filter_map(|(k, h)| self.seen.get(k).map(|s| (*h, s.0.clone()))).collect();
-        let twice: Vec<(String, String, u64)> = self.want.values().filter_map(|(p, h)| here.get(h).map(|from| (p.clone(), from.clone(), *h))).collect();
+        let twice: Vec<(String, String, u64)> = self.want.iter().filter(|(k, _)| !entry(k)).filter_map(|(_, w)| self.have.get(&w.hash).map(|from| (w.path.clone(), from.clone(), w.hash))).collect();
         let mut came = Vec::new();
         for (path, from, h) in twice {
-            let Some(data) = in_content(&self.roots, &from).and_then(|p| std::fs::read(p).ok()).filter(|d| files::hash(d) == h) else { continue };
+            let Some(data) = in_content(&self.roots, &from).and_then(|p| std::fs::read(p).ok()).filter(|d| files::hash(d) == h) else {
+                self.have.remove(&h);
+                continue;
+            };
             self.want.remove(&key(&path));
             came.extend(self.take(path, h, &data));
         }
         self.came(came)?;
+        // (a list of the host's after the other, each thing's own file after all the rest; those
+        // wait too while the pictures of the houses are made)
         let mut asked = HashSet::new();
-        let ask: Vec<String> = self.want.values().filter(|(_, h)| asked.insert(*h)).map(|(p, _)| p.clone()).take(files::ASK).collect();
+        let making = self.making.is_some();
+        let mut ask: Vec<(&u32, bool, &String)> = self.want.iter().filter(|(k, w)| if entry(k) { !making } else { !self.is_made(&w.path) && asked.insert(w.hash) }).map(|(k, w)| (&w.turn, entry(k), &w.path)).collect();
+        ask.sort_unstable();
+        let ask: Vec<String> = ask.into_iter().map(|a| a.2.clone()).take(files::ASK).collect();
         if !ask.is_empty() {
             self.wanted = true;
             self.send(Msg::WantFiles(ask))?;
         }
         Ok(())
     }
+
+    /// Whether a file is one being made here now.
+    fn is_made(&self, path: &str) -> bool {
+        self.making.as_ref().is_some_and(|(d, _)| picture_folder(&self.roots, path).as_ref() == Some(d))
+    }
+
+    /// The pictures of the program's houses are in every Open Agus: written from there (two hundred megabytes that need not go over the line).
+    fn make_pictures(&mut self) {
+        if self.making.is_some() {
+            return;
+        }
+        let Some(dir) = self.want.values().filter_map(|w| picture_folder(&self.roots, &w.path)).find(|d| !self.made.contains(d)) else { return };
+        self.made.insert(dir.clone());
+        let to = dir.clone();
+        let made = std::thread::Builder::new().name("collab pictures".into()).spawn(move || {
+            if let Err(e) = crate::zone::look::write_into(&to) {
+                log::warn!("multiplayer: {}: {e}", to.display());
+            }
+        });
+        self.making = made.ok().map(|t| (dir, t));
+    }
+
+    /// Those made: what is as the host's need not come (another make of the program's might
+    /// have other pictures: those are fetched like any other).
+    fn pictures_made(&mut self) {
+        if !self.making.as_ref().is_some_and(|m| m.1.is_finished()) {
+            return;
+        }
+        let Some((dir, t)) = self.making.take() else { return };
+        let _ = t.join();
+        crate::hot::own_change();
+        let of: Vec<(String, u64)> = self.want.values().filter(|w| picture_folder(&self.roots, &w.path).as_ref() == Some(&dir)).map(|w| (w.path.clone(), w.hash)).collect();
+        let mut came = Vec::new();
+        for (path, h) in of {
+            if self.local(&path) == Some(h) {
+                came.extend(in_content(&self.roots, &path).map(|p| (p, true)));
+            }
+            let k = key(&path);
+            let turn = self.want.get(&k).map_or(self.turn, |w| w.turn);
+            self.compare(path, h);
+            if let Some(w) = self.want.get_mut(&k) {
+                w.turn = turn;
+            }
+        }
+        let _ = self.came(came);
+    }
+}
+
+/// The folder a file every Open Agus can make is made in (None: it is no such file).
+fn picture_folder(roots: &Roots, path: &str) -> Option<PathBuf> {
+    let (dir, name) = path.rsplit_once(['\\', '/'])?;
+    if crate::zone::look::is_sheet(name) && dir.to_lowercase().ends_with("texture") {
+        return Some(place(roots, dir));
+    }
+    None
 }
 
 impl Worker {
@@ -754,7 +887,7 @@ impl Worker {
         let done = left.is_empty();
         self.mod_last = Instant::now();
         if let Some(data) = f.data.filter(|d| files::hash(d) == f.hash) {
-            let to = crate::doc::safe::own_path(&self.roots.content, &f.path);
+            let to = place(&self.roots, &f.path);
             if anywhere(&self.roots, &f.path).is_none() && write(&to, &data) {
                 self.mod_came.push((to, true));
             }

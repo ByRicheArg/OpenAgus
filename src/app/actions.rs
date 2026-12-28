@@ -1279,6 +1279,25 @@ impl App {
         self.ui.pbr_made = None;
     }
 
+    /// Files came from the others of a session: what they are of is read (again), and nothing
+    /// else; the catalogue by a thread.
+    pub(super) fn files_arrived(&mut self, came: &[(PathBuf, bool)]) {
+        let Some(roots) = self.roots.clone() else { return };
+        omsi_cfg::content_changed();
+        self.lib.arrive(&roots, came);
+        let read = self.assets.as_mut().map(|a| a.refresh(crate::assets::Scope::Arrived(came))).unwrap_or_default();
+        log::info!("multiplayer: {} files came, {} objects read again", came.len(), read.len());
+        if let Some(g) = &mut self.gfx {
+            g.renderer.models_arrive(&read);
+        }
+        // (the ground textures' list)
+        let grounds = roots.content.join("Texture");
+        if came.iter().any(|(p, _)| p.starts_with(&grounds)) {
+            self.scan_textures(&roots);
+        }
+        self.ui.pbr_made = None;
+    }
+
     pub(super) fn import(&mut self, paths: Vec<PathBuf>) {
         let Some(roots) = &self.roots else { return };
         // (a model, picture or drawing: the import dialog asks how)

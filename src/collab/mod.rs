@@ -17,9 +17,12 @@ pub mod sync;
 mod tests;
 #[cfg(test)]
 pub(crate) mod together;
+#[cfg(test)]
+mod weight;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -80,7 +83,8 @@ impl Default for Collab {
 
 enum Phase {
     Off,
-    Joining(Receiver<Result<(Client, Welcome), String>>),
+    /// (and the bytes that came so far)
+    Joining(Receiver<Result<(Client, Welcome), String>>, Arc<AtomicU64>),
     Live(Box<Live>),
 }
 
@@ -148,7 +152,21 @@ impl Collab {
     }
 
     pub fn joining(&self) -> bool {
-        matches!(self.phase, Phase::Joining(_))
+        matches!(self.phase, Phase::Joining(..))
+    }
+
+    /// The bytes of the map that came so far while joining.
+    pub fn got(&self) -> u64 {
+        match &self.phase {
+            Phase::Joining(_, n) => n.load(Ordering::Relaxed),
+            _ => 0,
+        }
+    }
+
+    /// Whether the session wrote this file a moment ago (the folders' watcher sees it too, and
+    /// it is read already).
+    pub fn just_came(&self, p: &std::path::Path) -> bool {
+        self.live().and_then(|l| l.share.as_ref()).is_some_and(|s| s.just_came(p))
     }
 
     /// In a session somebody else hosts (the host saves the map, not this editor).
@@ -228,6 +246,8 @@ impl Collab {
         self.error = None;
         let (address, name, password) = (self.address.trim().to_string(), self.name.clone(), self.password.clone());
         let (tx, rx) = mpsc::channel();
+        let got = Arc::new(AtomicU64::new(0));
+        let count = got.clone();
         std::thread::spawn(move || {
             let r = (|| {
                 let target = match gateway::tunnel_url(&address) {
@@ -236,11 +256,11 @@ impl Collab {
                     None if address.contains(':') => address,
                     None => format!("{address}:{DEFAULT_PORT}"),
                 };
-                Client::connect(&target, &name, &password, true).map_err(|e| join_error(&e))
+                Client::connect_counted(&target, &name, &password, true, count).map_err(|e| join_error(&e))
             })();
             let _ = tx.send(r);
         });
-        self.phase = Phase::Joining(rx);
+        self.phase = Phase::Joining(rx, got);
     }
 
     pub fn cancel_join(&mut self) {
@@ -296,7 +316,7 @@ impl Collab {
 
     /// Each frame: what came in, what was changed here, what goes out.
     pub fn tick(&mut self, ed: &mut Editor, roots: Option<&Roots>) {
-        if let Phase::Joining(rx) = &self.phase {
+        if let Phase::Joining(rx, _) = &self.phase {
             match rx.try_recv() {
                 Ok(Ok((client, w))) => self.joined_now(client, w, roots),
                 Ok(Err(e)) => {

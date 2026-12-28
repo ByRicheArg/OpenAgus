@@ -124,7 +124,11 @@ impl Host {
         let key = auth::derive(&cfg.password, &salt, cfg.work);
         let throttle = Mutex::new(Throttle { wrong: 0, until: Instant::now(), last: Instant::now() });
         let gate = Arc::new(Gate { salt, work: cfg.work, key, throttle, handshake: cfg.handshake, handshaking: AtomicUsize::new(0), max_open: cfg.max_peers + MAX_HANDSHAKES });
-        let hub = Hub::new(cfg, states);
+        let (ask, asked) = mpsc::channel();
+        let (store, mods, answers) = (cfg.files.clone(), cfg.mods, tx.clone());
+        // (it ends with the hub, which holds the other end)
+        std::thread::Builder::new().name("collab files desk".into()).spawn(move || desk(asked, answers, store, mods))?;
+        let hub = Hub::new(cfg, states, ask);
         let accept = {
             let (stop, open) = (stop.clone(), open.clone());
             std::thread::Builder::new().name("collab accept".into()).spawn(move || accept_loop(listener, tx, gate, open, stop))?
@@ -198,7 +202,64 @@ impl Gate {
     }
 }
 
+/// What waits to be written to a peer (a message is put together by the thread that writes it).
+enum Out {
+    Bytes(Arc<Vec<u8>>),
+    Msg(Box<Msg>),
+}
+
+/// What an editor asks of the files: answered by a thread of its own, so that reading thousands
+/// of them does not hold up anybody's edits.
+enum Ask {
+    Bundles(Vec<String>),
+    Files(Vec<String>),
+    Mod(String),
+}
+
+/// As many of the files asked for as fit in a message.
+fn some_files(store: Option<&Arc<dyn crate::FileStore>>, mods: bool, paths: Vec<String>) -> Msg {
+    let mut out = Vec::new();
+    let mut bytes = 0;
+    for path in paths.into_iter().take(files::ASK).filter(|p| files::allowed(p) || mods && files::of_mod(p)) {
+        let data = store.and_then(|s| s.read(&path)).filter(|d| d.len() <= files::LARGEST);
+        let size = data.as_ref().map(|d| d.len()).unwrap_or(0);
+        if bytes > 0 && bytes + size > files::CHUNK {
+            break;
+        }
+        bytes += size;
+        out.push(File { hash: data.as_deref().map(files::hash).unwrap_or(0), path, base: None, data });
+    }
+    Msg::Files(out)
+}
+
+/// The thread that answers about files, in the order it was asked.
+fn desk(rx: Receiver<(u64, Ask)>, tx: Sender<Event>, store: Option<Arc<dyn crate::FileStore>>, mods: bool) {
+    for (conn, ask) in rx {
+        let m = match ask {
+            // What these objects and roads need.
+            Ask::Bundles(of) => {
+                let of: Vec<String> = of.into_iter().take(files::ASK).collect();
+                let list = store.as_ref().map(|s| {
+                    let own: Vec<String> = of.iter().filter(|p| files::allowed(p)).cloned().collect();
+                    files::clean(s.bundles(&own)).into_iter().filter_map(|p| s.hash(&p).map(|h| (p, h))).collect()
+                });
+                Msg::FileList { of, files: list.unwrap_or_default() }
+            }
+            Ask::Files(paths) => some_files(store.as_ref(), mods, paths),
+            Ask::Mod(of) => {
+                let files = store.as_ref().filter(|_| mods && files::of_mod(&of)).map(|s| s.mod_files(&of)).unwrap_or_default();
+                Msg::ModFiles { of, files }
+            }
+        };
+        if tx.send(Event::Answer { conn, bytes: Arc::new(wire::encode(&m)) }).is_err() {
+            return;
+        }
+    }
+}
+
 enum Event {
+    /// What was asked about files.
+    Answer { conn: u64, bytes: Arc<Vec<u8>> },
     Joined { conn: u64, name: String, fresh: bool, stream: TcpStream },
     Got { conn: u64, msg: Msg },
     Left { conn: u64 },
@@ -308,12 +369,13 @@ fn handshake(stream: &TcpStream, gate: &Gate) -> io::Result<(String, bool)> {
 
 struct Member {
     peer: Peer,
-    out: SyncSender<Arc<Vec<u8>>>,
+    out: SyncSender<Out>,
     stream: TcpStream,
 }
 
 struct Hub {
     cfg: HostConfig,
+    ask: Sender<(u64, Ask)>,
     parts: BTreeMap<Part, (u64, Option<Vec<u8>>)>,
     /// The last version given out (every new state gets the next).
     clock: u64,
@@ -332,7 +394,7 @@ struct Hub {
 }
 
 impl Hub {
-    fn new(cfg: HostConfig, states: Vec<State>) -> Hub {
+    fn new(cfg: HostConfig, states: Vec<State>, ask: Sender<(u64, Ask)>) -> Hub {
         let parts: BTreeMap<Part, (u64, Option<Vec<u8>>)> = states.into_iter().map(|s| (s.part, (1, s.data))).collect();
         let held = parts.values().map(|p| size(&p.1)).sum::<u64>();
         let keys = parts.keys().filter_map(|p| match p {
@@ -349,7 +411,7 @@ impl Hub {
         let m = cfg.margin.max(0);
         let tiles = (x0.saturating_sub(m), x1.saturating_add(m), y0.saturating_sub(m), y1.saturating_add(m));
         let (max_bytes, max_parts) = (held + cfg.room_bytes, parts.len() + cfg.room_parts);
-        Hub { cfg, parts, clock: 1, members: HashMap::new(), next_peer: 1, held, max_bytes, max_parts, files_in: 0, lent: HashMap::new(), tiles }
+        Hub { cfg, ask, parts, clock: 1, members: HashMap::new(), next_peer: 1, held, max_bytes, max_parts, files_in: 0, lent: HashMap::new(), tiles }
     }
 
     fn run(mut self, rx: Receiver<Event>, stop: Arc<AtomicBool>) {
@@ -380,6 +442,7 @@ impl Hub {
                 }
             }
             Event::Got { conn, msg } => self.got(conn, msg),
+            Event::Answer { conn, bytes } => self.send_bytes(conn, bytes),
         }
     }
 
@@ -393,11 +456,15 @@ impl Hub {
         let id = self.next_peer;
         self.next_peer += 1;
         let peer = Peer { id, name, color: COLORS[(id as usize - 1) % COLORS.len()] };
-        let (out, queue) = mpsc::sync_channel::<Arc<Vec<u8>>>(QUEUE);
+        let (out, queue) = mpsc::sync_channel::<Out>(QUEUE);
         let Ok(w) = stream.try_clone() else { return };
         let _ = std::thread::Builder::new().name("collab write".into()).spawn(move || {
             let mut w = BufWriter::new(w);
-            for bytes in queue {
+            for o in queue {
+                let bytes = match o {
+                    Out::Bytes(b) => b,
+                    Out::Msg(m) => Arc::new(wire::encode(&m)),
+                };
                 if w.write_all(&bytes).and_then(|_| w.flush()).is_err() {
                     let _ = w.get_ref().shutdown(Shutdown::Both);
                     break;
@@ -412,7 +479,8 @@ impl Hub {
         let welcome = Msg::Welcome { you: peer.clone(), map: self.cfg.map.clone(), ids, peers, states };
         log::info!("multiplayer: {} joined", peer.name);
         self.members.insert(conn, Member { peer, out, stream });
-        self.send(conn, &welcome);
+        // (a whole map to pack: by the thread that writes it)
+        self.put(conn, Out::Msg(Box::new(welcome)));
         self.send_peers();
     }
 
@@ -435,14 +503,10 @@ impl Hub {
                 let (a, b) = self.grant_ids();
                 self.send(conn, &Msg::Ids(a, b));
             }
-            Msg::WantBundles(of) => self.bundles(conn, of),
+            Msg::WantBundles(of) => self.ask(conn, Ask::Bundles(of)),
             Msg::HasMods(of) => self.has_mods(conn, of),
-            Msg::WantMod(of) => {
-                let store = self.cfg.files.as_ref().filter(|_| self.cfg.mods && files::of_mod(&of));
-                let files = store.map(|s| s.mod_files(&of)).unwrap_or_default();
-                self.send(conn, &Msg::ModFiles { of, files });
-            }
-            Msg::WantFiles(paths) => self.want_files(conn, paths),
+            Msg::WantMod(of) => self.ask(conn, Ask::Mod(of)),
+            Msg::WantFiles(paths) => self.ask(conn, Ask::Files(paths)),
             Msg::Files(f) => self.files(conn, f),
             Msg::Ping => {}
             // (what only a host sends, or a second hello)
@@ -450,16 +514,8 @@ impl Hub {
         }
     }
 
-    /// What these objects and roads need.
-    fn bundles(&mut self, conn: u64, of: Vec<String>) {
-        let Some(store) = self.cfg.files.clone() else {
-            self.send(conn, &Msg::FileList { of, files: Vec::new() });
-            return;
-        };
-        let of: Vec<String> = of.into_iter().take(files::ASK).collect();
-        let all = files::clean(of.iter().filter(|p| files::allowed(p)).flat_map(|p| store.bundle(p)));
-        let list = all.into_iter().filter_map(|p| store.hash(&p).map(|h| (p, h))).collect();
-        self.send(conn, &Msg::FileList { of, files: list });
+    fn ask(&mut self, conn: u64, what: Ask) {
+        let _ = self.ask.send((conn, what));
     }
 
     /// Somebody has these things of mods: those the host lacks are asked of the first who says so.
@@ -475,22 +531,6 @@ impl Hub {
     /// Whether a file may be passed on here.
     fn passes(&self, path: &str) -> bool {
         files::allowed(path) || self.cfg.mods && files::of_mod(path)
-    }
-
-    /// As many of the files asked for as fit in a message.
-    fn want_files(&mut self, conn: u64, paths: Vec<String>) {
-        let mut out = Vec::new();
-        let mut bytes = 0;
-        for path in paths.into_iter().take(files::ASK).filter(|p| self.passes(p)) {
-            let data = self.cfg.files.as_ref().and_then(|s| s.read(&path)).filter(|d| d.len() <= files::LARGEST);
-            let size = data.as_ref().map(|d| d.len()).unwrap_or(0);
-            if bytes > 0 && bytes + size > files::CHUNK {
-                break;
-            }
-            bytes += size;
-            out.push(File { hash: data.as_deref().map(files::hash).unwrap_or(0), path, base: None, data });
-        }
-        self.send(conn, &Msg::Files(out));
     }
 
     /// Files from an editor, before the edit that uses them. One the host has already in
@@ -530,10 +570,11 @@ impl Hub {
             changed.push((f.path, new));
         }
         if !changed.is_empty() {
+            store.written();
             self.broadcast(&Msg::FilesChanged(changed), Some(conn));
         }
         if !back.is_empty() {
-            self.want_files(conn, back);
+            self.ask(conn, Ask::Files(back));
         }
     }
 
@@ -609,8 +650,12 @@ impl Hub {
     }
 
     fn send_bytes(&mut self, conn: u64, bytes: Arc<Vec<u8>>) {
+        self.put(conn, Out::Bytes(bytes));
+    }
+
+    fn put(&mut self, conn: u64, o: Out) {
         let Some(member) = self.members.get(&conn) else { return };
-        match member.out.try_send(bytes) {
+        match member.out.try_send(o) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
                 log::warn!("multiplayer: {} cannot keep up, let go", member.peer.name);

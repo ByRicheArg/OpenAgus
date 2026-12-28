@@ -4,6 +4,24 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.5 - 2026-12-28
+
+### El multijugador ya no cuelga el editor
+- **El mapa llega mucho más rápido.** En la prueba, con un mapa de 144 tiles y 2500 edificios, pasó de 88 segundos a 5.
+- **El editor no se traba mientras llega.** Antes, con cada tanda de archivos volvía a leer todos los edificios del mapa. Ahora lee solo los que llegaron.
+- **Viaja mucho menos por internet.** Las texturas de fachadas ya vienen adentro del programa, así que cada uno las arma en su computadora. Lo que se manda de ese mapa son 19 MB.
+- **Lo que van editando no espera a los archivos.** El que abrió el mapa los manda por separado.
+- **Cuando tu amigo agrega un edificio, se lee ese solo.**
+- La ventana de Multijugador muestra cuánto falta con una barra, y al conectarse, cuántos megas del mapa llegaron. Mientras tanto se puede trabajar.
+
+### También sin multijugador
+- Al abrir un mapa grande, el editor rearma en pantalla solo los tiles a los que les faltaba algo, no todos.
+
+### A tener en cuenta
+- **Los dos con la 0.9.5.** Con una versión anterior en una de las dos partes se conecta igual, pero sigue lento.
+- La velocidad se midió con dos editores en una misma máquina. Entre dos casas depende de cuánto suba el internet del que abre el mapa.
+- Los objetos de mods que al otro le faltan siguen llegando de a uno y despacio, a propósito.
+
 ## 0.9.4 - 2026-12-28
 
 ### Fotos en los edificios: ahora se mueven las caras sobre la foto

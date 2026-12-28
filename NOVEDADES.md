@@ -4,6 +4,20 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.11 - 2026-12-28
+
+### Líneas que faltaban y paradas en los tracks de GPS
+- **La 257, la 354, la 580 y otras más:** «Tracks GPS para calcar» y su lista «Todas las líneas de Buenos Aires» solo tenían las líneas de OpenStreetMap. Ahora suman las que ahí faltan, con el recorrido de los datos abiertos oficiales. Dicen «oficial» al lado del número. También hay de La Plata, Junín, Paraná y Bariloche.
+- **La lista abre al toque,** aunque OpenStreetMap esté lento o no conteste: las oficiales vienen con el programa.
+- **Las paradas de cada recorrido:** tildá «Mostrar las paradas de colectivo del recorrido» y las ves sobre el mapa, con su nombre. Desde la lista podés ir a cada una.
+- **«Poner estas paradas en el mapa»** las coloca todas juntas al costado de la calle, con su nombre y el modelo que tengas elegido en Paradas. Donde todavía no hiciste la calle no pone nada. Se deshace en un paso.
+- **¿Un recorrido grabado con el celular, o de una línea que no está?** Muestra las paradas de los colectivos que pasan por esas mismas calles, del lado por donde va el tuyo.
+- **De cuándo son:** los datos oficiales son de 2024. Una línea puede haber cambiado desde entonces, y algunos ramales tienen un solo sentido.
+
+### Metrobus: el cantero con plantas
+- **Donde el carril se corre para dejar lugar a la estación** ahora hay un cantero, como en Juan B. Justo al 8100: tierra con plantas, borde de hormigón y la defensa amarilla del lado de los autos.
+- **Aparece solo** en las estaciones que pongas. Si no lo querés, destildalo en el aspecto del carril de Metrobus.
+
 ## 0.9.10 - 2026-12-28
 
 ### Horarios reales de los colectivos

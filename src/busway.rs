@@ -41,6 +41,9 @@ pub struct Look {
     /// The lanes' concrete goes on through the junctions, between broken yellow lines.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub across: bool,
+    /// Where the lanes shift to make room for a platform, the wedge beside them is planted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plants: bool,
 }
 
 /// What lies between the bus lanes and the cars.
@@ -106,7 +109,7 @@ impl Words {
 
 impl Default for Look {
     fn default() -> Look {
-        Look { lane: 3.2, kerb: 0.4, marks: true, keep: true, edge: Edge::Blocks, words: Words::BusDiamond, posts: true, across: true }
+        Look { lane: 3.2, kerb: 0.4, marks: true, keep: true, edge: Edge::Blocks, words: Words::BusDiamond, posts: true, across: true, plants: true }
     }
 }
 

@@ -310,7 +310,7 @@ impl Editor {
     pub fn place_own_osm_stops(&mut self, assets: &mut Assets, stops: &[(DVec2, String, bool)], kind: Option<Kind>) -> usize {
         let Some(doc) = self.doc.as_ref() else { return 0 };
         let mut stood: Vec<DVec2> = crate::stops::all(doc).iter().map(|s| s.at).collect();
-        self.history.begin(tr("Stops from OpenStreetMap", "Остановки из OpenStreetMap"));
+        self.history.begin(tr("Bus stops along the streets", "Bus stops along the streets"));
         let mut n = 0;
         for (p, name, shelter) in stops {
             let set = Settings { kind: kind.unwrap_or(if *shelter { Kind::Shelter } else { Kind::Pole }), tint: self.stops.settings.tint, totem: self.stops.settings.totem, buses: 1, name: String::new(), ..Default::default() };

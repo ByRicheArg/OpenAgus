@@ -126,6 +126,66 @@ fn stops_of_openstreetmap_as_poles_and_shelters() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+/// The stops of a real line, along its own track in a map placed where it runs: seen over the
+/// view with their names, and put on the map by the streets it drives.
+#[test]
+fn the_stops_of_a_track_go_where_the_line_has_them() {
+    use crate::route_check::Found;
+    let Found::Here(t) = crate::bus_routes::look_for("257", [-34.90, -58.45, -34.70, -58.30]) else { panic!() };
+    // (the map laid out so that a stretch of it lies in the middle)
+    let track = t.iter().max_by_key(|t| t.stops.len()).unwrap().clone();
+    let mid = track.points[track.points.len() / 2];
+    let g = crate::geo::Georef::Local { at: DVec2::new(750.0, 600.0), lat: mid.0, lon: mid.1, rot: 0.0 };
+    let (mut ed, mut a, d) = super::line236_tests::begin("trackstops");
+    let way: Vec<DVec2> = track.points.iter().map(|p| g.world(p.0, p.1)).collect();
+    let inside = |p: &DVec2| (20.0..1480.0).contains(&p.x) && (20.0..1180.0).contains(&p.y);
+    for run in way.split(|p| !inside(p)).filter(|r| r.len() > 1) {
+        super::line236_tests::draw(&mut ed, &mut a, run);
+    }
+    settle(&mut ed, &mut a);
+    let mut w = crate::ui_trace::TraceWindow::default();
+    w.show_with_stops(vec![track.clone()]);
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::icons::fonts());
+    let lib = crate::library::Library::default();
+    for _ in 0..3 {
+        let _ = ctx.run_ui(Default::default(), |ui| w.window(&ui.ctx().clone(), &mut ed, &lib, Some(g), None));
+    }
+    let wanted: Vec<(DVec2, String, bool)> = track.stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone(), false)).filter(|s| inside(&s.0)).collect();
+    let n = ed.place_own_osm_stops(&mut a, &wanted, None);
+    println!("SHOW stops put {n} of {}", wanted.len());
+    assert!(wanted.len() >= 5 && n * 10 >= wanted.len() * 7);
+    // each with its own name, close to where the line has it
+    for s in stops(&ed) {
+        let near = wanted.iter().filter(|w| w.1 == s.2.name).map(|w| (w.0 - s.0.truncate()).length()).fold(f64::MAX, f64::min);
+        assert!(near < 45.0, "{} {near}", s.2.name);
+    }
+    settle(&mut ed, &mut a);
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        crate::i18n::set(crate::i18n::from_code("es"));
+        let at = wanted[wanted.len() / 2].0.extend(0.0);
+        let (yaw, pitch, far) = (25.0, 48.0, 760.0);
+        ed.set_tool(Tool::Select);
+        ed.set_selection(Vec::new());
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/track_stops_view.png"), at, far, yaw, pitch, 14.0);
+        let img = image::open(format!("{out}/track_stops_view.png")).unwrap().to_rgba8();
+        let size = [img.width() as usize, img.height() as usize];
+        let mut cam = crate::camera::Camera::default();
+        (cam.fov_y, cam.yaw, cam.pitch) = (50f32.to_radians(), yaw, pitch);
+        cam.jump_to(at, far);
+        cam.snap();
+        let mut tex = None;
+        super::look_tests::look_ui(&format!("{out}/track_stops.png"), size[0] as u32, size[1] as u32, |ctx| {
+            let tex = tex.get_or_insert_with(|| ctx.load_texture("view", egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), Default::default()));
+            let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32));
+            ctx.layer_painter(egui::LayerId::background()).image(tex.id(), all, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+            w.paint(ctx, &ed, Some(g), &cam, all);
+            w.window(ctx, &mut ed, &lib, Some(g), None);
+        });
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
 /// The post with the bus on it is there or not as asked, on every model; a berth's letter stays
 /// without it.
 #[test]

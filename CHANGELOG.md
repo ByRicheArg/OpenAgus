@@ -4,6 +4,12 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.11 - 2026-12-28
+
+- Bus lines OpenStreetMap lacks (257, 354, 580…) in the list of lines and in the search by number of the GPS tracks window, from the official open data of 2024 (`src/bus_routes.tsv.gz`, made by `tools/horarios/recorridos.py`); the list opens with them at once, whether or not the server answers.
+- The bus stops along a track: the line's own with their names, or those of every line on its streets; shown over the view, to go to one by one, and put on the map in one step.
+- Bus lanes: a planted strip where the lanes shift for a station, with a low concrete border and a guard on the cars' side (`Look.plants`).
+
 ## 0.9.10 - 2026-12-28
 
 - Real timetables of bus lines (Lines and timetable, Tours and times): 377 lines of Buenos Aires and its outskirts, La Plata, Junín, Paraná, Bariloche and Mar del Plata, by branch, way and kind of day, from their published timetables (`tools/horarios/armar.py`). A line's own is proposed by its number and the ends of its trips; its departures are put into as many tours as they need, each bus back and forth with a rest at the ends. Those of any other line are read from a table pasted.

@@ -28,6 +28,10 @@ pub struct BusLines {
     typed: String,
     only_here: bool,
     lines: Option<Vec<Line>>,
+    /// The lines that come with the editor, and whether OpenStreetMap's are in the list.
+    own: Vec<Line>,
+    whole: bool,
+    with_own: bool,
     listing: Option<Receiver<Result<Vec<Line>, String>>>,
     /// The routes through the map: for which boxes they were asked, and which they are.
     here: Option<(Boxes, HashSet<i64>)>,
@@ -40,9 +44,13 @@ pub struct BusLines {
     said: Option<String>,
 }
 
+fn official(id: i64) -> Option<&'static crate::bus_routes::Way> {
+    crate::bus_routes::known().ways.get(usize::try_from(-id - 1).ok()?)
+}
+
 impl Default for BusLines {
     fn default() -> Self {
-        BusLines::asking(Arc::new(crate::geo::fetch::overpass))
+        BusLines { with_own: true, ..BusLines::asking(Arc::new(crate::geo::fetch::overpass)) }
     }
 }
 
@@ -53,7 +61,7 @@ enum Row {
 
 impl BusLines {
     fn asking(ask: Ask) -> Self {
-        BusLines { open: false, ask, typed: String::new(), only_here: false, lines: None, listing: None, here: None, placing: None, chosen: HashSet::new(), unfolded: HashSet::new(), bringing: None, error: None, said: None }
+        BusLines { open: false, ask, typed: String::new(), only_here: false, lines: None, own: Vec::new(), whole: false, with_own: false, listing: None, here: None, placing: None, chosen: HashSet::new(), unfolded: HashSet::new(), bringing: None, error: None, said: None }
     }
 
     /// Opened: the list is asked for, unless it is here already.
@@ -61,7 +69,11 @@ impl BusLines {
         self.open = true;
         // (over the window whose button this is)
         ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::new("bus lines window")));
-        if self.lines.is_none() && self.listing.is_none() {
+        if self.lines.is_none() && self.with_own {
+            self.own = bus_lines::official();
+            self.lines = Some(self.own.clone());
+        }
+        if !self.whole && self.listing.is_none() {
             self.error = None;
             self.listing = Some(self.away(ctx, |ask| bus_lines::parse(&ask(&bus_lines::query())?)));
         }
@@ -83,14 +95,22 @@ impl BusLines {
             self.listing = None;
             match got {
                 Ok(l) if l.is_empty() => self.error = Some(tr("OpenStreetMap sent no lines. Try again in a minute", "OpenStreetMap sent no lines. Try again in a minute").into()),
-                Ok(l) => self.lines = Some(l),
+                Ok(l) => {
+                    let l = bus_lines::with_missing(l, &self.own);
+                    let there: HashSet<i64> = l.iter().flat_map(|l| &l.routes).map(|r| r.id).collect();
+                    self.chosen.retain(|id| there.contains(id));
+                    (self.lines, self.whole) = (Some(l), true);
+                }
                 Err(e) => self.error = Some(e),
             }
         }
         if let Some((b, got)) = self.placing.as_ref().and_then(|(b, rx)| Some((b.clone(), rx.try_recv().ok()?))) {
             self.placing = None;
             match got {
-                Ok(ids) => self.here = Some((b, ids)),
+                Ok(mut ids) => {
+                    ids.extend(self.own.iter().flat_map(|l| &l.routes).map(|r| r.id).filter(|id| official(*id).is_some_and(|w| w.through(&b))));
+                    self.here = Some((b, ids));
+                }
                 Err(e) => {
                     self.error = Some(e);
                     self.only_here = false;
@@ -130,7 +150,7 @@ impl BusLines {
 
     /// The chosen routes asked for, a few at a time; what does not come stays chosen.
     fn bring(&mut self, ctx: &egui::Context) {
-        let ids: Vec<i64> = self.lines.iter().flatten().flat_map(|l| &l.routes).map(|r| r.id).filter(|id| self.chosen.contains(id)).collect();
+        let mut ids: Vec<i64> = self.lines.iter().flatten().flat_map(|l| &l.routes).map(|r| r.id).filter(|id| self.chosen.contains(id)).collect();
         if ids.is_empty() || ids.len() > MOST {
             return;
         }
@@ -138,6 +158,12 @@ impl BusLines {
         let (tx, rx) = channel();
         let (ask, ctx, all) = (self.ask.clone(), ctx.clone(), ids.len());
         std::thread::spawn(move || {
+            // (those that are here already first)
+            let own: Vec<(i64, Trace)> = ids.iter().filter_map(|id| Some((*id, official(*id)?.trace()))).collect();
+            ids.retain(|id| *id > 0);
+            if !own.is_empty() && tx.send(Ok(own)).is_err() {
+                return;
+            }
             for part in ids.chunks(AT_A_TIME) {
                 let got = ask(&bus_lines::query_routes(part)).and_then(|b| crate::route_check::parse_known(&b)).map(|mut t| {
                     // (in the order of the list, not of the answer)
@@ -176,7 +202,7 @@ impl BusLines {
     }
 
     fn inside(&mut self, ui: &mut egui::Ui, boxes: &[[f64; 4]]) {
-        ui.label(RichText::new(tr("The city and its outskirts, as OpenStreetMap has them. Choose lines and bring their routes to trace; a line missing here is missing there", "The city and its outskirts, as OpenStreetMap has them. Choose lines and bring their routes to trace; a line missing here is missing there")).small().color(pal().text_dim));
+        ui.label(RichText::new(tr("The city and its outskirts, as OpenStreetMap has them, and the lines missing there from the official open data of 2024 (La Plata, Junín, Paraná and Bariloche too). Choose lines and bring their routes to trace", "The city and its outskirts, as OpenStreetMap has them, and the lines missing there from the official open data of 2024 (La Plata, Junín, Paraná and Bariloche too). Choose lines and bring their routes to trace")).small().color(pal().text_dim));
         if let Some(e) = self.error.clone() {
             ui.colored_label(pal().error, e);
             if ui.button(icons::labelled(Icon::Refresh, tr("Try again", "Try again"))).clicked() {
@@ -256,6 +282,9 @@ impl BusLines {
                                     ui.colored_label(pal().ok, Icon::Route.text(14.0)).on_hover_text(tr("Runs through this map", "Runs through this map"));
                                 }
                                 let of = if l.operator.is_empty() { l.ends().to_string() } else { format!("{} · {}", l.ends(), l.operator) };
+                                if l.is_official() {
+                                    ui.label(RichText::new(tr("official", "official")).small().color(pal().text_dim)).on_hover_text(tr("OpenStreetMap lacks it: from the official open data of 2024, with its stops", "OpenStreetMap lacks it: from the official open data of 2024, with its stops"));
+                                }
                                 ui.add(egui::Label::new(of).truncate());
                             });
                         });
@@ -320,6 +349,18 @@ pub(crate) mod tests {
         w.here = Some((Vec::new(), (1..60).filter(|i| i % 5 < 2).collect()));
         w.chosen.extend([3, 5, 6, 25, 26]);
         w.unfolded.extend([5]);
+        w
+    }
+
+    /// The lines that come with the editor, looked through for these.
+    pub(crate) fn official_ones(typed: &str) -> BusLines {
+        let own = bus_lines::official();
+        let mut w = BusLines { lines: Some(own.clone()), own, whole: true, typed: typed.into(), ..example() };
+        w.chosen.clear();
+        for l in w.lines.iter().flatten().filter(|l| l.answers(&Typed::of(typed))) {
+            w.unfolded.insert(l.routes[0].id);
+            w.chosen.extend(l.routes.iter().map(|r| r.id));
+        }
         w
     }
 
@@ -390,6 +431,27 @@ let mut one = w.lines.as_ref().unwrap()[1].routes[0].clone();
         w.lines.as_mut().unwrap()[0].routes = (1000..1400).map(|id| { one.id = id; one.clone() }).collect();
         w.bring(&ctx);
         assert!(w.bringing.is_none());
+    }
+
+    #[test]
+    fn the_lines_that_come_with_it_need_no_server() {
+        let ctx = context();
+        let mut w = BusLines { with_own: true, ..BusLines::asking(server("out")) };
+        w.show(&ctx);
+        run(&mut w, &ctx, &[]);
+        assert!(w.error.is_some() && !w.whole);
+        let id = w.lines.as_ref().unwrap().iter().find(|l| l.number == "354").unwrap().routes[0].id;
+        w.chosen.insert(id);
+        w.bring(&ctx);
+        let got = run(&mut w, &ctx, &[]);
+        assert!(got.len() == 1 && got[0].name.starts_with("Línea 354 - Ramal B: ") && got[0].stops.len() > 10);
+        // the server answers: the others come, these stay among them
+        w.ask = server("");
+        w.show(&ctx);
+        run(&mut w, &ctx, &[HERE]);
+        let l = w.lines.as_ref().unwrap();
+        assert!(w.whole && l.iter().filter(|l| l.number == "236").count() == 1 && l.iter().any(|l| l.number == "257"));
+        assert!(w.here.as_ref().unwrap().1.iter().any(|id| *id < 0));
     }
 
     #[test]

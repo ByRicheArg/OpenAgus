@@ -6,12 +6,22 @@ use std::path::Path;
 
 use glam::DVec2;
 
+/// A bus stop by a track.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Stop {
+    pub name: String,
+    /// Latitude, longitude.
+    pub at: (f64, f64),
+}
+
 /// One line of a file: its name and its points (latitude, longitude).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Trace {
     pub name: String,
     pub points: Vec<(f64, f64)>,
     pub shown: bool,
+    /// Its line's stops, where whoever gave the track told them.
+    pub stops: Vec<Stop>,
 }
 
 /// Lines to draw with each stretch in them once: the branches of a bus line, its two ways and
@@ -85,7 +95,7 @@ pub fn parse_gpx(text: &str) -> Vec<Trace> {
                 }).collect();
                 if points.len() >= 2 {
                     let name = if parts.len() > 1 { format!("{name} {}", i + 1) } else { name.clone() };
-                    out.push(Trace { name: name.trim().to_string(), points, shown: true });
+                    out.push(Trace { name: name.trim().to_string(), points, shown: true, ..Default::default() });
                 }
             }
         }
@@ -105,7 +115,7 @@ pub fn parse_kml(text: &str) -> Vec<Trace> {
                 Some((lat, lon))
             }).collect();
             if points.len() >= 2 {
-                out.push(Trace { name: name.clone(), points, shown: true });
+                out.push(Trace { name: name.clone(), points, shown: true, ..Default::default() });
             }
         }
     }
@@ -131,7 +141,7 @@ pub fn parse_geojson(text: &str) -> Vec<Trace> {
             _ => Vec::new(),
         };
         for points in lines.into_iter().filter(|p| p.len() >= 2) {
-            out.push(Trace { name: name.clone(), points, shown: true });
+            out.push(Trace { name: name.clone(), points, shown: true, ..Default::default() });
         }
     }
     out

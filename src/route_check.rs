@@ -352,6 +352,22 @@ pub fn parse(body: &str) -> Result<Vec<Trace>, String> {
     Ok(parse_known(body)?.into_iter().map(|(_, t)| t).collect())
 }
 
+/// Where a route stops, as its relation tells it: the posts, or the places on the road where
+/// it has none. (Their names do not come with the answer.)
+fn stops_of(r: &serde_json::Value) -> Vec<crate::trace::Stop> {
+    let mut of = [Vec::new(), Vec::new()];
+    for m in r.get("members").and_then(|m| m.as_array()).into_iter().flatten() {
+        let role = m.get("role").and_then(|t| t.as_str()).unwrap_or("");
+        let point = |p: &serde_json::Value| Some((p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?));
+        let at = point(m).or_else(|| point(m.get("geometry")?.as_array()?.first()?));
+        if let (Some(at), Some(k)) = (at, ["platform", "stop"].iter().position(|k| role.starts_with(k))) {
+            of[k].push(crate::trace::Stop { name: String::new(), at });
+        }
+    }
+    let [posts, places] = of;
+    if posts.len() * 2 >= places.len() { posts } else { places }
+}
+
 /// The same, each with its relation's number on OpenStreetMap (0: not told).
 pub fn parse_known(body: &str) -> Result<Vec<(i64, Trace)>, String> {
     let v: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
@@ -374,6 +390,7 @@ pub fn parse_known(body: &str) -> Result<Vec<(i64, Trace)>, String> {
             .map(|m| m.get("geometry").and_then(|g| g.as_array()).into_iter().flatten().filter_map(|p| Some((p.get("lat")?.as_f64()?, p.get("lon")?.as_f64()?))).collect::<Vec<_>>())
             .filter(|g: &Vec<(f64, f64)>| g.len() >= 2)
             .collect();
+        let stops = stops_of(r);
         let mut lines: Vec<Vec<(f64, f64)>> = Vec::new();
         for (i, w) in ways.iter().enumerate() {
             let next = ways.get(i + 1);
@@ -407,7 +424,7 @@ pub fn parse_known(body: &str) -> Result<Vec<(i64, Trace)>, String> {
         }
         let many = lines.len() > 1;
         for (i, points) in lines.into_iter().filter(|l| l.len() >= 2).enumerate() {
-            out.push((id, Trace { name: if many { format!("{name} ({})", i + 1) } else { name.clone() }, points, shown: true }));
+            out.push((id, Trace { name: if many { format!("{name} ({})", i + 1) } else { name.clone() }, points, shown: true, stops: stops.clone() }));
         }
     }
     Ok(out)

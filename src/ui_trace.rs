@@ -10,7 +10,8 @@ use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::library::Library;
 use crate::route_check::Found;
-use crate::trace::Trace;
+use crate::bus_routes::Whose;
+use crate::trace::{Stop, Trace};
 use crate::theme::pal;
 
 #[derive(Default)]
@@ -39,6 +40,9 @@ pub struct TraceWindow {
     off: Vec<(String, Option<(Vec<Trace>, f64)>)>,
     /// The tracks looked over against the map's roads, by their place in the list.
     reports: Vec<Option<crate::route_check::Report>>,
+    /// Whether the bus stops along the tracks are shown, and those found, by their track's place.
+    stops_on: bool,
+    stops: Vec<Option<(Whose, Vec<Stop>)>>,
 }
 
 impl TraceWindow {
@@ -56,6 +60,13 @@ impl TraceWindow {
     /// person at the screen).
     pub fn build_first(&mut self, road: String) {
         self.build_first = Some(road);
+    }
+
+    /// Open, with these tracks and their stops shown.
+    #[cfg(test)]
+    pub fn show_with_stops(&mut self, tracks: Vec<Trace>) {
+        (self.open, self.stops_on) = (true, true);
+        self.add(tracks);
     }
 
     /// Tracks added, but for those that are there already.
@@ -90,6 +101,12 @@ impl TraceWindow {
         let more = self.lines.window(ctx, &map);
         self.add(more);
         self.reports.resize(self.traces.len(), None);
+        self.stops.resize(self.traces.len(), None);
+        if self.stops_on {
+            for (t, s) in self.traces.iter().zip(&mut self.stops).filter(|(t, _)| t.shown) {
+                s.get_or_insert_with(|| crate::bus_routes::along(t));
+            }
+        }
         // the lines shown go to the view in world metres (again only when they change)
         let key = (georef.map(|g| g.stamp()).unwrap_or(0), self.traces.iter().map(|t| t.shown).collect::<Vec<_>>(), self.traces.len());
         if self.shown_key.as_ref() != Some(&key) {
@@ -163,7 +180,10 @@ impl TraceWindow {
                     let (tx, rx) = std::sync::mpsc::channel();
                     let ctx = ui.ctx().clone();
                     std::thread::spawn(move || {
-                        let _ = tx.send(lines.into_iter().map(|n| crate::route_check::look_for(&n, b, |q| crate::geo::fetch::overpass(q)).map(|f| (n, f))).collect());
+                        let _ = tx.send(lines.into_iter().map(|n| {
+                            let osm = crate::route_check::look_for(&n, b, |q| crate::geo::fetch::overpass(q));
+                            crate::bus_routes::or_official(&n, b, osm).map(|f| (n, f))
+                        }).collect());
                         ctx.request_repaint();
                     });
                     self.asked = Some(rx);
@@ -178,7 +198,7 @@ impl TraceWindow {
             let mut bring = None;
             for (i, (n, off)) in self.off.iter().enumerate() {
                 match off {
-                    None => { ui.colored_label(pal().warn, format!("{n}: {}", tr("OpenStreetMap has no route of that line, not through this map nor round it", "OpenStreetMap has no route of that line, not through this map nor round it"))); }
+                    None => { ui.colored_label(pal().warn, format!("{n}: {}", tr("No route of that line is known, not through this map nor round it", "No route of that line is known, not through this map nor round it"))); }
                     Some((t, km)) => {
                         ui.colored_label(pal().warn, format!("{n}: {} {km:.0} km", tr("does not run through this map. The nearest it comes to its middle:", "does not run through this map. The nearest it comes to its middle:")));
                         for t in t.iter().take(4) { ui.label(RichText::new(&t.name).small().color(pal().text_dim)); }
@@ -193,6 +213,7 @@ impl TraceWindow {
             if self.traces.is_empty() {
                 ui.label(RichText::new(tr("None loaded", "Ничего не загружено")).italics().color(pal().text_dim));
             }
+            crate::ui::check(ui, &mut self.stops_on, tr("Show the bus stops along them", "Show the bus stops along them")).on_hover_text(tr("The line's own stops with their names; of a track without a line, those of every line on its streets. From the official open data of 2024", "The line's own stops with their names; of a track without a line, those of every line on its streets. From the official open data of 2024"));
             let road = ed.road_type.clone();
             let road_name = road.as_deref().map(|r| lib.find(r).map(|a| a.name.clone()).unwrap_or_else(|| r.to_string()));
             // (a long list: a row each, the buttons of one of them, and all of them at once)
@@ -208,6 +229,7 @@ impl TraceWindow {
                     if ui.small_button(tr("Forget all", "Forget all")).clicked() {
                         self.traces.clear();
                         self.reports.clear();
+                        self.stops.clear();
                         self.worlds.clear();
                         self.unfolded = None;
                         self.shown_key = None;
@@ -218,6 +240,7 @@ impl TraceWindow {
             let mut remove = None;
             let mut look = None;
             let mut compare: Option<(usize, Vec<DVec2>)> = None;
+            let mut put: Option<Vec<(DVec2, String, bool)>> = None;
             let nothing = (Vec::new(), 0.0);
             egui::ScrollArea::vertical().id_salt("tracks").max_height(420.0).show(ui, |ui| for (i, t) in self.traces.iter_mut().enumerate() {
                 // (those that came in this frame are measured in the next)
@@ -252,6 +275,9 @@ impl TraceWindow {
                     if ui.add(egui::Button::new(icons::labelled(Icon::Check, tr("Compare it with the map's roads", "Сравнить с дорогами карты"))).small()).on_hover_text(tr("Green: a bus can drive it. Red: no road. Orange: only a road the other way. A pink cross: the lanes do not join there", "Зелёный: автобус проедет. Красный: дороги нет. Оранжевый: дорога только в обратную сторону. Розовый крест: полосы там не соединены")).clicked() {
                         compare = Some((i, world.clone()));
                     }
+                    if let (true, Some(g), Some((whose, stops))) = (self.stops_on && t.shown, georef, self.stops.get(i).and_then(|s| s.as_ref())) {
+                        stop_rows(ui, ed, &g, i, *whose, stops, &mut look, &mut put);
+                    }
                     if let Some(r) = self.reports.get(i).and_then(|r| r.as_ref()) {
                         report_rows(ui, r, &mut look);
                         let missing = r.missing();
@@ -271,10 +297,21 @@ impl TraceWindow {
                 self.unfolded = None;
                 self.traces.remove(i);
                 self.worlds.truncate(self.traces.len());
+                if i < self.stops.len() {
+                    self.stops.remove(i);
+                }
                 if i < self.reports.len() {
                     self.reports.remove(i);
                 }
                 self.shown_key = None;
+            }
+            let mut assets = assets;
+            if let (Some(stops), Some(a)) = (put, assets.as_deref_mut()) {
+                // (the kind chosen for the Stops tool, unless it is one for the middle of the road)
+                let set = &ed.stops.settings;
+                let kind = (!set.in_road() && !set.bay).then_some(set.kind);
+                let n = ed.place_own_osm_stops(a, &stops, kind);
+                ed.toast(format!("{} {n} / {}", tr("Bus stops placed:", "Bus stops placed:"), stops.len()));
             }
             if let (Some((i, world)), Some(a), Some(doc)) = (compare, assets, ed.doc.as_ref()) {
                 self.reports[i] = Some(crate::route_check::check(doc, a, &world));
@@ -286,6 +323,71 @@ impl TraceWindow {
         });
         self.open = open;
     }
+
+    /// The stops over the view: a dot each, and the names of those near by.
+    pub fn paint(&self, ctx: &egui::Context, ed: &Editor, georef: Option<Georef>, cam: &crate::camera::Camera, view: egui::Rect) {
+        let (Some(doc), Some(g), true) = (ed.doc.as_ref(), georef, self.stops_on && view.is_positive()) else { return };
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("track stops"))).with_clip_rect(view);
+        let eye = cam.eye();
+        let mut seen: Vec<(f64, egui::Pos2, &str)> = Vec::new();
+        for (_, s) in self.traces.iter().zip(&self.stops).filter(|(t, _)| t.shown).filter_map(|(_, s)| s.as_ref()) {
+            for s in s {
+                let p = g.world(s.at.0, s.at.1);
+                if !doc.tiles.contains_key(&crate::doc::tile_of(p)) {
+                    continue;
+                }
+                let p = p.extend(doc.ground(p) + 0.4);
+                let away = (p - eye).length();
+                if let Some((x, y)) = (away < 6000.0).then(|| crate::selection::project(cam, p, view.width(), view.height())).flatten() {
+                    let at = view.min + egui::vec2(x, y);
+                    if view.contains(at) && !seen.iter().any(|q| q.1.distance(at) < 1.0) {
+                        seen.push((away, at, &s.name));
+                    }
+                }
+            }
+        }
+        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (away, at, _) in seen.iter().rev() {
+            painter.circle(*at, if *away < 800.0 { 6.0 } else { 4.0 }, egui::Color32::from_rgb(30, 110, 230), egui::Stroke::new(1.5, egui::Color32::WHITE));
+        }
+        // (the nearest first; one that would lie over another's is left out)
+        let mut taken: Vec<egui::Rect> = Vec::new();
+        for (_, at, name) in seen.iter().filter(|s| s.0 < 900.0 && !s.2.is_empty()) {
+            let text = painter.layout_no_wrap(name.to_string(), egui::FontId::proportional(12.0), egui::Color32::WHITE);
+            let r = egui::Rect::from_min_size(*at + egui::vec2(10.0, -text.size().y / 2.0 - 2.0), text.size() + egui::vec2(8.0, 4.0));
+            if taken.len() < 40 && !taken.iter().any(|t| t.intersects(r)) {
+                painter.rect_filled(r, 3.0, egui::Color32::from_black_alpha(170));
+                painter.galley(r.min + egui::vec2(4.0, 2.0), text, egui::Color32::WHITE);
+                taken.push(r);
+            }
+        }
+    }
+}
+
+/// A track's stops: how many of them the map has room for, each to go to, and all put there.
+fn stop_rows(ui: &mut egui::Ui, ed: &Editor, g: &Georef, i: usize, whose: Whose, stops: &[Stop], look: &mut Option<DVec2>, put: &mut Option<Vec<(DVec2, String, bool)>>) {
+    let here: Vec<(DVec2, &Stop)> = stops.iter().map(|s| (g.world(s.at.0, s.at.1), s)).filter(|(p, _)| ed.doc.as_ref().is_some_and(|d| d.tiles.contains_key(&crate::doc::tile_of(*p)))).collect();
+    let whose = match whose {
+        Whose::Line => tr("the line's own", "the line's own"),
+        Whose::Street => tr("of every line on its streets", "of every line on its streets"),
+    };
+    ui.label(format!("{} {} ({whose}). {} {}", tr("Bus stops:", "Bus stops:"), stops.len(), tr("On this map:", "On this map:"), here.len()));
+    if here.is_empty() {
+        return;
+    }
+    if ui.add(egui::Button::new(icons::labelled(Icon::Bus, tr("Put these stops on the map", "Put these stops on the map"))).small()).on_hover_text(tr("Of the model chosen in the Stops tool, each with its name, by the road next to it. Where the map has no road yet none is put; one step to undo", "Of the model chosen in the Stops tool, each with its name, by the road next to it. Where the map has no road yet none is put; one step to undo")).clicked() {
+        *put = Some(here.iter().map(|(p, s)| (*p, s.name.clone(), false)).collect());
+    }
+    egui::CollapsingHeader::new(tr("Go to each", "Перейти к каждому")).id_salt(("track stops", i)).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt(("stops of", i)).max_height(180.0).show(ui, |ui| {
+            for (k, (p, s)) in here.iter().enumerate() {
+                let name = if s.name.is_empty() { tr("Stop", "Остановка") } else { &s.name };
+                if ui.link(format!("{}. {name}", k + 1)).clicked() {
+                    *look = Some(*p);
+                }
+            }
+        });
+    });
 }
 
 /// What came of looking a route over: how much of each, and each place to see to.
@@ -323,7 +425,7 @@ mod tests {
     use super::*;
 
     fn track(n: usize) -> Trace {
-        Trace { name: format!("Línea {n}: Morón → Laferrere"), points: (0..40).map(|i| (-34.64 - i as f64 * 0.003, -58.62 + n as f64 * 0.001)).collect(), shown: true }
+        Trace { name: format!("Línea {n}: Morón → Laferrere"), points: (0..40).map(|i| (-34.64 - i as f64 * 0.003, -58.62 + n as f64 * 0.001)).collect(), shown: true, ..Default::default() }
     }
 
     fn frame(ctx: &egui::Context, w: &mut TraceWindow, ed: &mut Editor) {
@@ -356,6 +458,26 @@ mod tests {
         assert_eq!((w.traces.len(), ed.trace_lines.len()), (31, 30));
     }
 
+    #[test]
+    fn the_stops_stay_with_their_tracks() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(icons::fonts());
+        let crate::route_check::Found::Here(t) = crate::bus_routes::look_for("354", [-34.90, -58.45, -34.60, -58.20]) else { panic!() };
+        let mut w = TraceWindow { open: true, ..Default::default() };
+        let mut ed = Editor::default();
+        w.add(t.clone());
+        w.add(vec![track(1)]);
+        let _ = ctx.run_ui(Default::default(), |ui| frame(&ui.ctx().clone(), &mut w, &mut ed));
+        assert!(w.stops.iter().all(|s| s.is_none()), "not looked for unasked");
+        w.stops_on = true;
+        w.traces[1].shown = false;
+        let _ = ctx.run_ui(Default::default(), |ui| frame(&ui.ctx().clone(), &mut w, &mut ed));
+        assert_eq!(w.stops.len(), w.traces.len());
+        assert!(w.stops[1].is_none());
+        assert_eq!(w.stops[0], Some((Whose::Line, t[0].stops.clone())));
+        assert_eq!(w.stops.last().unwrap().as_ref().unwrap().0, Whose::Street);
+    }
+
     /// The two windows, to look at (`LOOK_OUT=dir`).
     #[test]
     fn windows_to_look_at() {
@@ -368,6 +490,14 @@ mod tests {
         let mut ed = Editor::default();
         let mut first = true;
         crate::editor::look_tests::look_ui(&format!("{out}/bus_lines.png"), 1400, 720, |ctx| {
+            if std::mem::take(&mut first) {
+                w.lines.show(ctx);
+            }
+            frame(ctx, &mut w, &mut ed);
+        });
+        let mut w = TraceWindow { lines: crate::ui_bus_lines::tests::official_ones("257, 354"), ..Default::default() };
+        let mut first = true;
+        crate::editor::look_tests::look_ui(&format!("{out}/bus_lines_missing.png"), 1400, 720, |ctx| {
             if std::mem::take(&mut first) {
                 w.lines.show(ctx);
             }

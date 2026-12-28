@@ -128,6 +128,8 @@ pub(super) struct End {
     mid: f64,
     /// (at `lo`, at `hi`; whether blocks are there on the road as well)
     rows: [Option<(f64, f64, bool)>; 2],
+    /// How wide the strip between the lanes and the cars is there (0: no cars).
+    wide: [f64; 2],
     two: bool,
     look: crate::busway::Look,
 }
@@ -150,7 +152,8 @@ fn end_of(roots: &crate::install::Roots, file: &str, at_end: bool, mirror: bool)
         None => ((inner + out * 0.2) * sg, 0.2, false),
     });
     let rows = [row(f.left, a, -1.0), row(f.right, b, 1.0)];
-    let e = if sg > 0.0 { End { lo: a, hi: b, mid, rows, two, look: m.look } } else { End { lo: -b, hi: -a, mid: -mid, rows: [rows[1], rows[0]], two, look: m.look } };
+    let wide = [f.left, f.right].map(|z| z.map_or(0.0, |z| z.1 - z.0));
+    let e = if sg > 0.0 { End { lo: a, hi: b, mid, rows, wide, two, look: m.look } } else { End { lo: -b, hi: -a, mid: -mid, rows: [rows[1], rows[0]], wide: [wide[1], wide[0]], two, look: m.look } };
     Some((Some(e), f, m.look))
 }
 
@@ -162,6 +165,8 @@ pub(super) struct Over {
     right: (f64, f64),
     /// The rows of blocks left and right, at both ends.
     rows: [Option<[(f64, f64); 2]>; 2],
+    /// The strips between it and the cars, left and right, at both ends.
+    strips: [(f64, f64); 2],
 }
 
 impl Over {
@@ -178,7 +183,7 @@ impl Over {
             (line[i].0 + line[i].1 * x, line[i].1, at)
         }).collect();
         let row = |p: Option<(f64, f64, bool)>, q: Option<(f64, f64, bool)>| Some([((p?.0 - a.mid).abs(), p?.1), ((q?.0 - b.mid).abs(), q?.1)]);
-        Some(Over { line, left: (a.hi - a.mid, b.mid - b.lo), right: (a.mid - a.lo, b.hi - b.mid), rows: [row(a.rows[1], b.rows[0]), row(a.rows[0], b.rows[1])] })
+        Some(Over { line, left: (a.hi - a.mid, b.mid - b.lo), right: (a.mid - a.lo, b.hi - b.mid), rows: [row(a.rows[1], b.rows[0]), row(a.rows[0], b.rows[1])], strips: [(a.wide[1], b.wide[0]), (a.wide[0], b.wide[1])] })
     }
 
     fn long(&self) -> f64 {
@@ -209,12 +214,42 @@ impl Over {
         }
     }
 
-    /// The blocks on along it, but for the walk across its middle (`gap`, half its width).
-    fn blocks(&self, mesh: &mut Mesh, mat: usize, gap: Option<f64>) {
+    /// From where to where along it the strip beside it (0 left, 1 right) is wide enough to be
+    /// planted.
+    fn planted(&self, side: usize) -> Option<(f64, f64)> {
+        let ((a, b), long, least) = (self.strips[side], self.long(), planter::LEAST);
+        if a.max(b) < least + 0.3 || a.min(b) <= 0.0 { return None }
+        let at = if (b - a).abs() < 1e-6 { 0.0 } else { ((least - a) / (b - a)).clamp(0.0, 1.0) * long };
+        let r = if a.min(b) >= least { (0.0, long) } else if b > a { (at, long) } else { (0.0, at) };
+        (r.1 - r.0 > 3.0).then_some(r)
+    }
+
+    fn plant(&self, mesh: &mut Mesh, side: usize, tex_dir: &Path) {
+        let (Some((from, to)), long) = (self.planted(side), self.long()) else { return };
+        let mut stops: Vec<f64> = self.line.iter().map(|l| l.2).filter(|s| *s > from && *s < to).chain([from, to]).collect();
+        stops.sort_by(f64::total_cmp);
+        stops.dedup_by(|a, b| (*a - *b).abs() < 0.05);
+        let sg = if side == 0 { -1.0 } else { 1.0 };
+        let (e, w) = (if side == 0 { self.left } else { self.right }, self.strips[side]);
+        let ribs: Vec<planter::Rib> = stops.into_iter().filter_map(|s| {
+            let i = self.line.windows(2).position(|w| s <= w[1].2 + 1e-9)?;
+            let (a, b) = (self.line[i], self.line[i + 1]);
+            let t = ((s - a.2) / (b.2 - a.2).max(1e-9)).clamp(0.0, 1.0);
+            let (k, out) = (s / long, a.1.lerp(b.1, t).normalize_or(a.1) * sg);
+            let p = a.0.lerp(b.0, t) + out * (e.0 + (e.1 - e.0) * k);
+            Some(planter::Rib { at: s, edge: p.extend(mesh.roadway_z(p)?), out, wide: w.0 + (w.1 - w.0) * k })
+        }).collect();
+        planter::lay(mesh, &ribs, tex_dir);
+    }
+
+    /// The blocks on along it, but for the walk across its middle (`gap`, half its width) and
+    /// where it is `planted`.
+    fn blocks(&self, mesh: &mut Mesh, mat: usize, gap: Option<f64>, planted: bool) {
         use crate::busway::{BLOCK, BLOCKS};
         let long = self.long();
-        for (side, row) in [(-1.0, self.rows[0]), (1.0, self.rows[1])] {
+        for (n, (side, row)) in [(-1.0, self.rows[0]), (1.0, self.rows[1])].into_iter().enumerate() {
             let Some(row) = row else { continue };
+            let green = self.planted(n).filter(|_| planted && gap.is_none());
             let at = |s: f64| -> Option<(DVec3, DVec2, f64)> {
                 let i = self.line.windows(2).position(|w| s <= w[1].2 + 1e-9)?;
                 let (a, b) = (self.line[i], self.line[i + 1]);
@@ -227,12 +262,13 @@ impl Over {
             let mut stops: Vec<f64> = self.line.iter().map(|l| l.2).collect();
             let half = gap.unwrap_or(0.0);
             if gap.is_some() { stops.extend([long / 2.0 - half, long / 2.0 + half].into_iter().filter(|s| *s > 0.0 && *s < long)) }
+            stops.extend(green.iter().flat_map(|g| [g.0, g.1]).filter(|s| *s > 0.0 && *s < long));
             stops.sort_by(f64::total_cmp);
             stops.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
             let rings: Vec<(f64, Option<(DVec3, DVec2, f64)>)> = stops.iter().map(|s| (*s, at(*s))).collect();
             for w in rings.windows(2) {
                 let ((s0, Some((p, r0, w0))), (s1, Some((q, r1, w1)))) = (w[0], w[1]) else { continue };
-                if gap.is_some() && ((s0 + s1) / 2.0 - long / 2.0).abs() < half { continue }
+                if gap.is_some() && ((s0 + s1) / 2.0 - long / 2.0).abs() < half || green.is_some_and(|g| (g.0..=g.1).contains(&((s0 + s1) / 2.0))) { continue }
                 let place = |c: DVec3, r: DVec2, w: f64, k: usize| c + (r * BLOCK[k].0 * w).extend(BLOCK[k].1);
                 for k in 0..BLOCK.len() - 1 {
                     let c = [place(p, r0, w0, k), place(q, r1, w1, k), place(q, r1, w1, k + 1), place(p, r0, w0, k + 1)];
@@ -330,7 +366,9 @@ pub(super) fn furnish(mesh: &mut Mesh, roots: &crate::install::Roots, tex_dir: &
         over.lay(mesh, m);
         if joint && !bare && a.look.edge == Edge::Blocks && b.look.edge == Edge::Blocks {
             let m = mat(mesh, "om_busway_blocks.png", &busway::yellow_blocks);
-            over.blocks(mesh, m, walk.then_some(2.3));
+            let plants = a.look.plants && b.look.plants && !walk;
+            over.blocks(mesh, m, walk.then_some(2.3), plants);
+            if plants { (0..2).for_each(|n| over.plant(mesh, n, tex_dir)) }
             (through[i], through[j]) = (true, true);
         }
     }

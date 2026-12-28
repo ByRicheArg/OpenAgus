@@ -77,7 +77,7 @@ pub fn parse_ids(body: &str) -> Result<HashSet<i64>, String> {
 }
 
 /// A line's number, out of a route's name (`Línea 707 Azul: …`) or its reference (`707A`).
-fn number(name: &str, reference: &str) -> String {
+pub fn number(name: &str, reference: &str) -> String {
     let digits = |s: &str| s.chars().take_while(|c| c.is_ascii_digit()).collect::<String>();
     let low = plain(name);
     let named = low.find("linea ").map(|i| digits(low[i + 6..].trim_start())).unwrap_or_default();
@@ -125,12 +125,54 @@ pub fn parse(body: &str) -> Result<Vec<Line>, String> {
         l.operator = l.routes.iter().map(|r| r.operator.as_str()).find(|o| !o.is_empty()).unwrap_or("").to_string();
         l.words = l.routes.iter().map(|r| r.words.as_str()).collect::<Vec<_>>().join(" ");
     }
-    let order = |l: &Line| (l.number.parse::<u32>().unwrap_or(u32::MAX), l.number.clone(), l.operator.clone(), l.routes[0].id);
     lines.sort_by_key(order);
     Ok(lines)
 }
 
+/// The lines of the official data (see [`crate::bus_routes`]): a route's number is its place
+/// there, below nothing.
+pub fn official() -> Vec<Line> {
+    let mut lines: Vec<(&str, Line)> = Vec::new();
+    for (i, w) in crate::bus_routes::known().ways.iter().enumerate() {
+        let words = plain(&format!("{} {} {} {}", w.name(), w.company, w.branch, w.city));
+        let route = Route { id: -(i as i64) - 1, name: w.name(), operator: w.company.clone(), bounds: Some(w.bounds), words: words.clone() };
+        match lines.iter_mut().find(|(c, l)| *c == w.city && l.number == w.line) {
+            Some((_, l)) => { l.words += &format!(" {words}"); l.routes.push(route) }
+            None => lines.push((&w.city, Line { number: w.line.clone(), operator: w.company.clone(), routes: vec![route], words })),
+        }
+    }
+    let mut lines: Vec<Line> = lines.into_iter().map(|l| l.1).collect();
+    lines.sort_by_key(order);
+    lines
+}
+
+fn order(l: &Line) -> (u32, String, String, i64) {
+    (l.number.parse::<u32>().unwrap_or(u32::MAX), l.number.clone(), l.operator.clone(), l.routes[0].id)
+}
+
+/// OpenStreetMap's lines, and of the official data's those it lacks.
+pub fn with_missing(mut lines: Vec<Line>, official: &[Line]) -> Vec<Line> {
+    let there = |o: &Line| {
+        // (a town's own number is another town's too)
+        let everywhere = o.number.parse::<u32>().is_ok_and(|n| n < 500);
+        let n = plain(&o.number);
+        lines.iter().any(|l| {
+            let same = l.number == o.number || o.number.parse::<u32>().is_err() && l.words.contains(&n);
+            same && (everywhere && !o.routes[0].name.contains(" (") || l.routes.iter().any(|r| r.bounds.is_some() && o.routes.iter().any(|q| overlap(r.bounds, q.bounds))))
+        })
+    };
+    let more: Vec<Line> = official.iter().filter(|o| !there(o)).cloned().collect();
+    lines.extend(more);
+    lines.sort_by_key(order);
+    lines
+}
+
 impl Line {
+    /// Whether it comes from the official data.
+    pub fn is_official(&self) -> bool {
+        self.routes[0].id < 0
+    }
+
     /// Where it runs, short: the first branch's name without the line's own.
     pub fn ends(&self) -> &str {
         let n = &self.routes[0].name;
@@ -231,6 +273,26 @@ pub(crate) mod tests {
         assert!(find("9").is_empty());
         // an answer cut short is no list
         assert!(parse(r#"{"elements":[],"remark":"runtime error: Query timed out"}"#).is_err());
+    }
+
+    #[test]
+    fn the_lines_missing_are_put_among_the_others() {
+        let official = official();
+        assert!(official.len() > 340, "{}", official.len());
+        let l = with_missing(parse(LIST).unwrap(), &official);
+        let of = |n: &str| l.iter().filter(|l| l.number == n).collect::<Vec<_>>();
+        // (those there already stay as they are; the 257 and the 354 come)
+        assert!(of("236").len() == 1 && of("85").len() == 1 && !of("236")[0].is_official());
+        for (n, company) in [("257", "villa nueva"), ("354", "lanus este")] {
+            assert!(of(n).len() == 1 && of(n)[0].is_official() && of(n)[0].answers(&Typed::of(company)), "{n}");
+        }
+        // (a town's own: Lomas has its 501 there, Florencio Varela's is another)
+        assert!(of("501").len() >= 2);
+        assert!(l.windows(2).all(|w| order(&w[0]) <= order(&w[1])));
+        let mut ids: Vec<i64> = l.iter().flat_map(|l| &l.routes).map(|r| r.id).collect();
+        let n = ids.len();
+        ids.sort(); ids.dedup();
+        assert_eq!(ids.len(), n);
     }
 
     #[test]

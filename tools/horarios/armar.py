@@ -99,7 +99,7 @@ def kinds(d):
     return out
 
 
-def feed(city, d, out):
+def feed(city, d, out, shape=False):
     R = {r['route_id']: r for r in rows(d, 'routes')}
     A = {r['agency_id']: whole(r['agency_name']) for r in rows(d, 'agency')}
     S = {r['stop_id']: whole(r['stop_name']) for r in rows(d, 'stops')}
@@ -120,7 +120,9 @@ def feed(city, d, out):
         i = r['trip_id']
         if i not in first or not K.get(r['service_id']): continue
         way = r.get('direction_id') or ''
-        w = ways.setdefault((r['route_id'], way if city == 'buenos-aires' else r['trip_headsign']), {'days': [[], [], []], 'long': [], 'ends': collections.Counter(), 'sign': r['trip_headsign']})
+        w = ways.setdefault((r['route_id'], way if city == 'buenos-aires' else r['trip_headsign']), {'days': [[], [], []], 'long': [], 'ends': collections.Counter(), 'shapes': collections.Counter(), 'sign': r['trip_headsign']})
+        w['shapes'][r.get('shape_id') or ''] += 1
+        w.setdefault('trips', {}).setdefault(r.get('shape_id') or '', i)
         if not first[i][1] or not last[i][1]: continue
         a, b = minutes(first[i][1]), minutes(last[i][1])
         leave = [a]
@@ -165,7 +167,7 @@ def feed(city, d, out):
             other = next((place(x[1]) for j, x in enumerate(v) if j != i and len(v) == 2), '')
             days = [runs(x) for x in w['days']]
             if not any(days): continue
-            out.append('\t'.join([where, line, branch, company, other or title(s0), to, str(round(statistics.median(w['long']))) if w['long'] else '', *days, city, str(i % 2)]))
+            out.append('\t'.join([where, line, branch, company, other or title(s0), to, str(round(statistics.median(w['long']))) if w['long'] else '', *days, city, str(i % 2)] + ([w['shapes'].most_common(1)[0][0], w['trips'][w['shapes'].most_common(1)[0][0]]] if shape else [])))
 
 
 if __name__ == '__main__':

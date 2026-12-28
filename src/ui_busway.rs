@@ -67,6 +67,7 @@ fn paint_look(ui: &mut egui::Ui, ed: &mut Editor) {
         ui.add_enabled_ui(look.marks, |ui| egui::ComboBox::from_id_salt("busway_words").selected_text(look.words.name()).show_ui(ui, |ui| for w in Words::ALL { ui.selectable_value(&mut look.words, w, w.name()); }));
     });
     check(ui, &mut look.posts, tr("Yellow posts", "Yellow posts")).on_hover_text(tr("One where each row of blocks begins, and a row of them between the two lanes at a station", "One where each row of blocks begins, and a row of them between the two lanes at a station"));
+    check(ui, &mut look.plants, tr("Plants where the lanes shift for a station", "Plants where the lanes shift for a station")).on_hover_text(tr("The wedge between them and the cars is a planted strip, with a border of concrete and a guard of yellow timber", "The wedge between them and the cars is a planted strip, with a border of concrete and a guard of yellow timber"));
     check(ui, &mut look.across, tr("The concrete goes on through the junctions", "The concrete goes on through the junctions")).on_hover_text(tr("With broken yellow lines, as on Juan B. Justo", "With broken yellow lines, as on Juan B. Justo"));
 }
 

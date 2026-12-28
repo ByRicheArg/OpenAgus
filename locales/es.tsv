@@ -6415,7 +6415,7 @@ Directions of the streets	Sentido de las calles
 Tick it: each section of street, from junction to junction, has a button with the way its cars go. A click changes it: one way, the other way, both ways. The junctions are made again to match	Activalo: cada tramo de calle, de cruce a cruce, tiene un botón con el sentido de los autos. Un clic lo cambia: mano única, al revés, doble mano. Los cruces se rehacen solos
 Blue: both ways. Orange: one way, as the arrow points	Azul: doble mano. Naranja: mano única, hacia donde apunta la flecha
 One or several: 257, 580, 582	Una o varias: 257, 580, 582
-OpenStreetMap has no route of that line, not through this map nor round it	OpenStreetMap no tiene ningún recorrido de esa línea, ni en este mapa ni en los alrededores
+No route of that line is known, not through this map nor round it	No se conoce ningún recorrido de esa línea, ni por este mapa ni en los alrededores
 does not run through this map. The nearest it comes to its middle:	no pasa por este mapa. Lo más cerca que llega del centro:
 Bring its routes all the same	Traer sus recorridos igual
 Not through this map, as OpenStreetMap has it:	No pasan por este mapa, según OpenStreetMap:
@@ -6423,7 +6423,7 @@ Map > GPS tracks > Bus line tells how far from here it runs	En Mapa > Tracks GPS
 Bus lines of Buenos Aires	Líneas de colectivo de Buenos Aires
 All the bus lines of Buenos Aires…	Todas las líneas de Buenos Aires…
 The whole list, to look through by number, company or place, and which of them run through this map	La lista completa, para buscar por número, empresa o lugar, y cuáles pasan por este mapa
-The city and its outskirts, as OpenStreetMap has them. Choose lines and bring their routes to trace; a line missing here is missing there	Capital y Gran Buenos Aires, según OpenStreetMap. Elegí líneas y traé sus recorridos para calcar; si acá falta una línea, es porque falta allá
+The city and its outskirts, as OpenStreetMap has them, and the lines missing there from the official open data of 2024 (La Plata, Junín, Paraná and Bariloche too). Choose lines and bring their routes to trace	La ciudad y el conurbano como están en OpenStreetMap, y las líneas que ahí faltan según los datos abiertos oficiales de 2024 (también La Plata, Junín, Paraná y Bariloche). Elige líneas y trae sus recorridos para trazar
 OpenStreetMap sent no lines. Try again in a minute	OpenStreetMap no mandó ninguna línea. Probá de nuevo en un minuto
 Try again	Probar de nuevo
 Bringing the list: it may take a minute or two	Trayendo la lista: puede tardar un minuto o dos
@@ -6887,3 +6887,17 @@ Of the lines OpenAgus knows	De las líneas que ya trae OpenAgus
 Choose a line	Elegí una línea
 Not known: paste its times	Esa no la trae: pegá sus horarios
 Buenos Aires and its outskirts, La Plata, Junín, Paraná, Bariloche and Mar del Plata are known. Any other can be pasted	Trae Buenos Aires y el conurbano, La Plata, Junín, Paraná, Bariloche y Mar del Plata. Cualquier otra se puede pegar
+Plants where the lanes shift for a station	Plantas donde el carril se corre para la estación
+The wedge between them and the cars is a planted strip, with a border of concrete and a guard of yellow timber	El hueco en punta entre el carril y los autos es un cantero, con borde de cemento y defensa de madera amarilla
+official	oficial
+OpenStreetMap lacks it: from the official open data of 2024, with its stops	Falta en OpenStreetMap: sale de los datos abiertos oficiales de 2024, con sus paradas
+Show the bus stops along them	Mostrar las paradas de colectivo del recorrido
+The line's own stops with their names; of a track without a line, those of every line on its streets. From the official open data of 2024	Las paradas de la propia línea con su nombre; si el track no es de una línea, las de todas las líneas de esas calles. De los datos abiertos oficiales de 2024
+Bus stops placed:	Paradas puestas:
+the line's own	de la propia línea
+of every line on its streets	de todas las líneas de esas calles
+Bus stops:	Paradas:
+On this map:	En este mapa:
+Put these stops on the map	Poner estas paradas en el mapa
+Of the model chosen in the Stops tool, each with its name, by the road next to it. Where the map has no road yet none is put; one step to undo	Del modelo elegido en la herramienta Paradas, cada una con su nombre, al costado de su calle. Donde el mapa todavía no tiene calle no se pone; se deshace en un paso
+Bus stops along the streets	Paradas de colectivo en las calles

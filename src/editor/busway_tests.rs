@@ -317,6 +317,16 @@ fn a_click_gives_the_lanes_and_a_station_brings_them() {
     look(&mut ed, &mut a, &d, "mb_estacion3", (270., 150.), 75., 0., 70.);
     assert!(stops(&ed).len() == 4 && far(&ed) && posts(&ed) == 2, "{:?} {} posts {:?}", stops(&ed), posts(&ed), files(&ed));
     joined(&ed, &mut a, &d, "given");
+    // the wedges where the lanes shift are planted: a joint each way from the junction, the leaves
+    // cut out
+    let planted = ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).filter(|o| is_own_junction(&o.file)).filter(|o| {
+        let sco = String::from_utf8_lossy(&std::fs::read(omsi_cfg::resolve_path(&d.join("content"), &o.file)).unwrap()).into_owned();
+        sco.contains("om_agapantos.png") && sco.contains("[matl_alpha]")
+    }).count();
+    assert_eq!(planted, 2);
+    look(&mut ed, &mut a, &d, "mb_cantero", (226., 143.), 13., 60., 16.);
+    look(&mut ed, &mut a, &d, "mb_cantero2", (232., 144.), 24., 20., 28.);
+    look(&mut ed, &mut a, &d, "mb_cantero3", (240., 150.), 45., 0., 65.);
     ed.undo();
     settle(&mut ed, &mut a);
     assert!(stops(&ed).is_empty() && lanes(&ed) == 0 && posts(&ed) == 0 && files(&ed) == was);
@@ -332,7 +342,7 @@ fn a_click_gives_the_lanes_and_a_station_brings_them() {
 fn an_old_corridor_is_dressed_anew() {
     use crate::busway::{Edge, Look, Words};
     let (mut ed, mut a, d) = six("bwdress");
-    let first = Look { edge: Edge::Kerb, words: Words::SoloBus, posts: false, across: false, ..Default::default() };
+    let first = Look { edge: Edge::Kerb, words: Words::SoloBus, posts: false, across: false, plants: false, ..Default::default() };
     assert!(serde_json::to_string(&first).unwrap().ends_with("\"keep\":true}"), "files made before keep their first line");
     ed.busway.look = first;
     corridor(&mut ed, &mut a, &d, 100.0, true);

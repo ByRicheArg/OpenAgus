@@ -23,6 +23,7 @@ mod corridor;
 pub mod chamfer;
 pub mod dead_end;
 pub(crate) mod gutter;
+mod planter;
 pub mod hump;
 pub mod median;
 pub mod corners;
@@ -2616,6 +2617,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         std::fs::write(&model_path, &x_text)?;
         let mut sco = String::new();
         let _ = write!(sco, "{}\n{rounded}\n[friendlyname]\nJunction {}\n\n[groups]\n1\nopenMapper\n\n[surface]\n\n[absheight]\n\n[mesh]\n{name}.x\n\n", opts.line(), &format!("{hash:016x}")[..6]);
+        sco.push_str(&planter::cut_out(&names));
         sco.push_str(&body);
         std::fs::write(&sco_path, omsi_cfg::encode_text(&sco.replace('\n', "\r\n")))?;
     }

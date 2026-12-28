@@ -392,6 +392,7 @@ impl App {
             self.zone.paint(&ctx, &self.ed, &self.cam, self.view);
             self.streets.paint(&ctx, &self.ed, &self.cam, self.view);
             self.facade.paint(&ctx, &self.ed, &self.cam, self.view);
+            self.trace.paint(&ctx, &self.ed, self.geo.georef(), &self.cam, self.view);
             crate::ui_guides::paint(&ctx, &self.ed, &self.cam, self.view);
             crate::ui_edit::paint_ruler(&ctx, &self.ed, &self.cam, self.view);
             crate::ruler_area::paint(&ctx, &self.ed, &self.cam, self.view);

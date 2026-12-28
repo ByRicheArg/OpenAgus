@@ -2100,6 +2100,7 @@ mod frame;
 mod grab;
 mod makers_junctions;
 mod keep_extras;
+mod gutter_tool;
 pub(crate) mod zebra_tool;
 mod junctions;
 pub mod bridges;
@@ -2182,6 +2183,8 @@ mod tight_tests;
 mod tour_tests;
 #[cfg(test)]
 mod zebra_tests;
+#[cfg(test)]
+mod gutter_tests;
 #[cfg(test)]
 mod landmark_tests;
 #[cfg(test)]

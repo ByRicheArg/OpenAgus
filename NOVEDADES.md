@@ -4,6 +4,15 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.8 - 2026-12-28
+
+### Badenes en las esquinas, por donde cruza el agua
+- **Un badén de hormigón** sigue la línea del cordón de una esquina a la otra y cruza la boca de la calle que entra de costado, con tierra y un hilo de agua en el medio.
+- **La calle baja de verdad ahí,** unos 4 centímetros: el colectivo lo siente al pasar.
+- **Se pone con un clic:** Carreteras, Cruces, «Agua en las esquinas». Hacé clic en la calle que cruza el agua. Otro clic lo quita.
+- **En todo el mapa de una vez:** «Todas las esquinas» los pone a lo largo de la calle principal de cada cruce. Las calles de tierra no llevan. Se deshace todo junto.
+- Funciona en los cruces dibujados a mano, en los que están muy juntos y en los del generador de calles.
+
 ## 0.9.7 - 2026-12-28
 
 ### Lomos de burro nuevos

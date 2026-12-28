@@ -4,6 +4,10 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.8 - 2026-12-28
+
+- Water channels at corners: concrete a little lower than the street, from kerb to kerb along the main street, across the mouths of those that come into it. One with a click on the street it crosses, or at every junction of the map at once; on every kind of junction.
+
 ## 0.9.7 - 2026-12-28
 
 - New speed humps: white bars and stop lines, a short round one, a rubber bump with posts, yellow studs; teeth on a raised crossing's ramps. Those on a map get the new look when it is opened.

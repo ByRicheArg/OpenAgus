@@ -33,6 +33,8 @@ pub enum Stuff {
     Surface(String),
     /// A tram's rails.
     Rail,
+    /// The channel the rain water crosses a street's mouth in.
+    Water,
 }
 
 /// A bus lane's and a cycle lane's surfaces.
@@ -64,6 +66,7 @@ impl Stuff {
             Stuff::Tint(c) => *c,
             Stuff::Surface(_) => [0.56, 0.5, 0.44, 1.0],
             Stuff::Rail => [0.42, 0.42, 0.45, 1.0],
+            Stuff::Water => [0.50, 0.49, 0.46, 1.0],
         }
     }
 }
@@ -381,6 +384,25 @@ impl Junction {
                 s += 1.0;
             }
         }
+        self.water(plan, out)
+    }
+
+    /// The channels the rain water crosses the arms' mouths in.
+    fn water(&self, plan: &Plan, mut out: Vec<Tri>) -> Vec<Tri> {
+        use crate::junction::gutter::{across, Side, Vert};
+        if self.ring.is_some() || !self.arms.iter().any(|a| a.gutter) || plan.arms.len() != self.arms.len() {
+            return out;
+        }
+        let sides: Vec<Side> = self.arms.iter().zip(&plan.arms).map(|(a, p)| Side { out: a.heading, left: a.at(p.reach, p.mouth_kerb.0), right: a.at(p.reach, p.mouth_kerb.1) }).collect();
+        for c in (0..sides.len()).filter(|n| self.arms[*n].gutter).filter_map(|n| across(&sides, n)) {
+            for b in c.bed() {
+                let p = [0, 1, 2, 3].map(|i| b[i].0);
+                quad(&mut out, p.map(|q| q.extend(self.rise(q) + PAINT_LIFT * 0.5)), [0, 1, 2, 3].map(|i| b[i].1), DVec3::Z, &Stuff::Water);
+            }
+            let shapes: Vec<(Vec<Vert>, Stuff)> = out.into_iter().map(|t| ((0..3).map(|i| (t.p[i], DVec3::Z, t.uv[i])).collect(), t.stuff)).collect();
+            let low = c.sink(shapes, |v| v.0.z <= self.rise(v.0.truncate()) + 0.04 && v.0.z > self.rise(v.0.truncate()) - 0.1);
+            out = low.into_iter().flat_map(|(q, stuff)| (1..q.len() - 1).map(move |n| Tri { p: [q[0].0, q[n].0, q[n + 1].0], uv: [q[0].2, q[n].2, q[n + 1].2], stuff: stuff.clone() }).collect::<Vec<_>>()).filter(|t| (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0]).length() > 1e-8).collect();
+        }
         out
     }
 
@@ -531,6 +553,7 @@ pub fn model(tris: &[Tri], asphalt: Option<&Path>) -> (openmapper_mesh::Model, V
             Stuff::Tint(c) => (format!("tint {:.2} {:.2} {:.2}", c[0], c[1], c[2]), None),
             Stuff::Surface(f) => (format!("surface {f}"), Some(PathBuf::from(f))),
             Stuff::Rail => ("rail".to_string(), None),
+            Stuff::Water => ("water".to_string(), water().map(Path::to_path_buf)),
         };
         let c = t.stuff.colour();
         let colour = if file.is_some() { [1.0, 1.0, 1.0, 1.0] } else { c };
@@ -540,6 +563,16 @@ pub fn model(tris: &[Tri], asphalt: Option<&Path>) -> (openmapper_mesh::Model, V
     }
     let model = openmapper_mesh::Model { parts: vec![openmapper_mesh::Part::new("junction", mesh)], materials };
     (model, files)
+}
+
+/// The channel's picture, drawn once, where it can be copied from.
+fn water() -> Option<&'static Path> {
+    static AT: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    AT.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("openagus-{}", std::process::id()));
+        crate::junction::gutter::keep(&dir).ok().map(|_| dir.join(crate::junction::gutter::FILE))
+    })
+    .as_deref()
 }
 
 #[cfg(test)]

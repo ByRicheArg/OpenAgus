@@ -35,6 +35,9 @@ pub struct Params {
     pub others_were: bool,
     /// The tool puts up traffic lights instead, a click a junction.
     pub lamps: bool,
+    /// The tool puts the rain water's channels across the streets at corners instead.
+    pub water: bool,
+    pub(crate) water_spot: Option<(crate::editor::zebra_tool::Spot, Option<(DVec3, DVec3)>)>,
     pub(crate) lamp_spot: Option<(TileKey, i64, DVec3, f64, bool)>,
     /// Under the mouse: a junction's arm, or a place in a street; and half its roadway (m).
     pub(crate) spot: Option<crate::editor::zebra_tool::Spot>,
@@ -52,6 +55,8 @@ pub enum Ask {
     Map(crate::editor::zebra_tool::Which, bool),
     /// Traffic lights at one junction.
     Lights(TileKey, i64, bool),
+    /// Water channels at all the map's corners, or none.
+    Water(bool),
 }
 
 /// How long the piece cut into the road is (m): the crossing in its middle, three metres

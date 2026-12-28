@@ -14,6 +14,8 @@ pub(super) struct Had {
     all: bool,
     /// Where those with one ended, and their way out.
     zebras: Vec<(DVec2, f64)>,
+    /// Those the rain water crosses.
+    water: Vec<(DVec2, f64)>,
     arms: Vec<(DVec2, f64)>,
 }
 
@@ -55,9 +57,10 @@ impl Editor {
             let Some((_, at, o)) = self.plate_options(id) else { continue };
             // (a crossing in the middle of a street, a hump, the end of a street: a piece of its own)
             let piece = o.mid_crossing || o.hump.is_some() || o.dead_end.is_some();
-            let arms = if o.lights || !o.crossings.is_empty() { self.plate_streets(assets, id) } else { Vec::new() };
+            let arms = if o.lights || !o.crossings.is_empty() || !o.gutters.is_empty() { self.plate_streets(assets, id) } else { Vec::new() };
             let zebras: Vec<_> = if piece { Vec::new() } else { arms.iter().filter(|a| o.crossing_at(a.1)).copied().collect() };
-            v.push(Had { id, at, lights: o.lights && !piece, look: o.look, all: arms.len() >= 3 && zebras.len() == arms.len(), zebras, arms });
+            let water: Vec<_> = if piece { Vec::new() } else { arms.iter().filter(|a| o.gutter_at(a.1)).copied().collect() };
+            v.push(Had { water, id, at, lights: o.lights && !piece, look: o.look, all: arms.len() >= 3 && zebras.len() == arms.len(), zebras, arms });
         }
         self.extras_were = Some(v);
     }
@@ -88,6 +91,7 @@ impl Editor {
             let every = (fresh && styles.iter().any(|s| s.crossings)) || (!fresh && of.iter().all(|h| h.all));
             for a in &arms {
                 if !o.crossing_at(a.1) && (every || of.iter().any(|h| h.zebras.iter().any(|z| same_arm(z, a)))) { o.crossings.push(a.1) }
+                if !o.gutter_at(a.1) && of.iter().any(|h| h.water.iter().any(|z| same_arm(z, a))) { o.gutters.push(a.1) }
             }
             if o != was {
                 self.junction_options.remove(&id);

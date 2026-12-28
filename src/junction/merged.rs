@@ -893,6 +893,8 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     }
     let zebras = super::zebra::walks(&plate.arms, &plate.lanes, opts, plan.as_ref(), &mut recs);
     super::zebra::paint(&mut mesh, &zebras, &medians.iter().flatten().collect::<Vec<_>>(), &tex_dir);
+    let water: Vec<super::gutter::Channel> = open.iter().enumerate().filter(|(n, _)| opts.gutter_at(geo[*n].out)).filter_map(|(n, (i, _))| water_across(&run, &bands, *i, geo[n].end.truncate())).collect();
+    super::gutter::lay(&mut mesh, &water, &tex_dir);
     let mut names = Vec::new();
     for t in &mesh.textures {
         let Some(p) = t else {
@@ -903,7 +905,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         names.push(if p.parent() != Some(tex_dir.as_path()) { place_texture(p, &tex_dir).unwrap_or(name) } else { name });
     }
     let x_text = mesh_x(&mesh, &names);
-    let mut head = format!("{}\n", Options { lights: opts.lights, crossings: opts.crossings.clone(), plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
+    let mut head = format!("{}\n", Options { lights: opts.lights, crossings: opts.crossings.clone(), gutters: opts.gutters.clone(), plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
     if rounded {
         head.push_str(super::ROUND_ENDS);
     }
@@ -955,6 +957,43 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         super::signals::stand(doc, content, id, &opts.look, &super::signals::mouths_of(&plate, p), &plate.arms, &plate.lanes, &super::signals::walks_of(&plate, p, &zebras), &|q| c2 + q, 0.0, doc.global.left_hand_traffic);
     }
     Ok(id)
+}
+
+/// Where the water crosses road `i` of a joint junction on the side its end `end` is on: along the
+/// kerb of the road it meets first from there.
+fn water_across(run: &[Line], bands: &[Band], i: usize, end: DVec2) -> Option<super::gutter::Channel> {
+    // (from the road's end in along it, to the first road that runs through)
+    let mine: Vec<DVec2> = { let v: Vec<DVec2> = bands[i].pts.iter().map(|p| p.0).collect(); if (v[0] - end).length() <= (v[v.len() - 1] - end).length() { v } else { v.into_iter().rev().collect() } };
+    let mut best: Option<(f64, usize, f64)> = None;
+    for (m, b) in bands.iter().enumerate().filter(|(m, _)| *m != i && run[*m].open == [true; 2]) {
+        for w in b.pts.windows(2) {
+            let long = (w[1].0 - w[0].0).length();
+            let mut gone = 0.0;
+            for q in mine.windows(2) {
+                // (a road that ends on it may stop a little short of its middle)
+                let (d, l) = ((q[1] - q[0]).normalize_or_zero(), (q[1] - q[0]).length());
+                let (a, c) = (w[1].0 - w[0].0, d * (l + 3.0));
+                let den = a.perp_dot(c);
+                if den.abs() > 1e-9 {
+                    let (s, t) = ((q[0] - w[0].0).perp_dot(c) / den, (q[0] - w[0].0).perp_dot(a) / den);
+                    if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) && best.is_none_or(|x| gone + t * (l + 3.0) < x.0) {
+                        best = Some((gone + t * (l + 3.0), m, w[0].2 + s * long));
+                    }
+                }
+                gone += l;
+            }
+        }
+    }
+    let (_, m, s) = best?;
+    let b = &bands[m];
+    let (p, h) = station(&run[m].segs, s);
+    let side = if (end - p).dot(roads::right(h)) > 0.0 { 1.0 } else { -1.0 };
+    let edge = if side > 0.0 { b.right } else { -b.left };
+    let reach = (bands[i].right + bands[i].left) * 0.5 + 6.5;
+    let (from, to) = ((s - reach).max(0.0), (s + reach).min(b.len));
+    let n = ((to - from) / 1.5).ceil().max(1.0) as usize;
+    let kerb: Vec<DVec2> = (0..=n).map(|k| { let (p, h) = station(&run[m].segs, from + (to - from) * k as f64 / n as f64); p + roads::right(h) * edge }).collect();
+    super::gutter::Channel::by_kerb(&kerb, side)
 }
 
 /// A line without the last `off` metres at its end `e`, where a turning lane lies: up to the

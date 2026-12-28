@@ -6823,3 +6823,14 @@ Yellow studs	Tachas amarillas (tortugas)
 Speed humps made again with their new look	Lomos de burro rehechos con el modelo nuevo
 The last time this map did not finish loading: now only the 9 tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it	La última vez este mapa no terminó de cargar: ahora se cargan solo los 9 tiles alrededor de la cámara, y más a medida que te movés. Se cambia en Ver > Tiles cargados a la vez
 A big map: the {} tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it	Mapa grande: se cargan los {} tiles alrededor de la cámara, y más a medida que te movés. Se cambia en Ver > Tiles cargados a la vez
+Water at the corners	Agua en las esquinas (badén)
+Click on the street it crosses	Clic en la calle que cruza
+Click at a junction, on the street the water crosses	Hacé clic en un cruce, sobre la calle que cruza el agua
+The water does not cross this street here: click on the street that comes in from the side	Acá el agua no cruza: hacé clic en la calle que entra de costado
+Water channels at corners	Badenes en las esquinas
+This junction cannot be made again with it	Este cruce no se puede rehacer con el badén
+Water channel taken away	Badén quitado
+Water channel put in: click it again to take it away	Badén puesto: otro clic lo quita
+At a corner, click on the street the rain water crosses: a channel of concrete goes from kerb to kerb, a little lower than the street. Click again to take it away.	En una esquina, hacé clic en la calle que cruza el agua de lluvia: queda un badén de hormigón de cordón a cordón, un poco más bajo que la calle. Otro clic lo quita.
+All the corners	Todas las esquinas
+At every junction the water runs along the main street and crosses those that come into it. Earth streets get none. One undo takes them all away	En cada cruce el agua sigue la calle principal y cruza las que entran. Las calles de tierra no llevan. Con deshacer se quitan todos juntos

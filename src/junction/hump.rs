@@ -222,7 +222,7 @@ impl Hump {
                 mesh.tris.push((idx, mat));
                 continue;
             }
-            for piece in sliced(&corners, d, &cuts).iter().flat_map(|p| sliced(p, r, &across)) {
+            for piece in sliced(&corners, DVec2::ZERO, d, &cuts).iter().flat_map(|p| sliced(p, DVec2::ZERO, r, &across)) {
                 let first = mesh.verts.len();
                 for c in &piece {
                     let (s, x) = (along(c.0), aside(c.0));
@@ -376,12 +376,12 @@ fn lay_picture(mesh: &mut Mesh, from: usize, d: DVec2, r: DVec2, per: f64) {
     }
 }
 
-/// A flat shape cut in pieces at `cuts` along `dir`.
-fn sliced(poly: &[Vert], dir: DVec2, cuts: &[f64]) -> Vec<Vec<Vert>> {
+/// A flat shape cut in pieces at `cuts` from `from` along `dir`.
+pub(super) fn sliced(poly: &[Vert], from: DVec2, dir: DVec2, cuts: &[f64]) -> Vec<Vec<Vert>> {
     if cuts.is_empty() {
         return vec![poly.to_vec()];
     }
-    let at = |p: DVec3| p.truncate().dot(dir);
+    let at = |p: DVec3| (p.truncate() - from).dot(dir);
     let (lo, hi) = poly.iter().fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(at(c.0)), b.max(at(c.0))));
     // (one that stands along the cuts, a kerb's face, is in one piece)
     if hi - lo < 1e-3 {
@@ -392,10 +392,10 @@ fn sliced(poly: &[Vert], dir: DVec2, cuts: &[f64]) -> Vec<Vec<Vert>> {
         .filter_map(|k| {
             let mut p = poly.to_vec();
             if k > 0 {
-                p = signals::clip(&p, DVec2::ZERO, dir, cuts[k - 1], true);
+                p = signals::clip(&p, from, dir, cuts[k - 1], true);
             }
             if k < cuts.len() && p.len() >= 3 {
-                p = signals::clip(&p, DVec2::ZERO, dir, cuts[k], false);
+                p = signals::clip(&p, from, dir, cuts[k], false);
             }
             (p.len() >= 3).then_some(p)
         })

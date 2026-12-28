@@ -31,18 +31,18 @@ pub enum Which {
 }
 
 impl Editor {
-    fn zebra_plates(&self) -> Vec<(TileKey, i64, String, DVec2)> {
+    pub(super) fn zebra_plates(&self) -> Vec<(TileKey, i64, String, DVec2)> {
         let Some(doc) = self.doc.as_ref() else { return Vec::new() };
         doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file) || crate::cjunction::is_creator_object(&o.file)).map(move |o| (*k, o.id, o.file.clone(), tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])))).collect()
     }
 
-    fn zebra_options(&self, id: i64, file: &str) -> crate::junction::Options {
+    pub(super) fn zebra_options(&self, id: i64, file: &str) -> crate::junction::Options {
         let read = || self.content_dir.as_ref().map(|c| crate::junction::Options::read(&omsi_cfg::resolve_path(c, file))).unwrap_or_default();
         self.junction_options.get(&id).cloned().unwrap_or_else(read)
     }
 
     /// Half the roadway of the street that ends at `e` (m).
-    fn zebra_half(&self, assets: &mut Assets, e: DVec2) -> Option<f64> {
+    pub(super) fn zebra_half(&self, assets: &mut Assets, e: DVec2) -> Option<f64> {
         let doc = self.doc.as_ref()?;
         let (k, id, _) = selection::free_end_at(doc, e)?;
         Some(crate::crossing_insert::carriageway(&*assets.spline_wait(&doc.spline(k, id)?.file, 2000)?) / 2.0)
@@ -80,6 +80,7 @@ impl Editor {
 
     /// The tool's click.
     pub fn zebra_click(&mut self, assets: &mut Assets) {
+        if self.insert_crossing.water { return self.gutter_click(assets) }
         if self.insert_crossing.lamps { return self.lights_click(assets) }
         let Some(c) = self.cursor else { return };
         let Some(s) = self.zebra_spot(assets, c.truncate()) else { return self.insert_crossing_click(assets) };
@@ -132,6 +133,7 @@ impl Editor {
             Some(Ask::Arm(k, id, out, on)) => self.set_maker_zebra(assets, k, id, out, on),
             Some(Ask::Map(which, on)) => { self.zebras_everywhere(assets, which, on); }
             Some(Ask::Lights(k, id, on)) => { self.set_lights(assets, k, id, on); }
+            Some(Ask::Water(on)) => { self.gutters_everywhere(assets, on); }
             None => {}
         }
     }
@@ -199,6 +201,12 @@ impl Editor {
 
     /// Where a click would put one, or what it would take away.
     pub(super) fn plan_zebra(&mut self, assets: &mut Assets) {
+        self.insert_crossing.water_spot = if self.insert_crossing.water { self.cursor.and_then(|c| self.gutter_spot(assets, c.truncate())) } else { None };
+        if self.insert_crossing.water {
+            (self.insert_crossing.spot, self.insert_crossing.street, self.insert_crossing.lamp_spot) = (None, None, None);
+            self.insert_crossing.half = self.insert_crossing.water_spot.and_then(|s| self.zebra_half(assets, s.0.end.truncate())).unwrap_or(3.0);
+            return;
+        }
         self.insert_crossing.lamp_spot = if self.insert_crossing.lamps { self.cursor.and_then(|c| self.lights_spot(assets, c.truncate())) } else { None };
         if self.insert_crossing.lamps {
             (self.insert_crossing.spot, self.insert_crossing.street) = (None, None);
@@ -217,6 +225,7 @@ impl Editor {
     }
 
     pub(super) fn zebra_extras(&self, x: &mut FrameExtras, cam: &crate::camera::Camera, w: f32) {
+        if self.insert_crossing.water { return self.gutter_extras(x, cam, w) }
         if let Some((_, _, at, r, on)) = self.insert_crossing.lamp_spot.filter(|_| self.insert_crossing.lamps) {
             let color = if on { [1.0, 0.4, 0.4, 0.95] } else { [0.45, 0.95, 0.5, 0.95] };
             let p = |i: usize| at + (roads::dir(i as f64 * 7.5) * r).extend(0.3);
@@ -241,7 +250,7 @@ impl Editor {
 }
 
 /// Whether a street is paved: nobody paints a crossing on earth.
-fn paved(assets: &mut Assets, file: &str) -> bool {
+pub(super) fn paved(assets: &mut Assets, file: &str) -> bool {
     let words = ["dirt", "tierra", "gravel", "erde", "sandweg", "dreck", "earth"];
     let bare = |t: &str| { let t = t.to_lowercase(); words.iter().any(|w| t.contains(w)) };
     if bare(file.rsplit(['\\', '/']).next().unwrap_or(file)) { return false }

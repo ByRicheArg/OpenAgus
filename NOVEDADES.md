@@ -4,6 +4,17 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.10 - 2026-12-28
+
+### Horarios reales de los colectivos
+- **377 líneas con su horario real,** ramal por ramal, ida y vuelta: días hábiles, sábados y domingos. Están las de Capital y el conurbano (nacionales, provinciales y municipales), La Plata, Junín, Paraná, Bariloche y Mar del Plata.
+- **Vos elegís:** en «Líneas y horario», «Recorridos y horas», ahora podés poner **el real** o **el generado por OpenAgus**.
+- **El real:** si tu línea se llama 236, ya te propone sus ramales y elige el que va entre las puntas de tu recorrido. «Armar el horario» reparte las salidas entre los coches que hacen falta, cada uno va y vuelve con su descanso.
+- **El generado:** un coche cada tantos minutos, desde y hasta la hora que quieras. También podés seguir armando cada coche a mano, como antes.
+- **Si tu mapa empieza a mitad de camino,** le decís cuántos minutos después de la cabecera pasa por la primera parada.
+- **¿No está tu línea?** Copiá la tabla de horarios de una página o un PDF y pegala: OpenAgus la entiende.
+- **De dónde salen:** de los datos abiertos oficiales de colectivos (verano y otoño de 2024), y más nuevos para la 1, 166, 174, 181 y 236. Cada ramal dice su fuente. Una línea puede haber cambiado desde entonces.
+
 ## 0.9.9 - 2026-12-28
 
 ### Metrobus: el carril con un clic, como en Juan B. Justo

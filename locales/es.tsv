@@ -6857,3 +6857,33 @@ Yellow posts	Postes amarillos
 One where each row of blocks begins, and a row of them between the two lanes at a station	Uno donde empieza cada fila de bloques, y una fila entre los dos carriles en las estaciones
 The concrete goes on through the junctions	El hormigón sigue de largo en las bocacalles
 With broken yellow lines, as on Juan B. Justo	Con las líneas amarillas cortadas, como en Juan B. Justo
+Weekdays	Días hábiles
+Sunday and holidays	Domingo y feriados
+Timetable of the line	Horario de la línea
+The real one	El real
+Made by OpenAgus	Generado por OpenAgus
+As the line really runs: at each hour, every so many minutes, on weekdays, Saturdays and Sundays	Como anda la línea de verdad: según la hora, cada tantos minutos, en días hábiles, sábados y domingos
+A bus every so many minutes, or each bus by hand below	Un coche cada tantos minutos, o cada coche a mano acá abajo
+Make the timetable	Armar el horario
+It is put into the line's tours in place of those it has, each bus back and forth	Reemplaza las salidas que tiene la línea; cada coche va y vuelve
+buses at once	coches a la vez
+(in place of the tours below)	(reemplaza las de abajo)
+Paste another	Pegar otro
+Source:	Fuente:
+Copy the table of a page or a document and paste it here: rows such as 06:00–16:30 every 7 min, or the departures one by one. If it has both ways, one after the other.	Copiá la tabla de una página o un documento y pegala acá: renglones como 06:00–16:30 cada 7 min, o las salidas una por una. Si están los dos sentidos, uno después del otro.
+Look for it on the web	Buscarlo en internet
+No times were found in that text	No encontré horarios en ese texto
+A bus every	Un coche cada
+There	Ida
+Back	Vuelta
+(not on this map)	(no está en este mapa)
+How long the trip takes on this map, and the line's own whole one	Cuánto dura el viaje en este mapa, y el viaje entero de la línea
+Where the map begins along the way: how long after leaving its terminal the bus is at the trip's first stop	Si tu mapa empieza a mitad de camino: cuántos minutos después de salir de la cabecera pasa por la primera parada
+Rest at each end, at least	Descanso en cada punta, al menos
+The trips last as long as the real ones	Que el viaje dure lo mismo que el real
+Its timetable…	Su horario…
+The line's real one, or one made here	El real de la línea, o uno generado acá
+Of the lines OpenAgus knows	De las líneas que ya trae OpenAgus
+Choose a line	Elegí una línea
+Not known: paste its times	Esa no la trae: pegá sus horarios
+Buenos Aires and its outskirts, La Plata, Junín, Paraná, Bariloche and Mar del Plata are known. Any other can be pasted	Trae Buenos Aires y el conurbano, La Plata, Junín, Paraná, Bariloche y Mar del Plata. Cualquier otra se puede pegar

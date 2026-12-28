@@ -23,6 +23,7 @@ use crate::timetable::{self, clock, Timetable, ALL_DAYS};
 use crate::ui::Action;
 use crate::theme::pal;
 
+mod real;
 mod times;
 mod trips;
 mod way;
@@ -95,6 +96,8 @@ pub struct TimetableUi {
     trip_filter: String,
     /// The trip's time profile shown (its place in the list).
     profile: usize,
+    /// Where the line's timetable comes from.
+    source: real::Source,
 }
 
 fn lower(s: &str) -> String {
@@ -621,6 +624,8 @@ impl TimetableUi {
             ui.label(RichText::new(tr("A tour is one bus's day: the trips it drives, one after the other, and when each leaves.", "Выход: день одного автобуса: рейсы, которые он едет друг за другом, и время отправления каждого.")).small().color(pal().text_dim));
             self.holidays_panel(ui, &mut doc.timetable);
             ui.add_space(4.0);
+            self.source_section(ui, doc, li, &trips);
+            ui.add_space(4.0);
             self.tours_panel(ui, doc, li, &trips);
             return;
         }
@@ -653,6 +658,11 @@ impl TimetableUi {
                     t.terminus = terminus;
                 }
                 self.select_trip(Some(name));
+            }
+            // (its trips there, the timetable is next)
+            if doc.timetable.lines[li].tours.is_empty() && trips.iter().any(|t| doc.timetable.trip(t).is_some_and(|t| t.stations.len() >= 2)) && ui.button(icons::labelled(Icon::Schedule, tr("Its timetable…", "Its timetable…"))).on_hover_text(tr("The line's real one, or one made here", "The line's real one, or one made here")).clicked() {
+                self.tours_tab = true;
+                self.picking = false;
             }
         });
         if let Some(t) = self.trip.clone() {

@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.10 - 2026-12-28
+
+- Real timetables of bus lines (Lines and timetable, Tours and times): 377 lines of Buenos Aires and its outskirts, La Plata, Junín, Paraná, Bariloche and Mar del Plata, by branch, way and kind of day, from their published timetables (`tools/horarios/armar.py`). A line's own is proposed by its number and the ends of its trips; its departures are put into as many tours as they need, each bus back and forth with a rest at the ends. Those of any other line are read from a table pasted.
+- Or a timetable made evenly: a bus every so many minutes, from one hour to another.
+
 ## 0.9.9 - 2026-12-28
 
 - Bus lanes in the middle of a street with a click (Roads, Stops), and taken away with another: a block or the whole avenue. A station put on a street without them brings them along, in one undo step.

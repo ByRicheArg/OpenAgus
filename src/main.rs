@@ -129,6 +129,7 @@ mod signals;
 mod signal_route_finder;
 mod parking_check;
 mod rail_check;
+mod real_times;
 mod tile_revert;
 mod contours;
 mod signal_conflicts;

@@ -317,6 +317,7 @@ impl Renderer {
             solid_buf: None,
             overlay_depth_pipeline,
             overlay_depth_buf: None,
+            underlay_buf: None,
             terrain_index,
             terrain_index_count: idx.len() as u32,
             tiles: HashMap::new(),

@@ -138,13 +138,13 @@ impl Editor {
         let p = start.pos.truncate();
         if fixed && self.road_bends.is_empty() {
             let d = roads::dir(start.heading);
-            return p + d * (q - p).dot(d).max(1.0);
+            return self.on_lines_along(p, d, p + d * (q - p).dot(d).max(1.0));
         }
         if self.snap_angle && self.road_bends.is_empty() {
-            let d = q - p;
-            return p + roads::dir(snap_deg(roads::heading_of(d), self.angle_step)) * d.length();
+            let dir = roads::dir(snap_deg(roads::heading_of(q - p), self.angle_step));
+            return self.on_lines_along(p, dir, p + dir * (q - p).length());
         }
-        q
+        self.on_lines(q)
     }
 
     /// The road for the mode in force from its start to `target`. `None`: the usual way.
@@ -268,7 +268,9 @@ impl Editor {
         };
         let Some(c) = self.cursor else { return };
         if self.grid_pts.is_empty() {
-            self.grid_pts.push(self.snap_point(c.truncate()));
+            let first = self.grid_pts.is_empty();
+            let q = self.snap_point(c.truncate());
+            self.grid_pts.push(if first { self.on_lines(q) } else { q });
             return;
         }
         let Some((along, across)) = self.grid_plan() else { return };

@@ -392,6 +392,8 @@ pub(super) fn road_settings(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor
     crate::ui_multispline::tool_options(ui, ed, lib, &mut st.multi_look);
     check(ui, &mut ed.keep_drawing, tr("Go on drawing from the end of the road just built", "Продолжать рисовать с конца построенной дороги"));
     check(ui, &mut ed.snap_roads, tr("Join road ends, roads and junction pieces near the cursor", "Пристыковывать к концам дорог, дорогам и деталям перекрёстков у курсора"));
+    if check(ui, &mut ed.draw_guides, tr("White guides while drawing", "White guides while drawing")).on_hover_text(tr("The corners of the curve, how long each stretch is, the angles and the slope, over the map", "The corners of the curve, how long each stretch is, the angles and the slope, over the map")).changed() { ed.replan = true }
+    if check(ui, &mut ed.snap_lines, tr("Line up with other roads", "Line up with other roads")).on_hover_text(tr("The cursor holds to the line of another road run on past its end, or square to it there (a thin dashed line). Ctrl: not now", "The cursor holds to the line of another road run on past its end, or square to it there (a thin dashed line). Ctrl: not now")).changed() { ed.replan = true }
     ui.label(RichText::new(tr("Hold Ctrl while drawing to join nothing. Cables, fences and footpaths never join roads or junctions.", "Удерживайте Ctrl при рисовании, чтобы ничего не присоединять. Кабели, заборы и тропы никогда не присоединяются к дорогам и перекрёсткам.")).small().color(pal().text_dim));
     check(ui, &mut ed.auto_junctions, tr("Make junctions where roads meet", "Делать перекрёстки, где дороги встречаются"));
     ui.add_enabled_ui(ed.auto_junctions, |ui| {

@@ -810,6 +810,7 @@ fn settings(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library,
             ui.add_space(2.0);
             switch_row(ui, &mut ed.show_ways, tr("Show the way the cars go", "Show the way the cars go"));
             switch_row(ui, &mut ed.snap_roads, tr("Join other roads", "Join other roads"));
+            if switch_row(ui, &mut ed.draw_guides, tr("White guides while drawing", "White guides while drawing")).changed() | switch_row(ui, &mut ed.snap_lines, tr("Line up with other roads", "Line up with other roads")).changed() { ed.replan = true }
             switch_row(ui, &mut ed.auto_junctions, tr("Make junctions where roads meet", "Делать перекрёстки, где дороги встречаются"));
             switch_row(ui, &mut ed.follow_ground, tr("Shape the ground under the road", "Подгонять землю под дорогу"));
             switch_row(ui, &mut ed.keep_drawing, tr("Go on from the end of the last one", "Go on from the end of the last one"));

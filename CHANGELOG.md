@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.6 - 2026-12-28
+
+- White guides while a road is drawn, after Cities: Skylines II: the corners of a curve with dashed legs, their lengths and angles, the whole length and slope, the angles to the roads it starts from or comes to, the ground it takes in blue, the sides of a grid.
+- The cursor holds to the line of another road run on past its end, or square to it there (Ctrl: not now). Both can be switched off in the Roads panel.
+
 ## 0.9.5 - 2026-12-28
 
 - Multiplayer: a map of 144 tiles and 2500 buildings comes in 5 s instead of 88 (two editors on one machine), and the editor no longer stands still meanwhile: only what came is read, not everything in its folder; the houses' pictures are made on each computer from the program's own; files are read and packed by a thread of the host's own; folders' lists are read once. A bar shows how much is to come.

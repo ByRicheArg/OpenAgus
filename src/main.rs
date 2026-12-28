@@ -91,6 +91,7 @@ mod zone;
 mod facade;
 mod ui_facade;
 mod ui_area;
+mod ui_guides;
 mod ui_streets;
 mod ui_zone;
 #[cfg(test)]

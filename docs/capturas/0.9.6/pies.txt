@@ -1,0 +1,5 @@
+01-curva-simple.jpg	Curva simple: los dos tramos, el ángulo, el largo total y la pendiente
+02-llegar-a-otra-calle.jpg	Al salir de una calle y llegar a otra se ve el ángulo de cada lado
+03-curva-doble-en-subida.jpg	Curva doble en subida, con su sombra en el piso
+04-alinear.jpg	El cursor pegado a la prolongación de otra calle
+05-cuadras.jpg	La cuadrícula, con lo que mide cada lado

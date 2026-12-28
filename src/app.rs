@@ -356,6 +356,7 @@ impl App {
         // OPENMAPPER_QUICK=1: the top bar's Customize window open (checks without a person)
         app.ui.quick_edit.open = std::env::var_os("OPENMAPPER_QUICK").is_some();
         app.ed.apply_plant_settings(&app.prefs.plant);
+        app.ed.snap_lines = true;
         app.collab.open = std::env::var_os("OPENMAPPER_MULTIPLAYER").is_some();
         // OPENMAPPER_HELP=1: Help > Controls open (checks of the keys without a person at the
         // screen); OPENMAPPER_KEYS=mapper|omsi|blender: that set of keys (and OMSI 2's mouse)

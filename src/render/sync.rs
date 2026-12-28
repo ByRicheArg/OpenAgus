@@ -657,6 +657,7 @@ impl Renderer {
         self.overlay_buf = upload(&extras.overlay, "overlay");
         self.solid_buf = upload(&extras.solid, "solid");
         self.overlay_depth_buf = upload(&extras.overlay_depth, "overlay with depth");
+        self.underlay_buf = upload(&extras.underlay, "underlay");
         self.profile.add("sync.upload", profile::ms(t));
         t = std::time::Instant::now();
         // materials of everything that will be drawn (when something new is there to draw)

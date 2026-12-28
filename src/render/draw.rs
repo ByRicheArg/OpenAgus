@@ -248,6 +248,11 @@ impl Renderer {
                 pass.draw(0..3, 0..1);
             }
         }
+        if let Some((b, n)) = &self.underlay_buf {
+            pass.set_pipeline(&self.overlay_depth_pipeline);
+            pass.set_vertex_buffer(0, b.slice(..));
+            pass.draw(0..*n, 0..1);
+        }
         // the road being drawn, see-through over the ground
         if !self.ghost_spline_meshes.is_empty() {
             pass.set_pipeline(&self.ghost_pipeline);

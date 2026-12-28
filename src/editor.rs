@@ -798,6 +798,12 @@ pub struct Editor {
     /// A road drawn near another's end or middle, or a junction piece's helper, joins it
     /// (off: roads are drawn exactly where clicked).
     pub snap_roads: bool,
+    /// The white guides over the map while a road is drawn, and the cursor held to other roads'
+    /// lines run on past their ends.
+    pub draw_guides: bool,
+    pub snap_lines: bool,
+    guides: guides::Guides,
+    lines_near: Vec<guides::Run>,
     /// After a road is built the next one starts at its end (off: each road is drawn with
     /// two fresh clicks).
     pub keep_drawing: bool,
@@ -1118,6 +1124,11 @@ impl Default for Editor {
             auto_terrain: true,
             auto_switches: true,
             snap_roads: true,
+            draw_guides: true,
+            // (on in the program: what draws by exact places is not to be moved)
+            snap_lines: false,
+            guides: Default::default(),
+            lines_near: Vec::new(),
             keep_drawing: false,
             road_styles: Default::default(),
             content_dir: None,
@@ -2134,6 +2145,7 @@ mod ring;
 mod road_edits;
 pub(crate) mod nodes;
 mod replan;
+pub mod guides;
 mod road_links;
 mod road_modes;
 pub use road_modes::RoadMode;
@@ -2188,6 +2200,8 @@ mod light_tests;
 mod node_tests;
 #[cfg(test)]
 mod road_modes_tests;
+#[cfg(test)]
+mod guides_tests;
 #[cfg(test)]
 mod slip_tests;
 #[cfg(test)]

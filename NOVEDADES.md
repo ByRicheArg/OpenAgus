@@ -4,6 +4,21 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.6 - 2026-12-28
+
+### Guías blancas al dibujar calles, como en Cities: Skylines 2
+- **En las curvas** se ven los puntos por donde dobla la calle, unidos con líneas punteadas, con el largo de cada tramo y el ángulo.
+- **El largo total y la pendiente** aparecen en el medio de la calle, sobre el mapa.
+- **Al salir de otra calle o llegar a una,** una línea blanca la sigue y se ve el ángulo de cada lado. Si es de 90° se dibuja una escuadra.
+- **Alinear con otras calles:** cerca de la prolongación de una calle, o a escuadra con su punta, el cursor se pega solo y aparece una línea fina con la distancia. Con Ctrl no se pega.
+- **El lugar que va a ocupar la calle** se marca en azul: a los costados si va por el piso, y como sombra abajo si va en altura.
+- **En la cuadrícula** se ve cuánto mide cada lado.
+- Se apagan por separado en el panel de calles: «Guías blancas al dibujar» y «Alinear con otras calles».
+
+### A tener en cuenta
+- La calle que estás dibujando ahora se ve celeste en vez de verde. El círculo verde sigue marcando dónde se va a hacer el cruce.
+- Si al dibujar el cursor se pega donde no querés, mantené Ctrl o apagá «Alinear con otras calles».
+
 ## 0.9.5 - 2026-12-28
 
 ### El multijugador ya no cuelga el editor

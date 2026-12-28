@@ -390,8 +390,10 @@ impl Editor {
     }
 
     pub(super) fn plan_road(&mut self, assets: &mut Assets) {
+        self.find_lines(assets);
         self.plan_road_flat(assets);
         self.plan_heights(assets);
+        self.plan_guides(assets);
     }
 
     fn plan_road_flat(&mut self, assets: &mut Assets) {
@@ -495,13 +497,24 @@ impl Editor {
             match (snap.is_some(), surface) {
                 (true, _) => c.truncate(),
                 (false, Some(q)) => q.truncate(),
-                (false, None) => self.snap_point(c.truncate()),
+                (false, None) => {
+                    let q = self.snap_point(c.truncate());
+                    // (a way that is kept to whole steps, or to the road it goes on from, meets
+                    // another road's line where it crosses it: below)
+                    let kept = !fixed && self.snap_angle && self.road_bends.is_empty() || fixed && self.drawing_mode() == RoadMode::Straight;
+                    if kept { q } else { self.on_lines(q) }
+                }
             }
         };
         // a straight from a free start: its heading to whole steps
         if !fixed && snap.is_none() && surface.is_none() && self.snap_angle && self.road_bends.is_empty() {
             let d = target - start.pos.truncate();
-            target = start.pos.truncate() + roads::dir(snap_deg(roads::heading_of(d), self.angle_step)) * d.length();
+            let dir = roads::dir(snap_deg(roads::heading_of(d), self.angle_step));
+            target = self.on_lines_along(start.pos.truncate(), dir, start.pos.truncate() + dir * d.length());
+        } else if fixed && snap.is_none() && surface.is_none() && self.drawing_mode() == RoadMode::Straight {
+            let dir = roads::dir(start.heading);
+            let on = start.pos.truncate() + dir * (target - start.pos.truncate()).dot(dir).max(0.0);
+            target = self.on_lines_along(start.pos.truncate(), dir, on);
         }
         let mut end_anchor = if laid_on.is_some() { None } else { snap };
         // into a junction plate: it is cut back to the edge and becomes an arm. Aimed at the
@@ -643,7 +656,7 @@ impl Editor {
                     let (q, z) = match on_face {
                         Some(q) => (q.truncate(), q.z),
                         None => {
-                            let q = self.snap_point(c.truncate());
+                            let q = self.on_lines(self.snap_point(c.truncate()));
                             (q, self.doc.as_ref().map(|d| d.ground(q)).unwrap_or(c.z) + if self.is_raised(assets, None) { self.bridges.raise } else { 0.0 })
                         }
                     };
@@ -784,6 +797,7 @@ impl Editor {
             }
         }
         self.road_plan = None;
+        self.guides = Default::default();
     }
 
     /// Where a road was drawn on from the end of another of a different width (`ends`: the

@@ -215,6 +215,8 @@ pub struct FrameExtras {
     pub solid: Vec<OverlayPoint>,
     /// Like `overlay`, but hidden by what is in front: its edges and vertices.
     pub overlay_depth: Vec<OverlayPoint>,
+    /// The same, under the roads being drawn (the ground they take).
+    pub underlay: Vec<OverlayPoint>,
     /// Contour lines over the terrain: spacing (0: none), colour band on, lowest and highest
     /// height (`contours::Contours::uniform`).
     pub contours: [f32; 4],
@@ -459,6 +461,7 @@ pub struct Renderer {
     solid_buf: Option<(wgpu::Buffer, u32)>,
     overlay_depth_pipeline: wgpu::RenderPipeline,
     overlay_depth_buf: Option<(wgpu::Buffer, u32)>,
+    underlay_buf: Option<(wgpu::Buffer, u32)>,
     terrain_index: wgpu::Buffer,
     terrain_index_count: u32,
     tiles: HashMap<TileKey, GpuTile>,

@@ -513,7 +513,7 @@ impl Editor {
                         let slope = (zb - za) / g.length.max(0.1) * 100.0;
                         let mut s = piece_spline(rel, &g, &[(za, slope), (zb, slope)], 0, DVec2::ZERO);
                         s.pos[2] += 0.05;
-                        x.ghost_splines.push((rel.clone(), s, [0.35, 0.85, 0.45, 0.3]));
+                        x.ghost_splines.push((rel.clone(), s, if self.draw_guides { [0.35, 0.70, 1.0, 0.18] } else { [0.35, 0.85, 0.45, 0.3] }));
                     }
                     if self.drawing_mode() == RoadMode::Replace {
                         for (k, id) in self.swap.seen.iter().flat_map(|s| s.pieces.iter().copied()) {
@@ -528,7 +528,8 @@ impl Editor {
                     }
                 }
                 // the corners of a curve clicked so far
-                for b in &self.road_bends {
+                self.guide_shapes(&mut x, cam);
+                for b in self.road_bends.iter().filter(|_| !self.draw_guides) {
                     disc(&mut x.overlay, cam, b.extend(doc.ground(*b)), dw * 3.0, GREEN);
                 }
                 if let Some(rel) = &self.road_type {
@@ -567,10 +568,10 @@ impl Editor {
                             for j in 0..n {
                                 let a = shown.point_at(s.length * j as f64 / n as f64);
                                 let b = shown.point_at(s.length * (j + 1) as f64 / n as f64);
-                                line(&mut x.overlay, cam, a + DVec3::Z * 0.3, b + DVec3::Z * 0.3, w * 0.6, [1.0, 1.0, 1.0, 0.5]);
+                                if !self.draw_guides { line(&mut x.overlay, cam, a + DVec3::Z * 0.3, b + DVec3::Z * 0.3, w * 0.6, [1.0, 1.0, 1.0, 0.5]) }
                             }
                             s.pos[2] += 0.02;
-                            x.ghost_splines.push((rel.clone(), s, [0.35, 0.85, 0.45, 0.25]));
+                            x.ghost_splines.push((rel.clone(), s, if self.draw_guides { [0.35, 0.70, 1.0, 0.18] } else { [0.35, 0.85, 0.45, 0.25] }));
                         }
                         if total > 1.0 {
                             let _ = total;
@@ -580,7 +581,9 @@ impl Editor {
                 // the junctions a click would make: green one by one, yellow those made one
                 if self.auto_junctions && !self.drawing_paths() && self.joins(assets) {
                     for g in self.junctions_ahead(assets) {
-                        let colour = if g.len() > 1 { [1.0, 0.8, 0.2, 0.9] } else { [0.35, 0.95, 0.5, 0.9] };
+                        // (paler among the white guides, whose angles stand on the same place)
+                        let strong = if self.draw_guides && g.len() == 1 { 0.4 } else { 0.9 };
+                        let colour = if g.len() > 1 { [1.0, 0.8, 0.2, strong] } else { [0.35, 0.95, 0.5, strong] };
                         for (p, r) in &g {
                             // (the outline of the whole: no line inside another's circle)
                             let on = |i: usize| { let q = p.truncate() + roads::dir(i as f64 * 10.0) * *r; (q, g.iter().any(|o| (o.0 - *p).length() > 0.01 && (o.0.truncate() - q).length() < o.1 - 0.05)) };
@@ -593,7 +596,7 @@ impl Editor {
                         }
                     }
                 }
-                if let Some((s, _)) = &self.road_start {
+                if let Some((s, _)) = self.road_start.as_ref().filter(|_| !self.draw_guides) {
                     disc(&mut x.overlay, cam, s.pos, dw * 1.5, GREEN);
                 }
                 // free ends near the camera, so the user sees where roads connect (not those
@@ -637,11 +640,11 @@ impl Editor {
                     }
                     disc(&mut x.overlay, cam, at + DVec3::Z * 0.4, dw * 2.5, ORANGE);
                 }
-                if let Some(a) = &self.road_snap {
+                if let Some(a) = self.road_snap.as_ref().filter(|_| !self.guides_shown()) {
                     disc(&mut x.overlay, cam, a.pos, dw * 1.5, ORANGE);
                     let d = roads::dir(a.heading);
                     line(&mut x.overlay, cam, a.pos, a.pos + DVec3::new(d.x, d.y, 0.0) * (w as f64 * 5.0), w, ORANGE);
-                } else if let (Some(c), true) = (self.cursor, self.cursor_in_view) {
+                } else if let (Some(c), true) = (self.cursor, self.cursor_in_view && !self.guides_shown()) {
                     disc(&mut x.overlay, cam, c, dw * 2.0, WHITE);
                 }
             }

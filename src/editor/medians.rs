@@ -235,21 +235,31 @@ impl Editor {
         let Some(doc) = self.doc.as_ref() else { return 0 };
         // (by the road types alone first: most maps have none with a median)
         let files: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.splines.iter()).map(|s| s.file.clone()).collect();
+        // (all asked for at once: they are read side by side)
+        for f in &files { let _ = assets.spline(f); }
         let with: std::collections::HashSet<String> = files.into_iter().filter(|f| assets.spline_wait(f, 2000).is_some_and(|m| median::has(&m))).collect();
-        if with.is_empty() { return 0 }
-        let mut again = Vec::new();
+        let (mut again, mut humps) = (Vec::new(), 0);
         for id in self.own_plates() {
             let Some(file) = self.doc.as_ref().and_then(|d| d.tiles.values().flat_map(|t| t.tile.objects.iter()).find(|o| o.id == id)).map(|o| o.file.clone()) else { continue };
             let Ok(b) = std::fs::read(omsi_cfg::resolve_path(&content, &file)) else { continue };
-            if omsi_cfg::decode_text(&b).contains(crate::junction::ROUND_ENDS.trim()) { continue }
+            let t = omsi_cfg::decode_text(&b);
+            // (the humps of before, with the look they have now)
+            if t.contains(" hump=") && !t.contains(crate::junction::hump::LOOK.trim()) {
+                humps += 1;
+                again.push(id);
+                continue;
+            }
+            if with.is_empty() || [crate::junction::ROUND_ENDS, crate::junction::RUNS_ON].iter().any(|m| t.contains(m.trim())) { continue }
             let arms = self.arms_of_plate(assets, id);
-            if arms.len() >= 3 && arms.iter().any(|a| self.doc.as_ref().and_then(|d| d.spline(a.key, a.id)).is_some_and(|s| with.contains(&s.file))) { again.push(id) }
+            // (and the humps and crossings put into a boulevard when it stopped at them)
+            let piece = arms.len() == 2 && crate::junction::Options::read(&omsi_cfg::resolve_path(&content, &file)).mid_crossing;
+            if (arms.len() >= 3 || piece) && arms.iter().any(|a| self.doc.as_ref().and_then(|d| d.spline(a.key, a.id)).is_some_and(|s| with.contains(&s.file))) { again.push(id) }
         }
         let n = again.len();
         if n > 0 {
             self.history.begin(tr("Boulevards' ends rounded", "Boulevards' ends rounded"));
             self.pending_rebuild.extend(again);
-            self.toast(tr("Boulevards' ends at the junctions rounded", "Boulevards' ends at the junctions rounded"));
+            self.toast(if humps == n { tr("Speed humps made again with their new look", "Speed humps made again with their new look") } else { tr("Boulevards' ends at the junctions rounded", "Boulevards' ends at the junctions rounded") });
         }
         n
     }

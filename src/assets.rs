@@ -396,12 +396,16 @@ pub enum Slot<T> {
     Loading,
     Ready(Arc<T>),
     Failed,
+    /// Read, and let go again: it is on the graphics card (a picture; read again when asked for).
+    LetGo,
 }
 
 /// Everything loaded so far, keyed by lower-case paths.
 pub struct Assets {
     /// How many pictures have arrived so far (one coming in between two looks is still seen).
     pub textures_arrived: u64,
+    /// How many are being read for the first time.
+    textures_coming: usize,
     tx: mpsc::Sender<Req>,
     rx: mpsc::Receiver<Resp>,
     pub objects: HashMap<String, Slot<ObjectModel>>,
@@ -430,6 +434,8 @@ pub struct Assets {
 
 /// The largest texture side kept (the editor need not hold 4K pictures).
 const MAX_SIDE: u32 = 1024;
+/// The most pictures being read at a time.
+const TEXTURES_AT_ONCE: usize = 128;
 
 #[inline]
 pub(crate) fn norm_asset_key(rel: &str) -> String {
@@ -485,6 +491,7 @@ impl Assets {
             tree_masks: HashMap::new(),
             pending: 0,
             textures_arrived: 0,
+            textures_coming: 0,
             omsi,
             content,
         }
@@ -826,12 +833,24 @@ impl Assets {
     pub fn texture(&mut self, path: &Path) -> Option<Arc<TextureImage>> {
         match self.textures.get(path) {
             Some(Slot::Ready(t)) => Some(t.clone()),
-            Some(_) => None,
-            None => {
+            Some(Slot::Loading | Slot::Failed) => None,
+            // (so many at a time: a map's thousands read ahead of what puts them up would fill
+            // the memory. Whoever wants one asks again)
+            _ if self.textures_coming >= TEXTURES_AT_ONCE => None,
+            _ => {
                 self.textures.insert(path.to_path_buf(), Slot::Loading);
+                self.textures_coming += 1;
                 self.ask(Id::Texture(path.to_path_buf()), path.to_path_buf());
                 None
             }
+        }
+    }
+
+    /// The picture is on the graphics card: its copy here is let go. (All of a big map's kept
+    /// here filled the memory, and the program ended.)
+    pub fn let_go(&mut self, path: &Path) {
+        if let Some(s @ Slot::Ready(_)) = self.textures.get_mut(path) {
+            *s = Slot::LetGo;
         }
     }
 
@@ -860,7 +879,10 @@ impl Assets {
                 }
                 Resp::Texture(p, t, n) => {
                     self.textures_arrived += 1;
-                    let had = matches!(self.textures.get(&p), Some(Slot::Ready(_)));
+                    let had = matches!(self.textures.get(&p), Some(Slot::Ready(_) | Slot::LetGo));
+                    if matches!(self.textures.get(&p), Some(Slot::Loading)) {
+                        self.textures_coming = self.textures_coming.saturating_sub(1);
+                    }
                     if self.take_read(Id::Texture(p.clone()), n, had) {
                         self.textures.insert(p.clone(), t.map(Slot::Ready).unwrap_or(Slot::Failed));
                         if had {

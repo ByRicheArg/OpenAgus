@@ -86,6 +86,38 @@ impl Shelf {
     }
 }
 
+/// The objects of the shelf that is open, kept until the catalogue changes: telling the shelf of
+/// each of the tens of thousands of a full installation takes longer than a frame may.
+#[derive(Default)]
+pub(super) struct Sorted {
+    of: Option<(u64, usize, Shelf)>,
+    list: Vec<usize>,
+    /// What was told of each before (a catalogue that grows is gone through again and again).
+    known: HashMap<String, (Category, Shelf)>,
+}
+
+impl Sorted {
+    pub(super) fn get<'a>(&mut self, lib: &'a Library, shelf: Shelf) -> Vec<&'a Asset> {
+        let now = (lib.rev, lib.assets.len(), shelf);
+        if self.of != Some(now) {
+            self.of = Some(now);
+            self.list.clear();
+            for (i, a) in lib.assets.iter().enumerate().filter(|(_, a)| a.kind == Kind::Object) {
+                let s = match self.known.get(&a.rel).filter(|k| k.0 == a.category) {
+                    Some(k) => k.1,
+                    None => {
+                        let s = Shelf::of(a);
+                        self.known.insert(a.rel.clone(), (a.category, s));
+                        s
+                    }
+                };
+                if s == shelf { self.list.push(i) }
+            }
+        }
+        self.list.iter().filter_map(|i| lib.assets.get(*i)).collect()
+    }
+}
+
 /// A row of names with an icon each; which was pressed.
 pub(super) fn tab_row(ui: &mut egui::Ui, salt: &str, width: f32, list: &[(Icon, &str, bool)], part: Option<usize>) -> Option<usize> {
     let most = 132.0;
@@ -345,7 +377,7 @@ fn shelf(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, th
         }
         v
     } else {
-        lib.filter(Kind::Object, None, "").filter(|a| Shelf::of(a) == tab).collect()
+        st.dock.sorted.get(lib, tab)
     };
     let reveal = match &ed.reveal {
         Some((rel, false)) if logic.is_none() && lib.find(rel).is_some_and(|a| a.kind == Kind::Object) => {
@@ -578,5 +610,35 @@ pub(super) fn land(p: &egui::Painter, r: egui::Rect, mode: TerrainMode) {
             if mode == TerrainMode::ToSurface { for x in [0.42, 0.50, 0.58] { p.rect_filled(egui::Rect::from_center_size(at(x, 0.35), Vec2::new(8.0, 11.0) * k), 0.0, asphalt); } }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shelves of a full installation: told once, right again when the catalogue changes.
+    #[test]
+    fn a_shelf_is_sorted_once() {
+        let mk = |i: usize| {
+            let (dir, name) = [("Gebaeude_MC", "Wohnhaus"), ("Baeume", "Eiche"), ("Streetobjects_MC\\Lampen", "Laterne"), ("Varios de la calle principal", "Cosa sin nombre conocido"), ("OpenAgus\\Moron", "Moron_Catedral")][i % 5];
+            Asset { kind: Kind::Object, rel: format!("Sceneryobjects\\{dir}\\{name}_{i}.sco"), name: format!("{name}_{i}"), dir: dir.into(), category: Category::Objects, haystack: String::new(), from_content: false, is_bus_stop: false, is_entry_point: false, is_car_park: false, abs_height: false, lamp: false, light_head: false, light_program: false, helpers: Vec::new(), paths: 0, half_width: 0.0, lanes: (0, 0, 0), spline_paths: Vec::new() }
+        };
+        let mut lib = Library::default();
+        lib.assets = (0..30_000).map(mk).collect();
+        let t = std::time::Instant::now();
+        let old = lib.filter(Kind::Object, None, "").filter(|a| Shelf::of(a) == Shelf::Moron).count();
+        let each = t.elapsed();
+        let mut s = Sorted::default();
+        assert_eq!(s.get(&lib, Shelf::Moron).len(), old);
+        assert_eq!(old, 6000);
+        let t = std::time::Instant::now();
+        assert_eq!(s.get(&lib, Shelf::Moron).len(), old);
+        println!("SHOW a shelf of 30000: {:.1} ms before, {:.3} ms now", each.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 1e3);
+        assert_eq!(s.get(&lib, Shelf::Plants).len(), 6000);
+        assert_eq!(s.get(&lib, Shelf::Street).len(), 12_000);
+        lib.assets.push(mk(4));
+        lib.rev += 1;
+        assert_eq!(s.get(&lib, Shelf::Moron).len(), old + 1);
     }
 }

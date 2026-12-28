@@ -4,6 +4,31 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.7 - 2026-12-28
+
+### Lomos de burro nuevos
+- **Lomo de burro:** franjas blancas gastadas a lo largo y línea de detención para cada mano. Baja antes del cordón para que corra el agua.
+- **Lomo corto y redondo:** de asfalto nuevo, con franjas blancas.
+- **Reductor de goma:** tramos amarillos y negros con un poste en cada punta.
+- **Tachas amarillas (tortugas):** tres filas a lo ancho de la calle.
+- **Senda peatonal elevada:** ahora tiene triángulos blancos en las rampas. El badén tiene mejor cemento.
+- Se ponen como antes: clic derecho en la calle, «Lomo de burro o badén acá». Los que ya tenías se rehacen solos con el modelo nuevo al abrir el mapa.
+
+### El boulevard ya no se corta
+- **En un lomo de burro o un badén** el boulevard sigue entero.
+- **En una senda peatonal** se abre solo el ancho de la senda, con las puntas redondeadas y un piso de baldosas para esperar en el medio.
+- Los que ya tenías cortados se arreglan solos al abrir el mapa.
+
+### Mapas grandes
+- **Se cargan por partes sin tener que activarlo:** si el mapa tiene miles de calles y objetos, se carga lo que está cerca de la cámara y el resto a medida que te movés.
+- **Si un mapa no terminó de cargar la última vez,** la próxima se abre con solo 9 tiles alrededor de la cámara.
+- **Usa mucha menos memoria:** antes guardaba todas las texturas abiertas y no las soltaba nunca.
+- Se cambia en Ver > Tiles cargados a la vez.
+
+### El editor ya no se traba al elegir objetos
+- El panel de objetos volvía a clasificar todo el catálogo en cada cuadro. Con 30.000 objetos instalados eran 60 milisegundos cada vez; ahora no llega a uno.
+- Las imágenes de los lugares de Morón se preparan de a poco, sin frenar la pantalla.
+
 ## 0.9.6 - 2026-12-28
 
 ### Guías blancas al dibujar calles, como en Cities: Skylines 2

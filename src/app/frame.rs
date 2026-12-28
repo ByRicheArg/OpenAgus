@@ -662,7 +662,7 @@ impl App {
                 self.geo.feed(&mut g.renderer.imagery, &g.gpu, &self.ed, super::camera_on_map(&self.cam));
                 g.renderer.profile.add("geo.feed", crate::render::profile::ms(t_geo));
                 g.renderer.daytime = self.ui.daytime.map(|h| crate::render::daylight::at_map(h, &doc.traffic.timezone));
-                if let Some((set, stamp)) = stream_window(doc, self.prefs.tile_streaming == Some(true), stream_count(self.prefs.stream_tiles), &mut self.stream_at, &self.cam, self.stream_set.as_ref().map(|s| s.1)) {
+                if let Some((set, stamp)) = stream_window(doc, self.prefs.streams(), stream_count(self.prefs.streamed_tiles()), &mut self.stream_at, &self.cam, self.stream_set.as_ref().map(|s| s.1)) {
                     g.renderer.set_live(set.clone());
                     self.stream_set = Some((set, stamp));
                 }
@@ -676,6 +676,10 @@ impl App {
                     cordon.applied = cordon.active();
                 }
                 g.renderer.sync(&g.gpu, doc, assets, &extras, &self.cam);
+                if self.opening && g.renderer.settled(assets) {
+                    self.opening = false;
+                    crate::opening::done();
+                }
                 let ppp = full.pixels_per_point;
                 let (w, h) = (g.gpu.config.width as f32, g.gpu.config.height as f32);
                 let v = self.view;

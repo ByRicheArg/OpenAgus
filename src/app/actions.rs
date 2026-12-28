@@ -44,23 +44,24 @@ impl App {
         }
     }
 
-    /// Once, the first time a map is opened with this version: load the map 100 tiles at a
-    /// time, as OMSI 2's editor does, or all of it (the default).
-    pub(super) fn ask_tile_streaming(&mut self) {
-        if self.prefs.tile_streaming.is_some() || self.shot.is_some() || std::env::var_os("OPENMAPPER_SHOT").is_some() {
+    /// How much of the map just opened is loaded at a time, where that was not chosen: a big one
+    /// by parts, and one that ended the program the last time with as little as can be.
+    fn choose_tiles(&mut self, doc: &Document) {
+        self.prefs.auto_tiles = 0;
+        if self.shot.is_some() || std::env::var_os("OPENMAPPER_SHOT").is_some() {
             return;
         }
-        let yes = rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Info)
-            .set_title("Open Agus")
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .set_description(tr(
-                "Load a big map 100 tiles at a time, as OMSI 2's own editor does?\n\nOnly the 100 tiles round the camera are kept in graphics memory; the others load as you go there. It keeps very big maps light. You can change it any time in View > Load all tiles at once (off).",
-                "Загружать большую карту по 100 тайлов, как в редакторе OMSI 2?\n\nВ графической памяти остаются только 100 тайлов вокруг камеры, остальные загружаются, когда вы туда доходите. Это сильно облегчает очень большие карты. Можно изменить в любой момент: Вид > Загружать все тайлы сразу (выключено).",
-            ))
-            .show();
-        self.prefs.tile_streaming = Some(yes == rfd::MessageDialogResult::Yes);
-        self.prefs.save();
+        self.opening = true;
+        if crate::opening::begin(&doc.dir) && doc.tiles.len() > 9 {
+            log::warn!("this map ended the program while it was opened the last time: 9 tiles at a time");
+            (self.prefs.auto_tiles, self.prefs.stream_tiles, self.prefs.whole_maps) = (9, 0, false);
+            self.ed.toast(tr("The last time this map did not finish loading: now only the 9 tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it", "The last time this map did not finish loading: now only the 9 tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it"));
+        } else if let Some(n) = crate::opening::window(doc) {
+            self.prefs.auto_tiles = n;
+            if self.prefs.streams() && self.prefs.tile_streaming != Some(true) {
+                self.ed.toast(tr("A big map: the {} tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it", "A big map: the {} tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it").replace("{}", &self.prefs.streamed_tiles().to_string()));
+            }
+        }
     }
 
     pub(super) fn after_open(&mut self, mut doc: Document) {
@@ -143,6 +144,7 @@ impl App {
             (Some(r), Some(a)) => crate::cjunction::map::mend(r, a, &doc, self.ed.asphalt.as_deref()),
             _ => 0,
         };
+        self.choose_tiles(&doc);
         self.ed.open(doc);
         if let Some(a) = self.assets.as_mut() {
             self.ed.makers_again(a);
@@ -157,7 +159,6 @@ impl App {
         // (the loaded window of tiles starts round where the map opened)
         self.stream_at = None;
         self.stream_set = None;
-        self.ask_tile_streaming();
         // OPENMAPPER_CAM=x,y,distance,yaw,pitch (checks without a person at the screen)
         if let Some(v) = std::env::var("OPENMAPPER_CAM").ok().map(|c| c.split(',').filter_map(|x| x.trim().parse::<f64>().ok()).collect::<Vec<_>>()).filter(|v| v.len() == 5) {
             let h = self.ed.doc.as_ref().map(|d| d.ground(DVec2::new(v[0], v[1]))).unwrap_or(0.0);
@@ -167,7 +168,6 @@ impl App {
             // (the window of tiles loaded round where the camera now is)
             self.stream_at = None;
             self.stream_set = None;
-            self.ask_tile_streaming();
         }
         // OPENMAPPER_SELECT=x,y[,spline|chain]: the object (or the spline starting) nearest there
         // selected (checks of its properties)
@@ -1997,6 +1997,7 @@ impl App {
             Action::SetStreamTiles(n) => {
                 self.prefs.stream_tiles = n;
                 self.prefs.tile_streaming = Some(true);
+                self.prefs.whole_maps = false;
                 self.prefs.save();
                 self.stream_at = None;
                 self.stream_set = None;
@@ -2016,6 +2017,7 @@ impl App {
             }
             Action::SetTileStreaming(on) => {
                 self.prefs.tile_streaming = Some(on);
+                self.prefs.whole_maps = !on;
                 self.prefs.save();
                 self.stream_at = None;
                 self.stream_set = None;

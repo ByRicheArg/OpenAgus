@@ -352,13 +352,13 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                     }
                 });
                 ui.separator();
-                let streaming = prefs.tile_streaming == Some(true);
+                let streaming = prefs.streams();
                 let mut all_at_once = !streaming;
                 if check(ui, &mut all_at_once, icons::labelled(Icon::Layers, tr("Load all tiles at once", "Загружать все тайлы сразу"))).on_hover_text(tr("Off: only the tiles round the camera are loaded, as in OMSI 2's editor, and more load as you go there", "Выключено: загружаются только тайлы вокруг камеры, как в редакторе OMSI 2, остальные подгружаются, когда вы туда доходите")).clicked() {
                     actions.push(Action::SetTileStreaming(!all_at_once));
                 }
                 ui.menu_button(icons::labelled(Icon::Tiles, tr("Tiles loaded at once", "Тайлов загружено сразу")), |ui| {
-                    let now = if prefs.stream_tiles == 0 { 100 } else { prefs.stream_tiles };
+                    let now = prefs.streamed_tiles();
                     for (n, hint) in [(9u32, tr("about 500 m round the camera", "около 500 м вокруг камеры")), (25, tr("about 850 m", "около 850 м")), (49, tr("about 1.2 km", "около 1,2 км")), (100, tr("about 1.7 km (the usual)", "около 1,7 км (обычно)")), (225, tr("about 2.5 km", "около 2,5 км"))] {
                         if radio(ui, streaming && now == n, format!("{n}  ·  {hint}")).clicked() {
                             actions.push(Action::SetStreamTiles(n));

@@ -11,9 +11,16 @@ use super::*;
 const IN_LINE: f64 = 50.0;
 /// A level strip lies this much over the roadway, clear of its paint (m).
 const LEVEL_LIFT: f64 = 0.03;
-/// Half the length a zebra crossing leaves open in it, and how far in it is from the arm's end (m).
-const ZEBRA_GAP: f64 = 1.75;
-const ZEBRA_IN: f64 = 2.0;
+/// How much of it a zebra crossing on an arm leaves open, from the arm's end (m), and one in the
+/// middle of a piece cut into a street, either side of its middle.
+const ZEBRA_OPEN: f64 = 3.6;
+const WALK_HALF: f64 = 1.6;
+/// How long the rounded ends either side of such an opening are at most, and where the arm's own
+/// end is all the room there is (m).
+const NOSE: f64 = 0.9;
+const NOSE_SHORT: f64 = 0.4;
+/// The narrowest that gets paving where people wait half way across (half its width, m).
+const REFUGE_HALF: f64 = 0.5;
 
 /// A corner of the strip's cross-section: across, height, the texture's u.
 type Corner = (f64, f64, f64);
@@ -213,10 +220,16 @@ impl End {
     }
 }
 
+/// Where a road's pictures are at its end (or its start), along it (m).
+fn picture_at(s: &omsi_map::MapSpline, at_end: bool) -> f64 {
+    ((if at_end { s.length } else { 0.0 }) + s.tex_offset) * if s.mirror { -1.0 } else { 1.0 }
+}
+
 /// The rounded end laid on a plate where the arm `g` comes in: `s` its road's spline.
-pub(super) fn lay_end(mesh: &mut Mesh, g: &ArmGeo, e: &End, zebra: bool, s: &omsi_map::MapSpline, at_end: bool, ways: &[PathRec]) {
+/// (`room`: how far the plate goes on from there)
+pub(super) fn lay_end(mesh: &mut Mesh, g: &ArmGeo, e: &End, zebra: bool, s: &omsi_map::MapSpline, at_end: bool, ways: &[PathRec], room: f64) {
     let (din, rin) = (-roads::dir(g.out), roads::right(roads::norm_deg(g.out + 180.0)));
-    let v0 = ((if at_end { s.length } else { 0.0 }) + s.tex_offset) * if s.mirror { -1.0 } else { 1.0 };
+    let v0 = picture_at(s, at_end);
     // (as long as leaves those who turn past it room for their wheels)
     let lines: Vec<Vec<DVec2>> = ways.iter().filter(|w| w.kind == 0).map(|w| points(&[w.seg])).filter(|l| l.iter().any(|p| (*p - g.end.truncate()).length() < 14.0)).collect();
     let near = |n: f64| (1..8).any(|i| {
@@ -224,7 +237,7 @@ pub(super) fn lay_end(mesh: &mut Mesh, g: &ArmGeo, e: &End, zebra: bool, s: &oms
         let q = g.end.truncate() + rin * (e.mid - e.half * t.cos()) + din * (n * t.sin());
         lines.iter().any(|l| l.windows(2).any(|w| roads::dist_to_segment(q, w[0], w[1]) < 1.0))
     });
-    let whole = nose(e.half, zebra);
+    let whole = nose(e.half, zebra).min(room);
     let long = [1.0, 0.75, 0.5, 0.3].map(|k| (whole * k).max(0.2)).into_iter().find(|n| !near(*n)).unwrap_or(0.2);
     for f in e.tongue(0.0, long, v0, g.vdir) {
         let v = f.p.map(|(x, y, z)| {
@@ -258,6 +271,8 @@ pub(super) struct Median {
     road_z: f64,
     /// The height of the roads' lines at its start and end.
     z: (f64, f64),
+    /// Where its road's pictures are at its start, and which way they run on.
+    v: (f64, f64),
     /// The arms it runs from and to.
     pub arms: (usize, usize),
 }
@@ -287,7 +302,7 @@ impl Median {
     pub(super) fn along(line: &[Seg], s: &Strip, z: (f64, f64)) -> Option<Median> {
         let (mid, half, pieces) = seen(s, true);
         let centre = merged::beside(line, mid);
-        (!centre.is_empty()).then_some(Median { centre, half: (half, half), pieces, road_z: s.road_z, z, arms: (0, 0) })
+        (!centre.is_empty()).then_some(Median { centre, half: (half, half), pieces, road_z: s.road_z, z, v: (0.0, 1.0), arms: (0, 0) })
     }
 
     pub(super) fn length(&self) -> f64 {
@@ -313,12 +328,54 @@ impl Median {
         merged::station(&self.centre, s)
     }
 
-    /// Laid on the plate, left open where `gaps` (from, to: m along it) say.
+    /// Its middle beside `p`: where, the way it runs there and half its width.
+    pub(super) fn beside(&self, p: DVec2) -> (DVec2, f64, f64) {
+        let len = self.length();
+        let n = (len / 0.1).ceil().max(1.0) as usize;
+        let s = (0..=n).map(|i| len * i as f64 / n as f64).min_by(|a, b| (self.at(*a).0 - p).length().total_cmp(&(self.at(*b).0 - p).length())).unwrap_or(0.0);
+        let (q, h) = self.at(s);
+        (q, h, self.half_at(s))
+    }
+
+    /// Where people crossing at `p` wait half way, level with the roadway: its middle, the way it
+    /// runs and half its width. None where it is too narrow to wait on.
+    pub(super) fn refuge(&self, p: DVec2) -> Option<(DVec2, f64, f64)> {
+        Some(self.beside(p)).filter(|r| r.2 >= REFUGE_HALF)
+    }
+
+    fn half_at(&self, s: f64) -> f64 {
+        self.half.0 + (self.half.1 - self.half.0) * s / self.length().max(1e-6)
+    }
+
+    /// Laid on the plate, left open where `gaps` (from, to: m along it) say, with a rounded end
+    /// and its kerb round it either side of each.
     pub(super) fn lay(&self, mesh: &mut Mesh, gaps: &[(f64, f64)]) {
         let len = self.length();
         if len < 0.05 {
             return;
         }
+        // (openings with next to nothing between them are one)
+        let mut open: Vec<(f64, f64)> = gaps.iter().map(|g| (g.0.clamp(0.0, len), g.1.clamp(0.0, len))).collect();
+        open.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut wide: Vec<(f64, f64)> = Vec::new();
+        for g in open {
+            match wide.last_mut().filter(|l| g.0 - l.1 < 2.0 * NOSE_SHORT) {
+                Some(l) => l.1 = l.1.max(g.1),
+                None => wide.push(g),
+            }
+        }
+        // the rounded ends: where each begins, which way it points, how long it is
+        let mut noses: Vec<(f64, f64, f64)> = Vec::new();
+        for i in 0..wide.len() {
+            let (a, b) = wide[i];
+            let before = if i > 0 { (a - wide[i - 1].1) * 0.5 } else { a };
+            let after = if i + 1 < wide.len() { (wide[i + 1].0 - b) * 0.5 } else { len - b };
+            let long = |s: f64, room: f64| if room < 0.05 { self.half_at(s).min(NOSE_SHORT) } else { self.half_at(s).min(NOSE).min(room) };
+            let (la, lb) = (long(a, before), long(b, after));
+            noses.push((if before < 0.05 { a } else { a - la }, 1.0, la));
+            noses.push((if after < 0.05 { b } else { b + lb }, -1.0, lb));
+        }
+        let gaps: Vec<(f64, f64)> = noses.chunks(2).map(|n| (n[0].0, n[1].0)).collect();
         let mut at: Vec<f64> = Vec::new();
         let mut run = 0.0;
         for g in &self.centre {
@@ -336,8 +393,7 @@ impl Median {
         // heights the roads come in at)
         let place = |mesh: &Mesh, s: f64, c: Corner| -> DVec3 {
             let (p, h) = self.at(s);
-            let half = self.half.0 + (self.half.1 - self.half.0) * s / len;
-            let q = p + roads::right(h) * (c.0 * half);
+            let q = p + roads::right(h) * (c.0 * self.half_at(s));
             let ground = mesh.roadway_z(q).unwrap_or(self.z.0 + (self.z.1 - self.z.0) * s / len + self.road_z);
             let up = c.1 - self.road_z;
             DVec3::new(q.x, q.y, ground + if up.abs() < 0.02 { LEVEL_LIFT } else { up })
@@ -354,32 +410,35 @@ impl Median {
                 let across = d.truncate().dot(right);
                 // (up for what is level, away from the strip for its kerbs)
                 let n = DVec3::new(right.x * -d.z, right.y * -d.z, across);
-                let uv = [[p.a.2, p.per_m * w[0]], [p.b.2, p.per_m * w[0]], [p.a.2, p.per_m * w[1]], [p.b.2, p.per_m * w[1]]];
+                let [v0, v1] = [w[0], w[1]].map(|s| p.per_m * (self.v.0 + self.v.1 * s));
+                let uv = [[p.a.2, v0], [p.b.2, v0], [p.a.2, v1], [p.b.2, v1]];
                 mesh.tri([v[0], v[1], v[2]], [uv[0], uv[1], uv[2]], n, *mat);
                 mesh.tri([v[1], v[3], v[2]], [uv[1], uv[3], uv[2]], n, *mat);
             }
         }
-        // the ends a crossing leaves: closed from the top down to the roadway
-        for g in gaps {
-            for (s, way) in [(g.0, 1.0), (g.1, -1.0)] {
-                let s = s.clamp(0.0, len);
-                if gaps.iter().any(|o| o != g && s > o.0 && s < o.1) || (way < 0.0 && s >= len - 1e-3) || (way > 0.0 && s <= 1e-3 && g.0 < -1e-3) {
-                    continue;
-                }
-                let n = (roads::dir(self.at(s).1) * way).extend(0.0);
-                for (p, mat) in self.pieces.iter().zip(&mats) {
-                    if (p.b.0 - p.a.0).abs() < 1e-3 {
-                        continue;
-                    }
-                    let foot = |c: Corner| (c.0, self.road_z, c.2);
-                    let v = [place(mesh, s, p.a), place(mesh, s, p.b), place(mesh, s, foot(p.a)), place(mesh, s, foot(p.b))];
-                    let v0 = p.per_m * (p.a.1 - self.road_z);
-                    let uv = [[p.a.2, v0], [p.b.2, v0], [p.a.2, 0.0], [p.b.2, 0.0]];
-                    mesh.tri([v[0], v[1], v[2]], [uv[0], uv[1], uv[2]], n, *mat);
-                    mesh.tri([v[1], v[3], v[2]], [uv[1], uv[3], uv[2]], n, *mat);
-                }
+        for (s, way, long) in noses {
+            let (p, h) = self.at(s);
+            let h = if way > 0.0 { h } else { h + 180.0 };
+            let (d, r) = (roads::dir(h), roads::right(h));
+            let turn = |c: Corner| (-c.0, c.1, c.2);
+            let pieces = if way > 0.0 { self.pieces.clone() } else { self.pieces.iter().map(|p| Piece { a: turn(p.b), b: turn(p.a), ..p.clone() }).collect() };
+            let end = End { mid: 0.0, half: self.half_at(s), road_z: self.road_z, pieces };
+            for f in end.tongue(0.0, long, self.v.0 + self.v.1 * s, self.v.1 * way) {
+                let v = f.p.map(|(x, y, z)| {
+                    let q = p + r * x + d * y;
+                    q.extend(mesh.roadway_z(q).unwrap_or(self.z.0 + (self.z.1 - self.z.0) * s / len + self.road_z) + z)
+                });
+                let n = r * f.n.0 + d * f.n.1;
+                let m = mesh.material(f.texture);
+                mesh.tri(v, f.uv, n.extend(f.n.2), m);
             }
         }
+    }
+
+    /// Where the crossing in the middle of a piece cut into a street leaves it open.
+    pub(super) fn walk_gap(&self) -> Vec<(f64, f64)> {
+        let m = self.length() * 0.5;
+        vec![(m - WALK_HALF, m + WALK_HALF)]
     }
 
     /// Where the zebra crossings on its own two arms (`over`: whether an arm has one) leave it open.
@@ -393,10 +452,10 @@ impl Median {
         let mut v = Vec::new();
         // (from the arm's end on: what would be left before the crossing is a stub)
         if over[0] {
-            v.push((0.0, ZEBRA_IN + ZEBRA_GAP));
+            v.push((0.0, ZEBRA_OPEN));
         }
         if over[1] {
-            v.push((len - ZEBRA_IN - ZEBRA_GAP, len));
+            v.push((len - ZEBRA_OPEN, len));
         }
         v
     }
@@ -490,6 +549,15 @@ pub fn roads_with_median(doc: &Document, assets: &mut Assets, arms: &[Arm], aske
     found
 }
 
+/// The heading that names the median running through: the one asked for; on a plate between two
+/// roads that of either, as nothing can cross it there.
+pub(super) fn asked(opts: &Options, plate: &PlateFrame) -> Option<f64> {
+    if opts.fork || opts.dead_end.is_some() {
+        return None;
+    }
+    if plate.arms.len() == 2 { Some(roads::norm_deg(plate.arms[0].out + plate.turn)) } else { opts.median.filter(|_| !opts.mid_crossing) }
+}
+
 /// The median asked for (by an arm's heading on the map) laid out on the plate, and the heading
 /// as the arm runs now. An arm with a turning lane or an island of its own keeps that instead.
 pub(super) fn find(doc: &Document, assets: &mut Assets, arms: &[Arm], plate: &PlateFrame, asked: Option<f64>, taken: &[usize]) -> (Option<Median>, Option<f64>) {
@@ -505,9 +573,10 @@ pub(super) fn find(doc: &Document, assets: &mut Assets, arms: &[Arm], plate: &Pl
     let [Some((a, a_end)), Some((b, b_end))] = strips else { return (None, kept) };
     let ((mid_a, half_a, pieces), (mid_b, half_b, _)) = (seen(&a, a_end), seen(&b, b_end));
     let (g, h) = (&plate.arms[i], &plate.arms[j]);
+    let v0 = plate.order.get(i).and_then(|k| arms.get(*k)).and_then(|a| Some(picture_at(doc.spline(a.key, a.id)?, a.at_end))).unwrap_or(0.0);
     let (p, q) = (mouth(g.end.truncate(), g.out, mid_a), mouth(h.end.truncate(), h.out, mid_b));
     let Some(centre) = roads::biarc(p, roads::norm_deg(g.out + 180.0), q, h.out).or_else(|| roads::straight(p, q).map(|s| vec![s])) else { return (None, kept) };
-    (Some(Median { centre, half: (half_a, half_b), pieces, road_z: a.road_z, z: (g.end.z, h.end.z), arms: (i, j) }), kept)
+    (Some(Median { centre, half: (half_a, half_b), pieces, road_z: a.road_z, z: (g.end.z, h.end.z), v: (v0, g.vdir), arms: (i, j) }), kept)
 }
 
 /// The heading to ask for at a junction being made of `arms`: where one was before (`were`:

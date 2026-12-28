@@ -7,8 +7,11 @@ impl Renderer {
     /// are there).
     pub fn render_thumbs(&mut self, gpu: &Gpu, egui_r: &mut egui_wgpu::Renderer, assets: &mut Assets, wanted: &[(String, bool)], budget: usize) {
         let mut done = 0;
+        // (what is sent to the card for them takes its time: the rest the next frames)
+        const MOST_MS: u128 = 6;
+        let began = std::time::Instant::now();
         for (rel, is_spline) in wanted {
-            if done >= budget {
+            if done >= budget || began.elapsed().as_millis() >= MOST_MS {
                 break;
             }
             let key = rel.to_lowercase();
@@ -45,6 +48,18 @@ impl Renderer {
                 };
                 if m.parts.is_empty() {
                     self.thumbs.insert(key, None);
+                    continue;
+                }
+                // (its pictures first: its shape is sent once, when they are all there, not again
+                // each frame while they are read)
+                let mut ready = true;
+                for mat in m.parts.iter().flat_map(|p| p.materials.iter()) {
+                    if began.elapsed().as_millis() >= MOST_MS {
+                        return;
+                    }
+                    ready &= self.material(device, queue, assets, mat).is_some();
+                }
+                if !ready {
                     continue;
                 }
                 (m.parts.iter().map(|p| (upload_mesh(device, &self.queue, &p.mesh), p.materials.clone())).collect(), m.lo, m.hi)

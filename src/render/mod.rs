@@ -469,6 +469,8 @@ pub struct Renderer {
     /// number that changes with the set.
     live: Option<std::collections::HashSet<TileKey>>,
     live_rev: u64,
+    /// The set of tiles what is not shown was last let go for.
+    pruned_at: u64,
     ground_bind: Option<wgpu::BindGroup>,
     ground_key: String,
     linear: wgpu::Sampler,

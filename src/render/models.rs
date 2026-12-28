@@ -29,6 +29,7 @@ impl Renderer {
                 let normal = img.normal.as_ref().map(|n| upload_image(device, queue, n, false));
                 let orm = img.orm.as_ref().map(|n| upload_image(device, queue, n, false));
                 self.textures.insert(p.clone(), GpuTexture { albedo, normal, orm, flags: img.pbr_flags });
+                assets.let_go(p);
             }
         }
         if let Some(p) = &glow_path {
@@ -36,6 +37,7 @@ impl Renderer {
                 let img = assets.texture(p)?;
                 let albedo = upload_image(device, queue, &img.image, true);
                 self.textures.insert(p.clone(), GpuTexture { albedo, normal: None, orm: None, flags: [0.0; 4] });
+                assets.let_go(p);
             }
         }
         // (a `[matl_alpha] 2` slot showing a picture that is opaque or cut out is drawn that
@@ -130,6 +132,29 @@ impl Renderer {
             }
         }
         self.warm_pending = true;
+    }
+
+    /// With only a part of the map loaded: what the tiles left behind showed is let go of the
+    /// graphics card, once all of the new ones is there.
+    pub(super) fn prune(&mut self) {
+        const KEPT: usize = 500;
+        if self.live.is_none() || self.pruned_at == self.live_rev || !self.scene_complete || self.warm_pending || self.warm_missing || !self.swap_mats.is_empty() {
+            return;
+        }
+        self.pruned_at = self.live_rev;
+        if self.textures.len() <= KEPT {
+            return;
+        }
+        let shown = self.scene_materials();
+        let used: std::collections::HashSet<&PathBuf> = shown.iter().flat_map(|m| m.texture.iter().chain(m.glow.iter().map(|g| &g.0))).collect();
+        let models: std::collections::HashSet<&str> = self.batches.iter().chain(self.ghost_batches.iter()).chain(self.signal_batches.iter()).map(|b| b.model.as_str()).collect();
+        let was = (self.textures.len(), self.models.len());
+        self.textures.retain(|p, _| used.contains(p));
+        let gone = |k: &MatKey| k.texture.as_ref().is_some_and(|p| !used.contains(p)) || k.glow.as_ref().is_some_and(|g| !used.contains(&g.0));
+        self.materials.retain(|k, _| !gone(k));
+        self.mat_src.retain(|k, _| !gone(k));
+        self.models.retain(|k, _| models.contains(k.as_str()));
+        log::info!("tiles left behind: {} pictures and {} models let go", was.0 - self.textures.len(), was.1 - self.models.len());
     }
 
     /// Whether the GPU model under `key` was made of `m` (one made of an older read of its

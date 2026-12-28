@@ -276,3 +276,138 @@ fn moron_to_look_at() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// What a frame costs while the shelf's pictures are made, and while each piece follows the
+/// cursor, against the same view without it (ms).
+#[test]
+#[ignore]
+fn how_long_a_frame_takes_with_a_piece_in_hand() {
+    use crate::{camera::Camera, gpu::Gpu, render::Renderer};
+    let (mut ed, mut a, d, _) = super::photo_street_tests::built("moronlag", &super::photo_street_tests::blocks(openmapper_roadnet::Region::Argentina), true);
+    crate::landmarks::install(&d.join("content")).unwrap();
+    let (w, h) = (1280u32, 720u32);
+    let quality = crate::render::quality::Quality::High;
+    let gpu = Gpu::headless(w, h, quality.samples()).unwrap();
+    let mut er = egui_wgpu::Renderer::new(&gpu.device, gpu.scene_format, egui_wgpu::RendererOptions { msaa_samples: 1, depth_stencil_format: None, dithering: false, predictable_texture_filtering: false });
+    let mut r = Renderer::new(&gpu, quality);
+    r.roots = vec![d.join("content"), d.join("omsi")];
+    r.daytime = Some(crate::render::daylight::at_map(13.0, &ed.doc.as_ref().unwrap().traffic.timezone));
+    let mut cam = Camera::default();
+    (cam.fov_y, cam.yaw, cam.pitch) = (50f32.to_radians(), 20.0, 45.0);
+    cam.jump_to(DVec3::new(300., 110., 0.), 250.0);
+    cam.snap();
+    let target = gpu.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: gpu.scene_format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
+    let view = target.create_view(&Default::default());
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let lib = Library::default();
+    let mut frame = |ed: &mut Editor, a: &mut Assets, r: &mut Renderer, p: Option<DVec3>| -> [f64; 5] {
+        let t = std::time::Instant::now();
+        a.poll();
+        let t0 = ms(t);
+        let t = std::time::Instant::now();
+        if let Some(p) = p { ed.hover_point(a, &lib, p) }
+        let t1 = ms(t);
+        let t = std::time::Instant::now();
+        let x = ed.extras(&cam, a);
+        let t2 = ms(t);
+        let t = std::time::Instant::now();
+        r.sync(&gpu, ed.doc.as_ref().unwrap(), a, &x, &cam);
+        let t3 = ms(t);
+        let t = std::time::Instant::now();
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        r.draw(&gpu, &mut enc, &view, &cam, &x, [0.0, 0.0, w as f32, h as f32]);
+        gpu.queue.submit([enc.finish()]);
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        [t0, t1, t2, t3, ms(t)]
+    };
+    for _ in 0..400 { frame(&mut ed, &mut a, &mut r, None); if r.settled(&a) { break } std::thread::sleep(std::time::Duration::from_millis(5)) }
+    // the shelf's pictures
+    let all: Vec<String> = crate::landmarks::PIECES.iter().map(|p| p.file()).collect();
+    let (t, mut slow, mut n, mut worst) = (std::time::Instant::now(), 0.0f64, 0, 0.0f64);
+    while t.elapsed().as_secs() < 90 {
+        let want: Vec<(String, bool)> = all.iter().filter(|f| !r.thumbs.contains_key(&f.to_lowercase())).map(|f| (f.clone(), false)).collect();
+        if want.is_empty() { break }
+        let q = std::time::Instant::now();
+        a.poll();
+        let p = ms(q);
+        let q = std::time::Instant::now();
+        r.render_thumbs(&gpu, &mut er, &mut a, &want, 4);
+        let q = ms(q);
+        (slow, n, worst) = (slow + q + p, n + 1, worst.max(q + p));
+        if n < 12 || q + p > 60.0 { println!("SHOW shelf {n} left {} poll {p:.1} pictures {q:.1}", want.len()) }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    println!("SHOW shelf: {} left, {n} frames, {slow:.0} ms in all, worst {worst:.0}, {:.1} s; failed {:?}", all.iter().filter(|f| !r.thumbs.contains_key(&f.to_lowercase())).count(), t.elapsed().as_secs_f64(), r.thumbs.iter().filter(|t| t.1.is_none()).map(|t| t.0.clone()).collect::<Vec<_>>());
+    ed.set_tool(Tool::Objects);
+    let mut time = |ed: &mut Editor, a: &mut Assets, r: &mut Renderer, what: &str| {
+        for i in 0..200 { frame(ed, a, r, Some(DVec3::new(300. + (i % 7) as f64, 110., 0.))); if i > 5 && a.pending == 0 { break } std::thread::sleep(std::time::Duration::from_millis(5)) }
+        let mut s = [0.0; 5];
+        for i in 0..12 { let f = frame(ed, a, r, Some(DVec3::new(300. + i as f64, 110. + i as f64, 0.))); for k in 0..5 { s[k] += f[k] / 12.0 } }
+        println!("SHOW {what:44} poll {:.1} plan {:.1} extras {:.1} sync {:.1} draw {:.1}", s[0], s[1], s[2], s[3], s[4]);
+    };
+    ed.object_type = None;
+    time(&mut ed, &mut a, &mut r, "nothing");
+    for f in &all {
+        ed.object_type = Some(f.clone());
+        time(&mut ed, &mut a, &mut r, f.rsplit('\\').next().unwrap());
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A map with many pictures: what the computer's own memory keeps of them once they are on the
+/// graphics card, and what stays on it when the camera goes elsewhere with a part of the map
+/// loaded.
+#[test]
+fn the_pictures_of_a_big_map_do_not_fill_the_memory() {
+    use crate::{assets::Slot, camera::Camera, gpu::Gpu, render::Renderer};
+    const N: usize = 700;
+    let (mut ed, mut a, d) = super::line236_tests::begin("manypictures");
+    let dir = d.join("content").join("Sceneryobjects").join("Muchos");
+    std::fs::create_dir_all(dir.join("model")).unwrap();
+    std::fs::create_dir_all(dir.join("texture")).unwrap();
+    let doc = ed.doc.as_mut().unwrap();
+    for i in 0..N {
+        image::RgbImage::from_fn(256, 256, |x, y| image::Rgb([(x + i as u32) as u8, y as u8, i as u8])).save(dir.join("texture").join(format!("t{i}.bmp"))).unwrap();
+        let m = "xof 0302txt 0032\n\nMesh {\n 3;\n 0.0;0.0;0.0;,\n 2.0;0.0;0.0;,\n 0.0;2.0;0.0;;\n 1;\n 3;0,2,1;;\n MeshNormals {\n  3;\n  0.0;0.0;-1.0;,\n  0.0;0.0;-1.0;,\n  0.0;0.0;-1.0;;\n  1;\n  3;0,2,1;;\n }\n MeshTextureCoords {\n  3;\n  0.0;0.0;,\n  1.0;0.0;,\n  0.0;1.0;;\n }\n MeshMaterialList {\n  1;\n  1;\n  0;\n  Material {\n   1.0;1.0;1.0;1.0;;\n   10.0;\n   0.0;0.0;0.0;;\n   0.0;0.0;0.0;;\n   TextureFilename {\n    \"T.bmp\";\n   }\n  }\n }\n}\n".replace("T.bmp", &format!("t{i}.bmp"));
+        std::fs::write(dir.join("model").join(format!("o{i}.x")), m).unwrap();
+        std::fs::write(dir.join(format!("o{i}.sco")), format!("[friendlyname]\nO{i}\n\n[mesh]\no{i}.x\n")).unwrap();
+        // (as many on the first tile as on the farthest)
+        let k = if i % 2 == 0 { (0, 0) } else { (4, 3) };
+        let t = doc.tiles.get_mut(&k).unwrap();
+        t.tile.objects.push(omsi_map::MapObject { file: format!("Sceneryobjects\\Muchos\\o{i}.sco"), id: 9000 + i as i64, pos: [20.0 + (i % 25) as f64 * 8.0, 20.0 + (i / 25) as f64 * 8.0, 0.0], ..Default::default() });
+        t.touch_content();
+    }
+    let gpu = Gpu::headless(320, 200, 1).unwrap();
+    let mut r = Renderer::new(&gpu, crate::render::quality::Quality::Low);
+    r.roots = vec![d.join("content"), d.join("omsi")];
+    let mut cam = Camera::default();
+    let mut there = |r: &mut Renderer, a: &mut Assets, k: TileKey| {
+        r.set_live(Some([k].into_iter().collect()));
+        cam.jump_to((tile_origin(k) + DVec2::splat(150.0)).extend(0.0), 200.0);
+        cam.snap();
+        let mut most = 0;
+        for i in 0..6000 {
+            a.poll();
+            let x = ed.extras(&cam, a);
+            r.sync(&gpu, ed.doc.as_ref().unwrap(), a, &x, &cam);
+            most = most.max(a.textures.values().filter(|t| matches!(t, Slot::Ready(_) | Slot::Loading)).count());
+            if i > 3 && r.settled(a) { break }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(r.settled(a), "{}", r.progress());
+        most
+    };
+    let first = there(&mut r, &mut a, (0, 0));
+    let kept = a.textures.values().filter(|t| matches!(t, Slot::Ready(_))).count();
+    let up = r.progress()["textures"].as_u64().unwrap();
+    println!("SHOW pictures: {up} on the card, {kept} kept beside it, {first} at most at a time");
+    assert!(up >= 350 && kept < 12 && first < 200, "{up} {kept} {first}");
+    there(&mut r, &mut a, (4, 3));
+    let now = r.progress()["textures"].as_u64().unwrap();
+    println!("SHOW elsewhere: {now} on the card");
+    assert!((350..600).contains(&now), "those of the tile left behind are let go: {now}");
+    // back again: read anew
+    there(&mut r, &mut a, (0, 0));
+    assert!(r.progress()["materials"].as_u64().unwrap() >= 350);
+    let _ = std::fs::remove_dir_all(d);
+}

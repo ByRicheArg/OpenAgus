@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.7 - 2026-12-28
+
+- New speed humps: white bars and stop lines, a short round one, a rubber bump with posts, yellow studs; teeth on a raised crossing's ramps. Those on a map get the new look when it is opened.
+- A boulevard runs on through humps and dips, and opens at a pedestrian crossing with rounded ends and paving between. Those cut before are mended when the map is opened.
+- Big maps are loaded by parts without being asked, one that did not finish loading the last time with 9 tiles, and pictures on the graphics card are no longer kept in memory as well.
+- The objects' panel no longer sorts the whole catalogue in every frame; its pictures are made a little at a time.
+
 ## 0.9.6 - 2026-12-28
 
 - White guides while a road is drawn, after Cities: Skylines II: the corners of a curve with dashed legs, their lengths and angles, the whole length and slope, the angles to the roads it starts from or comes to, the ground it takes in blue, the sides of a grid.

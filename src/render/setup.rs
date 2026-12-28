@@ -323,6 +323,7 @@ impl Renderer {
             tiles: HashMap::new(),
             live: None,
             live_rev: 0,
+            pruned_at: 0,
             ground_bind: None,
             ground_key: String::new(),
             linear,

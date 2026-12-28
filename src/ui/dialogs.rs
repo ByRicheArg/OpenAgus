@@ -228,11 +228,11 @@ pub(super) fn settings_general(ui: &mut egui::Ui, prefs: &Prefs, actions: &mut V
     });
     ui.add_space(8.0);
     ui.label(RichText::new(tr("Big maps", "Большие карты")).strong().color(pal().accent));
-    let mut streaming = prefs.tile_streaming == Some(true);
+    let mut streaming = prefs.streams();
     if ui.checkbox(&mut streaming, tr("Load a part of the tiles at a time (like OMSI 2's editor)", "Загружать часть тайлов (как в редакторе OMSI 2)")).clicked() {
         actions.push(Action::SetTileStreaming(streaming));
     }
-    let now = if prefs.stream_tiles == 0 { 100 } else { prefs.stream_tiles };
+    let now = prefs.streamed_tiles();
     ui.add_enabled_ui(streaming, |ui| {
         ui.horizontal(|ui| {
             ui.label(tr("Tiles loaded at once", "Тайлов загружено сразу"));

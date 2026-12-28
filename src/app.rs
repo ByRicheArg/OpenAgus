@@ -102,6 +102,8 @@ pub struct App {
     /// The place the loaded window of tiles was last centred on (tile streaming on). It follows
     /// the camera, one tile at a time.
     stream_at: Option<DVec2>,
+    /// The map just opened is still being put up (see [`crate::opening`]).
+    opening: bool,
     /// When the last input came: a window nobody touches redraws slower.
     last_input: Instant,
     /// The tiles loaded now, and what they were made from.
@@ -260,6 +262,7 @@ impl App {
             pinned_cursor: None,
             cam: Camera::default(),
             stream_at: None,
+            opening: false,
             last_input: Instant::now(),
             stream_set: None,
             ui: UiState::default(),
@@ -1016,6 +1019,9 @@ impl ApplicationHandler for App {
         // offered and not answered stays for the next start)
         if let (Some(r), None) = (&self.roots, &self.recover) {
             crate::doc::autosave::clear(&r.content);
+        }
+        if self.opening {
+            crate::opening::done();
         }
         self.prefs.save();
         if let (Some(g), None) = (&self.gfx, std::env::var_os("OPENMAPPER_SHOT")) {

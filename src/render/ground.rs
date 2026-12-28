@@ -203,7 +203,7 @@ impl Renderer {
     }
 
     /// Every material the scene draws, once each.
-    fn scene_materials(&self) -> Vec<Material> {
+    pub(super) fn scene_materials(&self) -> Vec<Material> {
         let mut mats: Vec<Material> = Vec::new();
         mats.push(marker_material());
         for b in self.batches.iter().chain(self.ghost_batches.iter()).chain(self.signal_batches.iter()) {

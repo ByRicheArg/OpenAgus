@@ -103,7 +103,9 @@ impl Piece {
 
 /// Whether an object is one of these.
 pub fn is_one(rel: &str) -> bool {
-    rel.replace('/', "\\").to_ascii_lowercase().starts_with(&format!("{}\\", FOLDER.to_ascii_lowercase()))
+    // (asked of every object of the catalogue: nothing is copied for it)
+    let mut c = rel.bytes().map(|b| if b == b'/' { b'\\' } else { b.to_ascii_lowercase() });
+    FOLDER.bytes().all(|f| c.next() == Some(f.to_ascii_lowercase())) && c.next() == Some(b'\\')
 }
 
 /// The files written into the content folder, those that are there already left alone; the

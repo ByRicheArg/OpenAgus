@@ -110,6 +110,13 @@ pub struct Prefs {
     /// How many tiles one window of streaming holds (0: 100).
     #[serde(default)]
     pub stream_tiles: u32,
+    /// Big maps are loaded whole all the same (switched off by hand).
+    #[serde(default)]
+    pub whole_maps: bool,
+    /// How many tiles of the map open are loaded at a time because it is big, or did not get
+    /// there the last time (0: it is neither).
+    #[serde(skip)]
+    pub auto_tiles: u32,
     /// How fast and sensitive the camera is (Help > Controls).
     #[serde(default)]
     pub cam_tune: crate::camera::Tuning,
@@ -306,6 +313,21 @@ fn restore_ui_memory(ctx: &egui::Context, text: &str) {
 }
 
 impl Prefs {
+    /// Whether only the tiles round the camera are loaded.
+    pub fn streams(&self) -> bool {
+        self.tile_streaming == Some(true) || self.auto_tiles > 0 && !self.whole_maps
+    }
+
+    /// How many of them.
+    pub fn streamed_tiles(&self) -> u32 {
+        match (self.auto_tiles, self.stream_tiles) {
+            // (what was chosen, no more than a map this big can do with)
+            (a, 0) if a > 0 => a,
+            (_, 0) => 100,
+            (_, n) => n,
+        }
+    }
+
     fn path() -> PathBuf {
         own_file("openagus.json", "openmapper.json")
     }

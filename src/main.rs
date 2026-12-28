@@ -73,6 +73,7 @@ mod retexture;
 mod onground;
 mod own_name;
 mod omsi_name;
+mod opening;
 mod osm;
 mod osm_heights;
 mod osm_map;

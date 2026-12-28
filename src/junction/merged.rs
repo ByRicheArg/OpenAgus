@@ -882,7 +882,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         let Some(end) = assets.spline(&s.file).and_then(|m| super::median::end(&m, s.mirror, arms[n].at_end)) else { continue };
         rounded = true;
         if medians[*i].is_none() && run[*i].turns[*e].is_none() {
-            super::median::lay_end(&mut mesh, &plate.arms[n], &end, over(*i, *e), s, arms[n].at_end, &recs);
+            super::median::lay_end(&mut mesh, &plate.arms[n], &end, over(*i, *e), s, arms[n].at_end, &recs, f64::MAX);
         }
     }
     for a in &approaches {
@@ -892,7 +892,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         super::turn_lane::add_marks(&mut mesh, a, &plate.lanes, &ways_led, rgb, &tex_dir);
     }
     let zebras = super::zebra::walks(&plate.arms, &plate.lanes, opts, plan.as_ref(), &mut recs);
-    super::zebra::paint(&mut mesh, &zebras, &tex_dir);
+    super::zebra::paint(&mut mesh, &zebras, &medians.iter().flatten().collect::<Vec<_>>(), &tex_dir);
     let mut names = Vec::new();
     for t in &mesh.textures {
         let Some(p) = t else {

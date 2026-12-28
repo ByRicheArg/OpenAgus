@@ -2372,6 +2372,9 @@ pub fn reach(doc: &Document, assets: &mut Assets, centre: DVec3, arms: &[Arm]) -
 /// The line that says a junction's medians end rounded: one of an earlier version has it not.
 pub const ROUND_ENDS: &str = "openMapper ends: round 2\n";
 
+/// The same for a piece cut into a street: its boulevard runs on through it.
+pub const RUNS_ON: &str = "openMapper ends: on\n";
+
 /// The underside of a plate all of whose roads are on bridges (`files`, their road types).
 fn close_under(mesh: &mut Mesh, content: &Path, files: &[String]) {
     let styles: Option<Vec<crate::bridge::Style>> = files.iter().map(|f| crate::bridge::info(content, f).map(|i| i.style).filter(|s| s.is_bridge())).collect();
@@ -2415,8 +2418,9 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     fitted.pulls = corners::set(&mut plate, &opts.pulls);
     // (a median that runs on: what crosses it is no way through any more)
     let taken: Vec<usize> = approaches.iter().map(|a| a.arm).collect();
-    let (strip, asked) = median::find(doc, assets, arms, &plate, opts.median.filter(|_| !opts.fork && !opts.mid_crossing), &taken);
-    fitted.median = asked;
+    let (strip, asked) = median::find(doc, assets, arms, &plate, median::asked(opts, &plate), &taken);
+    // (between two roads it runs on unasked)
+    fitted.median = asked.filter(|_| arms.len() >= 3);
     if let (Some(m), Some(c)) = (&strip, &mut chosen) {
         lanes_conn::keep_off(&mut fitted, c, &plate, m);
     }
@@ -2482,19 +2486,23 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         corridor::close_ends(&mut mesh, &assets.roots(), &tex_dir, &ends);
     }
     if let Some(m) = &strip {
-        m.lay(&mut mesh, &m.gaps(|n| opts.crossing_at(plate.arms[n].out)));
+        let gaps = if !opts.mid_crossing { m.gaps(|n| opts.crossing_at(plate.arms[n].out)) } else if opts.crossings.is_empty() { Vec::new() } else { m.walk_gap() };
+        m.lay(&mut mesh, &gaps);
     }
     // (a median that goes no further ends in a rounded nose)
     let ends: Vec<Option<median::End>> = plate.order.iter().map(|i| { let s = doc.spline(arms[*i].key, arms[*i].id)?; median::end(&*assets.spline(&s.file)?, s.mirror, arms[*i].at_end) }).collect();
     let on = strip.as_ref().map(|m| m.arms);
-    if plate.arms.len() >= 3 && !opts.fork {
+    if plate.arms.len() >= 2 && !opts.fork {
+        // (a joint may be shorter than a rounded end)
+        let room = if plate.arms.len() == 2 { ((plate.arms[0].end - plate.arms[1].end).truncate().length() - 0.3).max(0.2) } else { f64::MAX };
         for (n, e) in ends.iter().enumerate().filter_map(|(n, e)| Some((n, e.as_ref()?))) {
             if on.is_some_and(|o| o.0 == n || o.1 == n) || approaches.iter().any(|a| a.arm == n) { continue }
             let a = &arms[plate.order[n]];
-            if let Some(s) = doc.spline(a.key, a.id) { median::lay_end(&mut mesh, &plate.arms[n], e, opts.crossing_at(plate.arms[n].out), s, a.at_end, &recs) }
+            if let Some(s) = doc.spline(a.key, a.id) { median::lay_end(&mut mesh, &plate.arms[n], e, opts.crossing_at(plate.arms[n].out), s, a.at_end, &recs, room) }
         }
     }
-    let rounded = if ends.iter().any(|e| e.is_some()) { ROUND_ENDS } else { "" };
+    let rounded = if ends.iter().any(|e| e.is_some()) { if plate.arms.len() == 2 { RUNS_ON } else { ROUND_ENDS } } else { "" };
+    let rounded = &format!("{rounded}{}", if opts.hump.is_some() { hump::LOOK } else { "" })[..];
     // the roads' markings carried on to it: their lines, and stop lines (not across an arm
     // with a zebra crossing, which is where its traffic stops)
     let mut paint: Vec<Option<ArmPaint>> = plate
@@ -2518,6 +2526,15 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         let solid: Vec<Vec<bool>> = plate.order.iter().map(|i| assets.spline(&files[*i]).map(|m| road_paint(&m).lines.iter().map(|l| l.solid).collect()).unwrap_or_default()).collect();
         joint_marks(&plate.arms, &paint, &solid, &mut marks);
     }
+    if opts.hump.is_some() && opts.crossings.is_empty() {
+        // (over a hump or a dip the road's unbroken lines run on)
+        let solid: Vec<Vec<bool>> = plate.order.iter().map(|i| assets.spline(&files[*i]).map(|m| road_paint(&m).lines.iter().map(|l| l.solid).collect()).unwrap_or_default()).collect();
+        let whole: Vec<Option<ArmPaint>> = paint.iter().zip(&solid).map(|(p, s)| p.as_ref().map(|p| ArmPaint { lines: p.lines.iter().enumerate().map(|(i, l)| (l.0, l.1, s.get(i) == Some(&true))).collect(), rgb: p.rgb })).collect();
+        joint_marks(&plate.arms, &whole, &solid, &mut marks);
+    }
+    if let Some(h) = &opts.hump {
+        h.clear(&mut marks, &plate);
+    }
     add_marks(&mut mesh, &marks, &tex_dir, DVec3::ZERO);
     // (and, where the ways are chosen, arrows on the lanes coming in that show them)
     if let Some(c) = &chosen {
@@ -2526,9 +2543,9 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     for a in &approaches {
         turn_lane::add_marks(&mut mesh, a, &plate.lanes, &way_ids, paint[a.arm].as_ref().map(|p| p.rgb), &tex_dir);
     }
-    zebra::paint(&mut mesh, &zebras, &tex_dir);
+    zebra::paint(&mut mesh, &zebras, &strip.iter().collect::<Vec<_>>(), &tex_dir);
     if let Some(h) = opts.hump {
-        h.shape(&mut mesh, &mut recs, &plate, &tex_dir);
+        h.shape(&mut mesh, &mut recs, &plate, strip.as_ref(), &tex_dir);
     }
     // every texture beside the object
     let mut names = Vec::new();

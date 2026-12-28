@@ -313,7 +313,7 @@ pub fn lane_view(doc: &Document, assets: &mut Assets, arms: &[Arm], opts: &Optio
     let mut frame = PlateFrame { order: (0..arms.len()).collect(), turn: 0.0, arms: geo, lanes };
     let (approaches, _) = super::turn_lane::approaches(doc, assets, arms, &mut frame, centre, &opts.turns);
     let taken: Vec<usize> = approaches.iter().map(|a| a.arm).collect();
-    let (median, _) = super::median::find(doc, assets, arms, &frame, opts.median.filter(|_| !opts.fork && !opts.mid_crossing), &taken);
+    let (median, _) = super::median::find(doc, assets, arms, &frame, super::median::asked(opts, &frame), &taken);
     let PlateFrame { arms: geo, lanes, .. } = frame;
     let outs: Vec<f64> = geo.iter().map(|g| g.out).collect();
     let ends = |i: usize, incoming: bool| lanes_of(&lanes, i, incoming).iter().map(|l| (l.pos.truncate(), l.flow)).collect();

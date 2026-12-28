@@ -49,8 +49,9 @@ pub(super) fn walks(arms: &[ArmGeo], lanes: &[LaneEnd], opts: &Options, plan: Op
 }
 
 /// Their bars: half a metre wide, a metre apart (laid on the roadway's surface, which lies over
-/// the roads' lines by their profile).
-pub(super) fn paint(mesh: &mut Mesh, zebras: &[Zebra], tex_dir: &Path) {
+/// the roads' lines by their profile). Over a boulevard wide enough to wait on they leave off for
+/// a stretch of paving, level with the roadway.
+pub(super) fn paint(mesh: &mut Mesh, zebras: &[Zebra], medians: &[&median::Median], tex_dir: &Path) {
     if zebras.is_empty() {
         return;
     }
@@ -61,9 +62,26 @@ pub(super) fn paint(mesh: &mut Mesh, zebras: &[Zebra], tex_dir: &Path) {
     let mat = mesh.material(Some(white));
     for (mid, out, lw, rw) in zebras {
         let (d, r) = (roads::dir(*out), roads::right(*out));
+        let refuge = medians.iter().filter_map(|m| m.refuge(*mid)).filter(|q| { let x = (q.0 - *mid).dot(r); x > -lw && x < *rw && (q.0 - *mid).dot(d).abs() < 0.5 }).map(|q| ((q.0 - *mid).dot(r), q.2)).next();
+        if let Some((at, half)) = refuge
+            && let Ok(()) = crate::surfaces::keep(tex_dir, "om_paving.png", || crate::surfaces::paving(11))
+        {
+            let slabs = mesh.material(Some(tex_dir.join("om_paving.png")));
+            let from = mesh.verts.len();
+            let c = *mid + r * at;
+            mesh.paint_strip(c - d * (LONG / 2.0), c + d * (LONG / 2.0), half * 2.0, slabs);
+            for v in &mut mesh.verts[from..] {
+                let p = DVec2::new(v.0[0], v.0[1]) - c;
+                v.2 = [p.dot(r) / 2.4, p.dot(d) / 2.4];
+            }
+        }
         let mut x = -lw + 0.25;
         while x < rw - 0.25 {
             let c = *mid + r * x;
+            if refuge.is_some_and(|(at, half)| (x - at).abs() < half + 0.2) {
+                x += 1.0;
+                continue;
+            }
             mesh.paint_strip(c - d * (LONG / 2.0), c + d * (LONG / 2.0), 0.5, mat);
             x += 1.0;
         }

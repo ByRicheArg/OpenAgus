@@ -126,6 +126,8 @@ pub enum ScanMsg {
 #[derive(Default)]
 pub struct Library {
     pub assets: Vec<Asset>,
+    /// Goes up each time the catalogue changes.
+    pub rev: u64,
     pub scanning: bool,
     rx: Option<mpsc::Receiver<ScanMsg>>,
     /// Where each asset is in `assets`, by its lower-case path (`find` is asked many times
@@ -218,6 +220,7 @@ impl Library {
             }
         }
         if any {
+            self.rev += 1;
             self.assets.sort_by_cached_key(|a| a.name.to_lowercase());
             self.index = self.assets.iter().enumerate().map(|(i, a)| (a.rel.to_lowercase(), i)).collect();
         }
@@ -322,6 +325,7 @@ impl Library {
             }
             self.rx = Some(rx);
         }
+        self.rev += changed as u64;
         changed
     }
 
@@ -338,6 +342,7 @@ impl Library {
         if self.incoming.is_some() {
             self.added_while_scanning.push((a.clone(), true));
         }
+        self.rev += 1;
         let key = a.rel.to_lowercase();
         match self.index.get(&key) {
             Some(&i) => self.assets[i] = a,

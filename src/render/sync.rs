@@ -667,6 +667,7 @@ impl Renderer {
             self.warm_seen_pending = assets.pending;
             self.warm_pending = self.warm_materials(device, queue, assets);
         }
+        self.prune();
         self.profile.add("sync.materials", profile::ms(t));
         self.profile.add("sync", profile::ms(t_sync));
     }

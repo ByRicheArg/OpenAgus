@@ -494,6 +494,9 @@ pub fn hump_name(s: crate::junction::hump::Shape) -> &'static str {
     use crate::junction::hump::Shape;
     match s {
         Shape::Hump => tr("Speed hump", "Лежачий полицейский"),
+        Shape::Round => tr("Short round hump", "Short round hump"),
+        Shape::Rubber => tr("Rubber bump with posts", "Rubber bump with posts"),
+        Shape::Studs => tr("Yellow studs", "Yellow studs"),
         Shape::Table => tr("Raised crossing", "Приподнятый переход"),
         Shape::Dip => tr("Dip for the water", "Водоотводный лоток"),
     }

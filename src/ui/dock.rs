@@ -112,6 +112,7 @@ pub struct Dock {
     /// The kind of object last open, and one picked off the map to bring in sight.
     pub(super) objects: super::dock_tools::Shelf,
     pub(super) reveal: Option<String>,
+    pub(super) sorted: super::dock_tools::Sorted,
 }
 
 pub(super) const GAP: f32 = 14.0;
@@ -120,7 +121,7 @@ pub(super) const SIDE: f32 = 228.0;
 
 impl Default for Dock {
     fn default() -> Dock {
-        Dock { on: false, sides: false, tab: Tab::default(), shelf: Tab::default(), all: false, more: false, taken: None, bar: egui::Rect::ZERO, list: false, objects: Default::default(), reveal: None }
+        Dock { on: false, sides: false, tab: Tab::default(), shelf: Tab::default(), all: false, more: false, taken: None, bar: egui::Rect::ZERO, list: false, objects: Default::default(), reveal: None, sorted: Default::default() }
     }
 }
 

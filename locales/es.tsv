@@ -6817,3 +6817,9 @@ White guides while drawing	Guías blancas al dibujar
 Line up with other roads	Alinear con otras calles
 The corners of the curve, how long each stretch is, the angles and the slope, over the map	Los puntos de la curva, cuánto mide cada tramo, los ángulos y la pendiente, sobre el mapa
 The cursor holds to the line of another road run on past its end, or square to it there (a thin dashed line). Ctrl: not now	El cursor se pega a la prolongación de otra calle, o a escuadra con su punta (una línea fina punteada). Con Ctrl, no
+Short round hump	Lomo de burro corto y redondo
+Rubber bump with posts	Reductor de goma con postes
+Yellow studs	Tachas amarillas (tortugas)
+Speed humps made again with their new look	Lomos de burro rehechos con el modelo nuevo
+The last time this map did not finish loading: now only the 9 tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it	La última vez este mapa no terminó de cargar: ahora se cargan solo los 9 tiles alrededor de la cámara, y más a medida que te movés. Se cambia en Ver > Tiles cargados a la vez
+A big map: the {} tiles round the camera are loaded, and more as you go there. View > Tiles loaded at once changes it	Mapa grande: se cargan los {} tiles alrededor de la cámara, y más a medida que te movés. Se cambia en Ver > Tiles cargados a la vez

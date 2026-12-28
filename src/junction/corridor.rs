@@ -119,26 +119,258 @@ pub(super) fn light_place(lanes: &[LaneEnd], arm: usize, out: f64) -> Option<DVe
     Some(bus.pos.truncate() + d * 1.95 + roads::dir(out) * 0.4)
 }
 
-/// The ends of a corridor's kerbs and islands closed where the roads meet the plate (`arms`, the
-/// roads they are, whether each ends there or begins).
-pub(super) fn close_ends(mesh: &mut Mesh, roots: &crate::install::Roots, tex_dir: &Path, arms: &[(&ArmGeo, &str, bool, bool)]) {
-    for (g, file, at_end, mirror) in arms {
-        let Some(m) = crate::busway::made(roots, file) else { continue };
-        let Ok(t) = crate::busway::make(roots, &m.of, &m.look, m.left_hand, m.part) else { continue };
-        let png = tex_dir.join("om_kerb.png");
-        if crate::surfaces::keep(tex_dir, "om_kerb.png", || crate::surfaces::kerbstone(12)).is_err() {
-            continue;
+/// A corridor's end at a plate, its places right of the way out: from where to where its lanes
+/// lie, their middle, the row of blocks along each side (its middle, half its width).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct End {
+    lo: f64,
+    hi: f64,
+    mid: f64,
+    /// (at `lo`, at `hi`; whether blocks are there on the road as well)
+    rows: [Option<(f64, f64, bool)>; 2],
+    two: bool,
+    look: crate::busway::Look,
+}
+
+/// How a corridor lies where its road (`file`) meets a plate.
+fn end_of(roots: &crate::install::Roots, file: &str, at_end: bool, mirror: bool) -> Option<(Option<End>, crate::busway::Frame, crate::busway::Look)> {
+    let m = crate::busway::made(roots, file)?;
+    let f = crate::busway::make(roots, &m.of, &m.look, m.left_hand, m.part).ok()?.frame;
+    // (a stop in an ordinary road's outer lane: no bus lanes, its island alone)
+    if matches!(m.part, crate::busway::Part::Bulge { .. }) { return Some((None, f, crate::busway::Look { edge: crate::busway::Edge::Kerb, ..m.look })) }
+    let sg = if at_end != mirror { -1.0 } else { 1.0 };
+    let half = m.look.lane.clamp(3.0, 4.5) / 2.0;
+    let (first, last) = (f.lanes.first()?.0, f.lanes.last()?.0);
+    let (a, b) = (f.left.map_or(first - half, |l| l.1), f.right.map_or(last + half, |r| r.0));
+    let two = f.lanes.len() > 1;
+    let mid = if two { (first + last) / 2.0 } else { (a + b) / 2.0 };
+    // (along an island too, against its kerb)
+    let row = |z: Option<(f64, f64)>, inner: f64, out: f64| z.map(|(x0, x1)| match crate::busway::blocks_at(x0, x1) {
+        Some((c, w)) => (c * sg, w, true),
+        None => ((inner + out * 0.2) * sg, 0.2, false),
+    });
+    let rows = [row(f.left, a, -1.0), row(f.right, b, 1.0)];
+    let e = if sg > 0.0 { End { lo: a, hi: b, mid, rows, two, look: m.look } } else { End { lo: -b, hi: -a, mid: -mid, rows: [rows[1], rows[0]], two, look: m.look } };
+    Some((Some(e), f, m.look))
+}
+
+/// A corridor's way over a plate, from one of its ends to another: its middle line with the way
+/// to its right, how far it reaches left and right of it at both.
+pub(super) struct Over {
+    line: Vec<(DVec2, DVec2, f64)>,
+    left: (f64, f64),
+    right: (f64, f64),
+    /// The rows of blocks left and right, at both ends.
+    rows: [Option<[(f64, f64); 2]>; 2],
+}
+
+impl Over {
+    /// From end `a` to end `b` along `line` (places with the way to the right of it, the ends'
+    /// own roads' middles).
+    pub(super) fn new(line: Vec<(DVec2, DVec2)>, a: &End, b: &End) -> Option<Over> {
+        let long: f64 = line.windows(2).map(|w| (w[1].0 - w[0].0).length()).sum();
+        if long < 0.05 { return None }
+        let mut at = 0.0;
+        let line: Vec<(DVec2, DVec2, f64)> = (0..line.len()).map(|i| {
+            if i > 0 { at += (line[i].0 - line[i - 1].0).length() }
+            // (going in at `a` its right is on the left)
+            let x = -a.mid + (b.mid + a.mid) * at / long;
+            (line[i].0 + line[i].1 * x, line[i].1, at)
+        }).collect();
+        let row = |p: Option<(f64, f64, bool)>, q: Option<(f64, f64, bool)>| Some([((p?.0 - a.mid).abs(), p?.1), ((q?.0 - b.mid).abs(), q?.1)]);
+        Some(Over { line, left: (a.hi - a.mid, b.mid - b.lo), right: (a.mid - a.lo, b.hi - b.mid), rows: [row(a.rows[1], b.rows[0]), row(a.rows[0], b.rows[1])] })
+    }
+
+    fn long(&self) -> f64 {
+        self.line.last().map_or(0.0, |l| l.2)
+    }
+
+    /// The lanes' concrete laid on the plate, under the paint on it.
+    fn lay(&self, mesh: &mut Mesh, mat: usize) {
+        let long = self.long();
+        for w in self.line.windows(2) {
+            let ((p, r0, s0), (q, r1, s1)) = (w[0], w[1]);
+            let l = s1 - s0;
+            if l < 1e-4 { continue }
+            let at = |s: f64, e: (f64, f64)| e.0 + (e.1 - e.0) * s / long;
+            let (l0, l1, k0, k1) = (at(s0, self.left), at(s1, self.left), at(s0, self.right), at(s1, self.right));
+            let from = mesh.verts.len();
+            mesh.paint_poly(&[p - r0 * l0, q - r1 * l1, q + r1 * k1, p + r0 * k0], mat);
+            let d = (q - p) / (q - p).length().max(1e-9);
+            for v in &mut mesh.verts[from..] {
+                let at = DVec2::new(v.0[0], v.0[1]);
+                let t = ((at - p).dot(d) / l).clamp(0.0, 1.0);
+                let (c, r) = (p.lerp(q, t), r0.lerp(r1, t).normalize_or(r0));
+                let x = (at - c).dot(r);
+                let u = if x < 0.0 { 0.5 + 0.5 * x / (l0 + (l1 - l0) * t) } else { 0.5 + 0.5 * x / (k0 + (k1 - k0) * t) };
+                v.2 = [u, (s0 + l * t) / 8.0];
+                v.0[2] -= 0.006;
+            }
         }
-        let mat = mesh.material(Some(png));
-        let sg = if *at_end != *mirror { -1.0 } else { 1.0 };
+    }
+
+    /// The blocks on along it, but for the walk across its middle (`gap`, half its width).
+    fn blocks(&self, mesh: &mut Mesh, mat: usize, gap: Option<f64>) {
+        use crate::busway::{BLOCK, BLOCKS};
+        let long = self.long();
+        for (side, row) in [(-1.0, self.rows[0]), (1.0, self.rows[1])] {
+            let Some(row) = row else { continue };
+            let at = |s: f64| -> Option<(DVec3, DVec2, f64)> {
+                let i = self.line.windows(2).position(|w| s <= w[1].2 + 1e-9)?;
+                let (a, b) = (self.line[i], self.line[i + 1]);
+                let t = ((s - a.2) / (b.2 - a.2).max(1e-9)).clamp(0.0, 1.0);
+                let r = a.1.lerp(b.1, t).normalize_or(a.1);
+                let k = s / long;
+                let p = a.0.lerp(b.0, t) + r * side * (row[0].0 + (row[1].0 - row[0].0) * k);
+                Some((p.extend(mesh.roadway_z(p)?), r, row[0].1 + (row[1].1 - row[0].1) * k))
+            };
+            let mut stops: Vec<f64> = self.line.iter().map(|l| l.2).collect();
+            let half = gap.unwrap_or(0.0);
+            if gap.is_some() { stops.extend([long / 2.0 - half, long / 2.0 + half].into_iter().filter(|s| *s > 0.0 && *s < long)) }
+            stops.sort_by(f64::total_cmp);
+            stops.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+            let rings: Vec<(f64, Option<(DVec3, DVec2, f64)>)> = stops.iter().map(|s| (*s, at(*s))).collect();
+            for w in rings.windows(2) {
+                let ((s0, Some((p, r0, w0))), (s1, Some((q, r1, w1)))) = (w[0], w[1]) else { continue };
+                if gap.is_some() && ((s0 + s1) / 2.0 - long / 2.0).abs() < half { continue }
+                let place = |c: DVec3, r: DVec2, w: f64, k: usize| c + (r * BLOCK[k].0 * w).extend(BLOCK[k].1);
+                for k in 0..BLOCK.len() - 1 {
+                    let c = [place(p, r0, w0, k), place(q, r1, w1, k), place(q, r1, w1, k + 1), place(p, r0, w0, k + 1)];
+                    let u = |k: usize| k as f64 / (BLOCK.len() - 1) as f64;
+                    let uv = [[u(k), s0 / BLOCKS], [u(k), s1 / BLOCKS], [u(k + 1), s1 / BLOCKS], [u(k + 1), s0 / BLOCKS]];
+                    let m = (BLOCK[k].0 + BLOCK[k + 1].0) / 2.0;
+                    let n = (r0 * m).extend(0.35).normalize();
+                    mesh.tri([c[0], c[1], c[2]], [uv[0], uv[1], uv[2]], n, mat);
+                    mesh.tri([c[0], c[2], c[3]], [uv[0], uv[2], uv[3]], n, mat);
+                }
+                for (s, o) in [(s0, w[0].1), (s1, w[1].1)] {
+                    if gap.is_some() && ((s - long / 2.0).abs() - half).abs() < 1e-3 && let Some((c, r, w)) = o {
+                        let back = if s < long / 2.0 { 1.0 } else { -1.0 };
+                        nose(mesh, c, r, w, DVec2::new(-r.y, r.x) * back, mat);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The end of a row of blocks at `c`, `r` across it, facing `n`.
+fn nose(mesh: &mut Mesh, c: DVec3, r: DVec2, w: f64, n: DVec2, mat: usize) {
+    use crate::busway::BLOCK;
+    let p = |k: usize| c + (r * BLOCK[k].0 * w).extend(BLOCK[k].1);
+    let uv = |k: usize| [0.3 + 0.4 * k as f64 / 6.0, 0.05 + BLOCK[k].1 / 6.0];
+    for k in 1..BLOCK.len() - 1 {
+        mesh.tri([p(0), p(k), p(k + 1)], [uv(0), uv(k), uv(k + 1)], n.extend(0.0), mat);
+    }
+}
+
+/// A yellow post on its foot at `at`.
+fn post(mesh: &mut Mesh, at: DVec3, mat: usize) {
+    const RINGS: [(f64, f64, f64); 5] = [(0.105, 0.0, 1.0), (0.095, 0.03, 0.96), (0.045, 0.06, 0.92), (0.040, 0.75, 0.0), (0.0, 0.76, 0.0)];
+    let n = 8;
+    for w in RINGS.windows(2) {
+        for k in 0..n {
+            let a = |k: usize| (k as f64 / n as f64 * std::f64::consts::TAU).sin_cos();
+            let p = |k: usize, r: (f64, f64, f64)| { let (s, c) = a(k); at + DVec3::new(c * r.0, s * r.0, r.1) };
+            let u = |k: usize| k as f64 / n as f64;
+            let (s, c) = ((k as f64 + 0.5) / n as f64 * std::f64::consts::TAU).sin_cos();
+            let out = DVec3::new(c, s, if w[1].0 < 0.01 { 9.0 } else { 0.2 }).normalize();
+            let q = [p(k, w[0]), p(k + 1, w[0]), p(k + 1, w[1]), p(k, w[1])];
+            let uv = [[u(k), w[0].2], [u(k + 1), w[0].2], [u(k + 1), w[1].2], [u(k), w[1].2]];
+            mesh.tri([q[0], q[1], q[2]], [uv[0], uv[1], uv[2]], out, mat);
+            mesh.tri([q[0], q[2], q[3]], [uv[0], uv[2], uv[3]], out, mat);
+        }
+    }
+}
+
+/// A place over the plate from arm `a` to arm `b`: its middle line, the way to its right.
+fn between(a: &ArmGeo, b: &ArmGeo) -> Option<Vec<(DVec2, DVec2)>> {
+    let (p, q) = (a.end.truncate(), b.end.truncate());
+    let segs = roads::biarc(p, roads::norm_deg(a.out + 180.0), q, roads::norm_deg(b.out)).or_else(|| roads::straight(p, q).map(|s| vec![s]))?;
+    let mut line = vec![(p, -roads::right(a.out))];
+    for s in &segs {
+        let n = (s.length / 1.5).ceil().max(1.0) as usize;
+        line.extend((1..=n).map(|i| { let t = s.length * i as f64 / n as f64; (s.point(t), roads::right(s.heading_at(t))) }));
+    }
+    Some(line)
+}
+
+/// What a corridor has on a plate: its lanes over it, the ends of its kerbs, blocks and islands
+/// closed where the roads meet it, its posts (`arms`: the roads they are, whether each ends there
+/// or begins; `led`: the lines two of them are joined along, where they are known; `walk`: a
+/// crossing piece has a walk across its middle, `bare`: nothing stands on it).
+pub(super) fn furnish(mesh: &mut Mesh, roots: &crate::install::Roots, tex_dir: &Path, arms: &[(&ArmGeo, &str, bool, bool)], led: Option<Vec<(usize, usize, Vec<(DVec2, DVec2)>)>>, walk: bool, bare: bool) {
+    use crate::busway::{self, Edge};
+    use crate::surfaces::keep;
+    let ends: Vec<Option<(Option<End>, busway::Frame, busway::Look)>> = arms.iter().map(|(_, file, at_end, mirror)| end_of(roots, file, *at_end, *mirror)).collect();
+    if ends.iter().all(|e| e.is_none()) || keep(tex_dir, "om_kerb.png", || crate::surfaces::kerbstone(12)).is_err() {
+        return;
+    }
+    let lanes: Vec<Option<End>> = ends.iter().map(|e| e.as_ref()?.0).collect();
+    let mat = |mesh: &mut Mesh, name: &str, make: &dyn Fn() -> image::RgbaImage| { let _ = keep(tex_dir, name, make); mesh.material(Some(tex_dir.join(name))) };
+    let joint = arms.len() == 2;
+    // the lanes over it
+    let led = led.unwrap_or_else(|| {
+        let mut out: Vec<(usize, usize, Vec<(DVec2, DVec2)>)> = Vec::new();
+        for i in 0..arms.len() {
+            let on = |j: usize| roads::signed_deg(arms[i].0.out - arms[j].0.out - 180.0).abs();
+            let Some(j) = (0..arms.len()).filter(|j| *j != i && lanes[i].is_some() && lanes[*j].is_some() && on(*j) < ON).min_by(|a, b| on(*a).total_cmp(&on(*b))) else { continue };
+            if i < j && !out.iter().any(|o| o.0 == i || o.1 == i || o.0 == j || o.1 == j) && let Some(l) = between(arms[i].0, arms[j].0) { out.push((i, j, l)) }
+        }
+        out
+    });
+    let mut through = vec![false; arms.len()];
+    for (i, j, line) in led {
+        let (Some(a), Some(b)) = (&lanes[i], &lanes[j]) else { continue };
+        if !(a.look.across && b.look.across) { continue }
+        let Some(over) = Over::new(line, a, b) else { continue };
+        let two = a.two && b.two;
+        let name = match (two, joint) { (true, false) => "om_busway_cruce.png", (false, false) => "om_busway_cruce1.png", (true, true) => "om_busway_sigue.png", (false, true) => "om_busway_sigue1.png" };
+        let m = mat(mesh, name, &|| busway::crossing_picture(two, joint));
+        over.lay(mesh, m);
+        if joint && !bare && a.look.edge == Edge::Blocks && b.look.edge == Edge::Blocks {
+            let m = mat(mesh, "om_busway_blocks.png", &busway::yellow_blocks);
+            over.blocks(mesh, m, walk.then_some(2.3));
+            (through[i], through[j]) = (true, true);
+        }
+    }
+    // what ends at it
+    for (n, (g, ..)) in arms.iter().enumerate() {
+        let Some((_, f, look)) = &ends[n] else { continue };
+        let (at_end, mirror) = (arms[n].2, arms[n].3);
+        let kerb = mat(mesh, "om_kerb.png", &|| crate::surfaces::kerbstone(12));
+        let sg = if at_end != mirror { -1.0 } else { 1.0 };
         let (r, d) = (roads::right(g.out), roads::dir(g.out));
-        for (a, b) in [t.frame.left, t.frame.middle, t.frame.right].into_iter().flatten() {
-            let p = |x: f64, z: f64| (g.end.truncate() + r * (x * sg)).extend(g.end.z + t.frame.road + z);
-            let (lo, hi) = (-0.05, crate::busway::KERB_HIGH);
+        // (where the buses stop: a white line across their lane)
+        if !joint && look.across && let Some(e) = &lanes[n] {
+            let white = mat(mesh, "om_zebra_white.png", &|| image::RgbaImage::from_pixel(8, 8, image::Rgba([235, 235, 230, 255])));
+            let half = look.lane.clamp(3.0, 4.5) / 2.0;
+            for (x, dir) in &f.lanes {
+                if ((*dir == 0) != mirror) != at_end { continue }
+                let x = x * sg;
+                // (its own lane beside a platform too)
+                let (a, b) = if x > e.mid { (x - half, e.hi.max(x + half)) } else { (e.lo.min(x - half), x + half) };
+                let c = g.end.truncate() - d * 0.22;
+                mesh.paint_strip(c + r * (a + 0.02), c + r * (b - 0.02), 0.3, white);
+            }
+        }
+        for (zone, outer) in [(f.left, true), (f.middle, false), (f.right, true)] {
+            let Some((a, b)) = zone else { continue };
+            let p = |x: f64, z: f64| (g.end.truncate() + r * (x * sg)).extend(g.end.z + f.road + z);
+            if let (true, Edge::Blocks, Some((c, w))) = (outer, look.edge, busway::blocks_at(a, b)) {
+                let m = mat(mesh, "om_busway_blocks.png", &busway::yellow_blocks);
+                nose(mesh, p(c, 0.0), r, w, -d, m);
+                if look.posts && !through[n] {
+                    let m = mat(mesh, "om_hito.png", &busway::post_picture);
+                    post(mesh, p(c, 0.115) + (d * 0.35).extend(0.0), m);
+                }
+                continue;
+            }
+            let (lo, hi) = (-0.05, busway::KERB_HIGH);
             let n = -d.extend(0.0);
             let u = (b - a) / 2.0;
-            mesh.tri([p(a, lo), p(b, lo), p(b, hi)], [[0.0, 0.0], [0.0, u], [0.4, u]], n, mat);
-            mesh.tri([p(a, lo), p(b, hi), p(a, hi)], [[0.0, 0.0], [0.4, u], [0.4, 0.0]], n, mat);
+            mesh.tri([p(a, lo), p(b, lo), p(b, hi)], [[0.0, 0.0], [0.0, u], [0.4, u]], n, kerb);
+            mesh.tri([p(a, lo), p(b, hi), p(a, hi)], [[0.0, 0.0], [0.4, u], [0.4, 0.0]], n, kerb);
         }
     }
 }

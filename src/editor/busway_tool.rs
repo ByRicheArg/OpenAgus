@@ -55,11 +55,15 @@ pub struct Settings {
     pub width: f64,
     /// How long the lanes take to shift at an end that is no junction (m).
     pub taper: f64,
+    /// A street without bus lanes gets them where a station is put on it.
+    pub give: bool,
+    /// Bus lanes given to a street go on through the junctions (else from one to the next).
+    pub through: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { place: Place::Corner, after: false, name: String::new(), style: Style::Straight, tint: Tint::Yellow, buses: 2, apart: true, pass: false, totem: true, width: 2.0, taper: 20.0 }
+        Settings { place: Place::Corner, after: false, name: String::new(), style: Style::Straight, tint: Tint::Yellow, buses: 2, apart: true, pass: false, totem: true, width: 2.0, taper: 20.0, give: true, through: false }
     }
 }
 
@@ -77,14 +81,28 @@ impl Settings {
 pub struct Tool {
     pub on: bool,
     pub others_were: bool,
+    /// The tool gives streets their bus lanes (or takes them away) rather than stations.
+    pub lane: bool,
     pub settings: Settings,
     pub look: Look,
     plan: Option<Result<Vec<Site>, String>>,
+    /// The streets a click gives bus lanes to (or, `true`, takes them from), and all their pieces.
+    giving: Option<Giving>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Giving {
+    roads: Vec<(TileKey, i64)>,
+    through: bool,
+    away: bool,
+    pieces: Vec<(TileKey, i64)>,
 }
 
 /// The room left behind a platform, and before it at the junction's crossing (m).
 const BEHIND: f64 = 0.1;
 const NOSE: f64 = 4.0;
+/// From one of the posts between the bus lanes at a station to the next (m).
+const POSTS: f64 = 3.0;
 
 /// A station's stretch worked out: where along the road's line, its type, its platforms.
 #[derive(Debug, Clone)]
@@ -205,6 +223,41 @@ impl Editor {
         self.clear_strip(&strips);
         self.retype_roads(assets, roots, what, list, work, span, why, &rules);
         self.history.merge_since(mark, what);
+    }
+
+    /// The corridors of the selected roads given the look chosen now, their stations too: what
+    /// lies between them and the cars, what is painted, the posts. Their widths stay.
+    pub fn dress_busway(&mut self, assets: &mut Assets, roots: &crate::install::Roots, span: Span) {
+        let picked = self.picked_roads();
+        let through = span == Span::Through;
+        let mut pieces = self.pieces_of(assets, &picked, if through { span } else { Span::Road });
+        // (on into its stations, over their tapers, and over junctions: they are of other types)
+        let plates: Vec<Vec<Arm>> = self.own_plates().into_iter().map(|id| self.arms_of_plate(assets, id)).collect();
+        let Some(doc) = self.doc.as_ref() else { return };
+        let bus = |a: &Arm| doc.spline(a.key, a.id).is_some_and(|s| busway::is_busway(&s.file));
+        loop {
+            let more: Vec<(TileKey, i64)> = plates.iter().filter(|p| (through || p.len() == 2) && p.iter().any(|a| pieces.iter().any(|q| q.id == a.id))).flatten().filter(|a| bus(a) && !pieces.iter().any(|q| q.id == a.id)).map(|a| (a.key, a.id)).collect();
+            if more.is_empty() { break }
+            pieces.extend(self.pieces_of(assets, &more, Span::Road));
+        }
+        let now = self.busway.look;
+        let mut work: Vec<Work> = Vec::new();
+        let mut rules: std::collections::HashMap<i64, Vec<omsi_map::MapRule>> = Default::default();
+        let mut types: Vec<(String, String)> = Vec::new();
+        for p in &pieces {
+            let Some(s) = doc.spline(p.key, p.id) else { continue };
+            let Some(m) = busway::made(roots, &s.file).filter(|m| !matches!(m.part, Part::Bulge { .. })) else { continue };
+            let look = Look { lane: m.look.lane, kerb: m.look.kerb, keep: m.look.keep, ..now };
+            if look == m.look { continue }
+            let (Ok(was), Ok(new)) = (busway::make(roots, &m.of, &m.look, m.left_hand, m.part), busway::make(roots, &m.of, &look, m.left_hand, m.part)) else { continue };
+            rules.insert(p.id, new.rules(&s.rules, Some(&was.frame)));
+            work.push((p.key, p.id, s.mirror, new.rel.clone(), Vec::new()));
+            if !types.iter().any(|t| t.0 == s.file.to_lowercase()) { types.push((s.file.to_lowercase(), new.rel)) }
+        }
+        if work.is_empty() {
+            return self.toast(tr("The bus lanes look like that already", "The bus lanes look like that already"));
+        }
+        self.retype_roads(assets, roots, tr("Look of the bus lanes", "Look of the bus lanes"), types, work, span, None, &rules);
     }
 
     /// What stands on a boulevard's green strip taken away: the corridor takes its place.
@@ -388,10 +441,83 @@ impl Editor {
         Ok(vec![self.site(&roots, (k, id), Ok(at), sides, false, &self.busway.settings)?])
     }
 
+    /// The streets that would get bus lanes for a click at `p`: the one there; for a station at a
+    /// junction the one there and the one it goes on in across it. None where they have them.
+    fn without_lanes(&self, assets: &mut Assets, p: DVec2) -> Option<Vec<(TileKey, i64)>> {
+        let doc = self.doc.as_ref()?;
+        let corner = !self.busway.lane && self.busway.settings.place == Place::Corner;
+        let mut street = |f: &str| assets.spline(f).is_some_and(|m| m.joinable() && !m.is_track() && !m.is_ai_path() && m.def.paths.iter().any(|p| p.kind == 0));
+        if !corner {
+            if crate::pocket::road_near(doc, p, 18.0, &mut |f| busway::is_busway(f)).is_some() { return None }
+            let (k, id, _) = crate::pocket::road_near(doc, p, 18.0, &mut street)?;
+            return Some(vec![(k, id)]);
+        }
+        let mut plates: Vec<(f64, i64)> = self.own_plates().into_iter().filter_map(|id| doc.tiles.iter().find_map(|(k, t)| t.tile.objects.iter().find(|o| o.id == id).map(|o| ((tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]) - p).length(), id)))).filter(|d| d.0 < 60.0).collect();
+        plates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, id) in plates {
+            // (each arm: its street, the way out, how far from the click)
+            let arms: Vec<(TileKey, i64, f64, f64, f64)> = self.arms_of_plate(assets, id).iter().filter_map(|a| {
+                let s = doc.spline(a.key, a.id)?;
+                let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(a.key));
+                let (end, h) = if a.at_end { (c.point_at(s.length), c.heading_at(s.length) + 180.0) } else { (c.point_at(0.0), c.heading_at(0.0)) };
+                let (h, e) = (roads::norm_deg(h), end.truncate());
+                Some((a.key, a.id, h, roads::dist_to_segment(p, e - roads::dir(h) * 4.0, e + roads::dir(h) * 30.0), (p - e).dot(roads::dir(h))))
+            }).collect();
+            if arms.len() < 3 { continue }
+            let widths: Vec<(String, f32)> = arms.iter().filter_map(|a| doc.spline(a.0, a.1)).map(|s| (s.file.clone(), assets.spline(&s.file).map_or(0.0, |m| m.half_width))).collect();
+            if arms.iter().any(|a| doc.spline(a.0, a.1).is_some_and(|s| busway::is_busway(&s.file))) { return None }
+            // (in the junction's middle the widest street is meant)
+            let wide = |a: &(TileKey, i64, f64, f64, f64)| doc.spline(a.0, a.1).and_then(|s| widths.iter().find(|w| w.0.eq_ignore_ascii_case(&s.file))).map_or(0.0, |w| w.1);
+            let me = if arms.iter().all(|a| a.4 < -4.0) { arms.iter().max_by(|a, b| wide(a).total_cmp(&wide(b)).then(b.3.total_cmp(&a.3)))? } else { arms.iter().min_by(|a, b| a.3.total_cmp(&b.3))? };
+            let mut out = vec![(me.0, me.1)];
+            out.extend(arms.iter().filter(|a| a.1 != me.1 && roads::signed_deg(a.2 - me.2 - 180.0).abs() < 35.0).min_by(|a, b| roads::signed_deg(a.2 - me.2 - 180.0).abs().total_cmp(&roads::signed_deg(b.2 - me.2 - 180.0).abs())).map(|a| (a.0, a.1)));
+            return Some(out);
+        }
+        None
+    }
+
+    fn plan_giving(&mut self, assets: &mut Assets, roads: Vec<(TileKey, i64)>, away: bool) {
+        let through = self.busway.settings.through;
+        if self.busway.giving.as_ref().is_some_and(|g| g.roads == roads && g.through == through && g.away == away) { return }
+        let pieces = self.pieces_of(assets, &roads, if through { Span::Through } else { Span::Road }).iter().map(|p| (p.key, p.id)).collect();
+        self.busway.giving = Some(Giving { roads, through, away, pieces });
+    }
+
     pub(super) fn plan_station(&mut self, assets: &mut Assets) {
         self.busway.plan = None;
-        let Some(c) = self.cursor.map(|c| c.truncate()) else { return };
+        let Some(c) = self.cursor.map(|c| c.truncate()) else { self.busway.giving = None; return };
+        if self.busway.lane {
+            let has = self.doc.as_ref().and_then(|d| crate::pocket::road_near(d, c, 18.0, &mut |f| busway::is_busway(f))).map(|r| (r.0, r.1));
+            match has.map(|r| (vec![r], true)).or_else(|| self.without_lanes(assets, c).map(|r| (r, false))) {
+                Some((roads, away)) => self.plan_giving(assets, roads, away),
+                None => self.busway.giving = None,
+            }
+            return;
+        }
+        if self.busway.settings.give && let Some(roads) = self.without_lanes(assets, c) {
+            return self.plan_giving(assets, roads, false);
+        }
+        self.busway.giving = None;
         self.busway.plan = Some(self.sites(assets, c));
+    }
+
+    /// Whether a click now gives a street its bus lanes first.
+    pub fn station_gives(&self) -> bool {
+        !self.busway.lane && self.busway.giving.is_some()
+    }
+
+    /// The streets given bus lanes (or `away`: none), what is selected left as it is. Whether they
+    /// were; why not is said.
+    fn give_lanes(&mut self, assets: &mut Assets, streets: &[(TileKey, i64)], away: bool) -> bool {
+        let roots = assets.roots();
+        let had = self.selection();
+        self.set_selection(streets.iter().map(|s| Sel::Spline(s.0, s.1)).collect());
+        let count = |ed: &Editor| ed.doc.as_ref().map_or(0, |d| d.tiles.values().flat_map(|t| &t.tile.splines).filter(|s| busway::is_busway(&s.file)).count());
+        let was = count(self);
+        self.set_busway(assets, &roots, !away, if self.busway.settings.through { Span::Through } else { Span::Road });
+        self.set_selection(had.into_iter().filter(|s| !matches!(s, Sel::Spline(..))).collect());
+        self.busway.giving = None;
+        count(self) != was
     }
 
     pub fn station_problem(&self) -> Option<&str> {
@@ -404,13 +530,32 @@ impl Editor {
     /// A click with the tool: the station laid, in one step.
     pub fn station_click(&mut self, assets: &mut Assets) {
         let Some(c) = self.cursor.map(|c| c.truncate()) else { return };
-        let sites = match self.sites(assets, c) {
-            Ok(p) => p,
-            Err(e) => return self.error(e),
-        };
-        self.busway.plan = None;
+        if self.busway.lane {
+            let has = self.doc.as_ref().and_then(|d| crate::pocket::road_near(d, c, 18.0, &mut |f| busway::is_busway(f))).map(|r| (r.0, r.1));
+            let away = has.is_some();
+            let Some(streets) = has.map(|r| vec![r]).or_else(|| self.without_lanes(assets, c)) else { return self.error(tr("Point at a street", "Point at a street")) };
+            if self.give_lanes(assets, &streets, away) {
+                self.toast(if away { tr("Bus lanes taken away", "Bus lanes taken away") } else { tr("Bus lanes put in: click them again to take them away", "Bus lanes put in: click them again to take them away") });
+            }
+            return;
+        }
         let what = tr("Bus corridor station", "Bus corridor station");
         let mark = self.history.mark();
+        // (a street without bus lanes gets them first)
+        let mut gave = false;
+        if self.busway.settings.give && let Some(streets) = self.without_lanes(assets, c) {
+            gave = self.give_lanes(assets, &streets, false);
+            if !gave { return }
+        }
+        let sites = match self.sites(assets, c) {
+            Ok(p) => p,
+            Err(e) => {
+                // (no room for it: the street as it was)
+                if gave { self.undo() }
+                return self.error(e);
+            }
+        };
+        self.busway.plan = None;
         // (the way to the platforms: a crossing over each of those arms)
         if let Some((id, _)) = sites[0].junction {
             let k = self.doc.as_ref().and_then(|d| d.tiles.iter().find(|(_, t)| t.tile.objects.iter().any(|o| o.id == id)).map(|t| *t.0));
@@ -474,6 +619,23 @@ impl Editor {
             let stop = StopSet { kind: Kind::Platform, style: set.style, tint: set.tint, name: set.name.clone(), buses: set.buses, apart: set.apart, bay: false, road: false, both: false, totem: set.totem, width: match (p.part, p.frame.right.or(p.frame.left)) { (Part::Station { middle, .. }, _) if middle > 0.0 => middle / 2.0 - 0.02, (Part::Bulge { .. }, Some((a, b))) => set.width.min(b - a), _ => set.width } };
             let spot = Spot { line: p.line.clone(), mid: p.mid, kerb: *kerb, out: *out, along: *along, road: p.frame.road, walk: KERB_HIGH };
             made.extend(self.put_stop(&spot, &stop, None)?);
+        }
+        // (the yellow posts between the two bus lanes, along its platforms)
+        if p.of.look.posts && let (Part::Station { middle: 0.0, .. }, [a, b], Some(content)) = (p.part, &new.frame.lanes[..], self.content_dir.clone()) {
+            let x = (a.0 + b.0) / 2.0 * if p.mirror { -1.0 } else { 1.0 };
+            let n = ((set.platform() / POSTS).floor() as usize + 1).max(2);
+            let file = crate::pole_model::bus_posts(&content, n, POSTS).map_err(|e| e.to_string())?;
+            let (at, h) = (p.line.offset(p.mid, x), p.line.heading(p.mid));
+            let k = tile_of(at);
+            if let Some(doc) = self.doc.as_mut() && doc.tiles.contains_key(&k) {
+                let z = p.line.point(p.mid).z + p.frame.road;
+                self.history.touch_tile(doc, k);
+                self.history.touch_global(doc);
+                let (id, org) = (doc.new_id(), tile_origin(k));
+                let t = doc.tiles.get_mut(&k).ok_or_else(String::new)?;
+                t.tile.objects.push(MapObject { file, id, pos: [at.x - org.x, at.y - org.y, z], rot: [h, 0.0, 0.0], ..Default::default() });
+                t.touch_content();
+            }
         }
         self.history.commit();
         Ok(made)
@@ -566,7 +728,7 @@ impl Editor {
             return self.error(tr("Select the road at a station first", "Select the road at a station first"));
         }
         // its platforms, on the roadway between the road's kerbs
-        let stops: Vec<(TileKey, i64)> = doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| crate::stop_model::is_own(&o.file)).map(move |o| (*k, o.id, tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])))).filter(|(_, _, q)| area.iter().any(|(c, lo, hi)| {
+        let stops: Vec<(TileKey, i64)> = doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| crate::stop_model::is_own(&o.file) || crate::pole_model::is_bus_posts(&o.file)).map(move |o| (*k, o.id, tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])))).filter(|(_, _, q)| area.iter().any(|(c, lo, hi)| {
             let n = c.length.ceil().max(1.0) as usize;
             let s = (0..=n).map(|i| c.length * i as f64 / n as f64).min_by(|a, b| (c.point_at(*a).truncate() - *q).length().total_cmp(&(c.point_at(*b).truncate() - *q).length())).unwrap();
             let d = *q - c.point_at(s).truncate();
@@ -614,6 +776,20 @@ impl Editor {
 
     /// The tool over the view: the stretch and the platforms where they will be.
     pub(super) fn station_extras(&self, x: &mut FrameExtras, cam: &crate::camera::Camera, w: f32) {
+        if let (Some(g), Some(doc), false) = (&self.busway.giving, self.doc.as_ref(), self.stops.on) {
+            // the bus lanes as they will lie, or those that go
+            let c = if g.away { [1.0, 0.4, 0.4, 0.95] } else { [0.95, 0.62, 0.25, 0.95] };
+            let wide = self.busway.look.lane;
+            for (k, id) in &g.pieces {
+                let Some(s) = doc.spline(*k, *id) else { continue };
+                let curve = omsi_geometry::SplineCurve::from_map(s, tile_origin(*k));
+                let n = (s.length / 5.0).ceil().max(1.0) as usize;
+                let p = |i: usize, lat: f64| { let l = s.length * i as f64 / n as f64; curve.point_at(l) + (roads::right(curve.heading_at(l)) * lat).extend(0.35) };
+                for lat in [-wide, 0.0, wide] {
+                    for i in 0..n { line(&mut x.overlay, cam, p(i, lat), p(i + 1, lat), if lat == 0.0 { w } else { w * 2.2 }, c) }
+                }
+            }
+        }
         match &self.busway.plan {
             Some(Ok(sites)) => {
                 let stop = &self.stops.settings;

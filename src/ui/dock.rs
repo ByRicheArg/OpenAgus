@@ -539,7 +539,8 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
             let stop = |k: Stop| ed.stops.on && ed.stops.settings.kind == k;
             let mut list: Vec<_> = Stop::ALL.into_iter().map(|k| (s(k.name()), s(tr("Beside the street", "Beside the street")), stop(k), Picture::Stop(k))).collect();
             list.push((s(tr("Bus bay", "Bus bay")), s(tr("Cut into the footway", "Cut into the footway")), ed.bus_pocket, Picture::Bay));
-            list.extend(Place::ALL.into_iter().map(|p| (s(p.name()), s(tr("Bus corridor", "Bus corridor")), ed.busway.on && ed.busway.settings.place == p, Picture::Station(p))));
+            list.push((s(tr("Bus lanes in the middle", "Bus lanes in the middle")), s(tr("Click on the street", "Click on the street")), ed.busway.on && ed.busway.lane, Picture::BusLanes));
+            list.extend(Place::ALL.into_iter().map(|p| (s(p.name()), s(tr("Bus corridor", "Bus corridor")), ed.busway.on && !ed.busway.lane && ed.busway.settings.place == p, Picture::Station(p))));
             if let Some(i) = cards(ui, "stops", &list) {
                 let_go(ed);
                 let n = Stop::ALL.len();
@@ -550,7 +551,8 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
                 } else if i == n {
                     ed.bus_pocket = true;
                 } else {
-                    (ed.busway.on, ed.busway.settings.place) = (true, Place::ALL[i - n - 1]);
+                    (ed.busway.on, ed.busway.lane) = (true, i == n + 1);
+                    if i > n + 1 { ed.busway.settings.place = Place::ALL[i - n - 2] }
                 }
             }
         }
@@ -839,6 +841,7 @@ pub(super) enum Picture {
     Post(Post),
     Stop(Stop),
     Bay,
+    BusLanes,
     Station(Place),
     Way(bool),
     Boulevard(crate::boulevard::Top, crate::boulevard::Paint, f32),
@@ -1061,6 +1064,12 @@ impl Picture {
                 dashed((0.0, 0.41), (1.0, 0.41), 1.8, PAINT);
                 dashed((0.22, 0.61), (0.80, 0.61), 1.6, YELLOW);
                 p.rect_filled(egui::Rect::from_center_size(at(0.51, 0.70), Vec2::new(40.0, 11.0) * k), CornerRadius::same(2), Color32::from_rgb(64, 124, 206));
+            }
+            Picture::BusLanes => {
+                across(0.12, 0.88);
+                poly(&[(0.0, 0.36), (1.0, 0.36), (1.0, 0.64), (0.0, 0.64)], Color32::from_rgb(122, 74, 66));
+                for y in [0.36, 0.64] { line((0.0, y), (1.0, y), 2.6, CONCRETE) }
+                line((0.0, 0.5), (1.0, 0.5), 1.4, PAINT);
             }
             Picture::Station(place) => {
                 across(0.12, 0.88);

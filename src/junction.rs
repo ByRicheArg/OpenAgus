@@ -1277,7 +1277,10 @@ fn scan_paint(model: &SplineModel) -> RoadPaint {
     let (lo, hi) = (xl - 0.6, xr + 0.6);
     // the flat pieces of the profiles at the roadway's height: (x0, x1, u0, u1, material)
     let mut pieces: Vec<(f64, f64, f64, f64, usize)> = Vec::new();
+    // (a bus corridor's lanes have lines of their own, which do not run on: see [`corridor`])
+    let buses = |t: usize| model.materials.get(t).and_then(|m| m.texture.as_ref()).and_then(|f| f.file_name()).is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("om_bus"));
     for p in &model.def.profiles {
+        if buses(p.texture) { continue }
         for w in p.points.windows(2) {
             let (a, b) = (&w[0], &w[1]);
             let (x0, x1, z0, z1) = (a.x as f64, b.x as f64, a.z as f64, b.z as f64);
@@ -2493,7 +2496,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     close_under(&mut mesh, content, &files);
     if files.iter().any(|f| crate::busway::is_busway(f)) {
         let ends: Vec<(&ArmGeo, &str, bool, bool)> = plate.order.iter().zip(&plate.arms).map(|(i, g)| (g, files[*i].as_str(), arms[*i].at_end, doc.spline(arms[*i].key, arms[*i].id).is_some_and(|s| s.mirror))).collect();
-        corridor::close_ends(&mut mesh, &assets.roots(), &tex_dir, &ends);
+        corridor::furnish(&mut mesh, &assets.roots(), &tex_dir, &ends, None, opts.mid_crossing && !opts.crossings.is_empty(), opts.hump.is_some());
     }
     if let Some(m) = &strip {
         let gaps = if !opts.mid_crossing { m.gaps(|n| opts.crossing_at(plate.arms[n].out)) } else if opts.crossings.is_empty() { Vec::new() } else { m.walk_gap() };

@@ -29,11 +29,84 @@ pub struct Look {
     pub marks: bool,
     /// The footways stay where they are (else the cars keep their lanes and the road grows).
     pub keep: bool,
+    /// (What follows is left out of a type's first line where it is as corridors were at first:
+    /// those keep their files.)
+    #[serde(default, skip_serializing_if = "Edge::first")]
+    pub edge: Edge,
+    #[serde(default, skip_serializing_if = "Words::first")]
+    pub words: Words,
+    /// Yellow posts where the blocks begin, and between the lanes at a station.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub posts: bool,
+    /// The lanes' concrete goes on through the junctions, between broken yellow lines.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub across: bool,
+}
+
+/// What lies between the bus lanes and the cars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Edge {
+    /// A grey kerb.
+    #[default]
+    Kerb,
+    /// Rounded yellow blocks bolted to the lane, as on Juan B. Justo.
+    Blocks,
+}
+
+impl Edge {
+    pub const ALL: [Edge; 2] = [Edge::Blocks, Edge::Kerb];
+
+    fn first(&self) -> bool { *self == Edge::Kerb }
+
+    pub fn name(self) -> &'static str {
+        use crate::i18n::tr;
+        match self {
+            Edge::Blocks => tr("Yellow blocks", "Yellow blocks"),
+            Edge::Kerb => tr("Grey kerb", "Grey kerb"),
+        }
+    }
+}
+
+/// What is painted on the lanes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Words {
+    #[default]
+    SoloBus,
+    /// `BUS` and, after it, the diamond of a lane kept for some.
+    BusDiamond,
+    /// `BUS` alone.
+    Bus,
+}
+
+impl Words {
+    pub const ALL: [Words; 3] = [Words::BusDiamond, Words::Bus, Words::SoloBus];
+
+    fn first(&self) -> bool { *self == Words::SoloBus }
+
+    pub fn name(self) -> &'static str {
+        use crate::i18n::tr;
+        match self {
+            Words::BusDiamond => tr("BUS and a diamond", "BUS and a diamond"),
+            Words::Bus => "BUS",
+            Words::SoloBus => "SOLO BUS",
+        }
+    }
+
+    /// Its picture, and how wide it lies on the lane (m).
+    fn picture(self) -> (&'static str, f64) {
+        match self {
+            Words::BusDiamond => ("om_bus_rombo.png", 2.2),
+            Words::Bus => ("om_bus_solo.png", 2.2),
+            Words::SoloBus => ("om_bus_words.png", 1.6),
+        }
+    }
 }
 
 impl Default for Look {
     fn default() -> Look {
-        Look { lane: 3.2, kerb: 0.4, marks: true, keep: true }
+        Look { lane: 3.2, kerb: 0.4, marks: true, keep: true, edge: Edge::Blocks, words: Words::BusDiamond, posts: true, across: true }
     }
 }
 
@@ -264,17 +337,50 @@ fn kerb(s: &mut Sli, x0: f64, x1: f64, h: f64) {
     s.heights.push(El::new(Height { x0, x1, h0: h, h1: h }));
 }
 
+/// The rounded back of a yellow block: (across from its middle, in half widths; up, m).
+pub(crate) const BLOCK: [(f64, f64); 7] = [(-1.0, -0.02), (-0.93, 0.055), (-0.70, 0.115), (0.0, 0.135), (0.70, 0.115), (0.93, 0.055), (1.0, -0.02)];
+/// The widest they are made (m).
+const BLOCK_WIDE: f64 = 0.42;
+/// How much of them their picture shows along the road (m).
+pub(crate) const BLOCKS: f64 = 6.0;
+
+/// Where a row of blocks lies between a bus lane and the cars (none: an island is there).
+pub(crate) fn blocks_at(x0: f64, x1: f64) -> Option<(f64, f64)> {
+    let w = x1 - x0;
+    (w < 0.8).then(|| ((x0 + x1) / 2.0, w.min(BLOCK_WIDE) / 2.0))
+}
+
+/// A row of yellow blocks between `x0` and `x1`.
+fn blocks(s: &mut Sli, x0: f64, x1: f64, h: f64) {
+    let Some((c, w)) = blocks_at(x0, x1) else { return };
+    // (the ground beside them where the strip is wider)
+    let t = tex(s, "om_busway_gris.png", None);
+    s.profiles.push(El::new(Profile { tex: t, pts: vec![Pnt { x: x0, h, u: 0.4, v: 1.0 / SLAB }, Pnt { x: x1, h, u: 0.4 + (x1 - x0) / 3.4, v: 1.0 / SLAB }] }));
+    let t = tex(s, "om_busway_blocks.png", None);
+    let pts = BLOCK.iter().enumerate().map(|(i, (x, z))| Pnt { x: c + x * w, h: h + z, u: i as f64 / (BLOCK.len() - 1) as f64, v: 1.0 / BLOCKS }).collect();
+    s.profiles.push(El::new(Profile { tex: t, pts }));
+    s.heights.push(El::new(Height { x0, x1, h0: h, h1: h }));
+}
+
 /// A bus lane between `x0` and `x1`: `inner` the side the other one lies on (-1 left, 1 right),
 /// (`lines`: see [`Lines`]).
 fn lane(s: &mut Sli, x0: f64, x1: f64, h: f64, dir: i32, inner: f64, lines: Lines, look: &Look) {
-    let t = tex(s, match lines { Lines::Both => "om_busway.png", Lines::Pass => "om_busway_pass.png", Lines::Stop => "om_busway_stop.png" }, None);
+    let t = tex(s, match (look.edge, lines) {
+        (Edge::Kerb, Lines::Both) => "om_busway.png",
+        (Edge::Kerb, Lines::Pass) => "om_busway_pass.png",
+        (Edge::Kerb, Lines::Stop) => "om_busway_stop.png",
+        (_, Lines::Both) => "om_busway_gris.png",
+        (_, Lines::Pass) => "om_busway_gris_pass.png",
+        (_, Lines::Stop) => "om_busway_gris_stop.png",
+    }, None);
     // (the picture has its inner line at u = 1; along the road it reads the way the buses go)
     let (u0, u1) = if inner > 0.0 { (0.0, 1.0) } else { (1.0, 0.0) };
     let v = 1.0 / SLAB;
     s.profiles.push(El::new(Profile { tex: t, pts: vec![Pnt { x: x0, h, u: u0, v }, Pnt { x: x1, h, u: u1, v }] }));
     if look.marks {
-        let t = tex(s, "om_bus_words.png", Some(2));
-        let (c, w) = ((x0 + x1) / 2.0, 0.8);
+        let (file, wide) = look.words.picture();
+        let t = tex(s, file, Some(2));
+        let (c, w) = ((x0 + x1) / 2.0, wide / 2.0);
         let (u0, u1, v) = if dir == 0 { (0.0, 1.0, 1.0 / WORDS) } else { (1.0, 0.0, -1.0 / WORDS) };
         s.profiles.push(El::new(Profile { tex: t, pts: vec![Pnt { x: c - w, h: h + 0.012, u: u0, v }, Pnt { x: c + w, h: h + 0.012, u: u1, v }] }));
     }
@@ -418,7 +524,9 @@ pub fn section(s: &Sli, look: &Look, left_hand: bool, part: Part) -> Result<(Sli
         lane(&mut out, hi, hi + sr, road, d, -1.0, Lines::Stop, look);
         stops.push((hi + sr / 2.0, d));
     }
-    for (x0, x1) in [f.left, f.right].into_iter().flatten() { island(&mut out, x0, x1, road) }
+    for (x0, x1) in [f.left, f.right].into_iter().flatten() {
+        if look.edge == Edge::Blocks && blocks_at(x0, x1).is_some() { blocks(&mut out, x0, x1, road) } else { island(&mut out, x0, x1, road) }
+    }
     let (more, kr) = if r.is_some() { half(s, 1.0, b, er, k1, look.keep, takes[1], least, &mut out) } else { (keep(s, b, 1e6, hi - b, &mut out), k1 + hi - b) };
     f.kerbs[1] = kr;
     paths.extend(more);
@@ -548,7 +656,157 @@ fn pictures(dir: &Path) -> anyhow::Result<()> {
     surfaces::keep(dir, "om_busway_stop.png", || slab(Lines::Stop))?;
     surfaces::keep(dir, "om_paving.png", || surfaces::paving(11))?;
     surfaces::keep(dir, "om_bus_words.png", words)?;
+    surfaces::keep(dir, "om_busway_gris.png", || grey(Lines::Both))?;
+    surfaces::keep(dir, "om_busway_gris_pass.png", || grey(Lines::Pass))?;
+    surfaces::keep(dir, "om_busway_gris_stop.png", || grey(Lines::Stop))?;
+    surfaces::keep(dir, "om_busway_blocks.png", yellow_blocks)?;
+    surfaces::keep(dir, "om_bus_rombo.png", || lettering(true))?;
+    surfaces::keep(dir, "om_bus_solo.png", || lettering(false))?;
     Ok(())
+}
+
+/// The light grey of a corridor's concrete at (`x`, `y`) of a stretch `w` by 8 m that runs on
+/// without a seam: worn by the wheels at `ruts`, its slabs parted every 4 m.
+fn cast_at(x: f32, y: f32, w: f32, ruts: &[f32], seed: u32) -> [f32; 3] {
+    use surfaces::{blots, mix};
+    let (u, v) = (x / w, y / 8.0);
+    let n = |m: f32, s: u32| blots(u, v, (w / m).round().max(1.0) as i32, (8.0 / m).round().max(1.0) as i32, s);
+    let mut c = mix([0.655, 0.64, 0.605], [0.775, 0.76, 0.72], n(2.0, seed) * 0.5 + n(0.6, seed + 1) * 0.3 + n(0.16, seed + 2) * 0.2);
+    // (drawn out by the brush, across)
+    c = c.map(|k| k + (blots(u, v, (w / 0.5) as i32, 260, seed + 3) - 0.5) * 0.030 + (blots(u, v, 200, 460, seed + 4) - 0.5) * 0.035);
+    let rut = ruts.iter().map(|r| (-((x - r) / 0.30).powi(2)).exp()).sum::<f32>();
+    c = mix(c, [0.44, 0.43, 0.41], rut * (0.16 + 0.22 * n(1.3, seed + 5)));
+    // drops of oil here and there
+    let oil = ((n(0.22, seed + 6) * 0.7 + n(0.09, seed + 8) * 0.3 - 0.74) * 6.0).clamp(0.0, 1.0) * ((n(1.6, seed + 9) - 0.45) * 4.0).clamp(0.0, 1.0);
+    c = mix(c, [0.36, 0.35, 0.33], oil * 0.30);
+    let joint = (y.rem_euclid(4.0) - 0.03 - (blots(u, 0.5, 9, 1, seed + 7) - 0.5) * 0.02).abs();
+    mix(c, [0.27, 0.26, 0.25], ((0.014 - joint) / 0.006).clamp(0.0, 1.0) * 0.8)
+}
+
+const YELLOW: [f32; 3] = [0.92, 0.66, 0.16];
+const WHITE: [f32; 3] = [0.90, 0.895, 0.87];
+
+/// How much of a line of paint is still there: rubbed off in places.
+fn worn(u: f32, v: f32, nx: i32, ny: i32, seed: u32) -> f32 {
+    let rub = surfaces::blots(u, v, nx, ny, seed) * 0.6 + surfaces::blots(u, v, nx * 4, ny * 4, seed + 1) * 0.4;
+    (1.0 - ((rub - 0.60) * 3.2).clamp(0.0, 0.65)) * 0.95
+}
+
+/// A lane as on Juan B. Justo, 3.4 by 8 m: light concrete, half of the double yellow line at its
+/// inner edge with the joint between the lanes; nothing at the blocks, dashes where a second
+/// lane lies.
+fn grey(lines: Lines) -> image::RgbaImage {
+    surfaces::paint(512, 1024, |u, v| {
+        let (x, y) = (u * 3.4, v * 8.0);
+        let mut c = cast_at(x, y, 3.4, &[0.80, 2.55], 81);
+        if lines == Lines::Pass && (0.02..0.12).contains(&x) && y.rem_euclid(4.0) < 2.0 {
+            c = surfaces::mix(c, WHITE, worn(u, v, 9, 20, 95));
+        }
+        if lines != Lines::Stop {
+            if (3.17..3.31).contains(&x) { c = surfaces::mix(c, YELLOW, worn(u, v, 24, 40, 91)) }
+            c = surfaces::mix(c, [0.24, 0.235, 0.225], ((x - 3.375) / 0.012).clamp(0.0, 1.0) * 0.85);
+        }
+        (c, 1.0)
+    })
+}
+
+/// The yellow blocks, 6 m of them, each a metre and a half long: rubbed to the concrete at
+/// their feet and corners, dark where one ends.
+pub(crate) fn yellow_blocks() -> image::RgbaImage {
+    use surfaces::{blots, mix};
+    surfaces::paint(128, 2048, |u, v| {
+        let y = v * BLOCKS as f32;
+        let at = y.rem_euclid(1.5);
+        let end = at.min(1.5 - at);
+        let foot = u.min(1.0 - u);
+        let n = blots(u, v, 3, 40, 61) * 0.6 + blots(u, v, 8, 160, 62) * 0.4;
+        let mut c = mix([0.80, 0.53, 0.10], [0.95, 0.69, 0.18], n * 1.1);
+        let bare = ((n - 0.70) * 5.0).clamp(0.0, 1.0) * 0.5;
+        c = mix(c, [0.60, 0.57, 0.50], bare);
+        // (tyres rub along them, dust lies at their feet)
+        c = mix(c, [0.27, 0.24, 0.20], ((0.19 - foot) * 5.0).clamp(0.0, 1.0) * (0.35 + 0.5 * blots(u, v, 2, 90, 63)));
+        c = mix(c, [0.13, 0.11, 0.09], ((0.020 + 0.012 * blots(u, v, 6, 200, 64) - end) / 0.010).clamp(0.0, 1.0) * 0.9);
+        (c.map(|k| k + (blots(u, v, 40, 900, 65) - 0.5) * 0.05), 1.0)
+    })
+}
+
+/// How far `p` is from the line through `pts`.
+fn from_line(p: (f32, f32), pts: &[(f32, f32)]) -> f32 {
+    pts.windows(2).map(|w| {
+        let (d, q) = ((w[1].0 - w[0].0, w[1].1 - w[0].1), (p.0 - w[0].0, p.1 - w[0].1));
+        let t = ((q.0 * d.0 + q.1 * d.1) / (d.0 * d.0 + d.1 * d.1).max(1e-9)).clamp(0.0, 1.0);
+        (q.0 - d.0 * t).hypot(q.1 - d.1 * t)
+    }).fold(f32::MAX, f32::min)
+}
+
+/// `BUS` as it is painted there, tall narrow letters of one stroke, and the long hollow diamond
+/// after it; 2.2 m across, once in 48 m.
+fn lettering(diamond: bool) -> image::RgbaImage {
+    // (a letter 0.58 by 2.6 m, its strokes' middles; up is on along the lane)
+    let arc = |cx: f32, cy: f32, rx: f32, ry: f32, a: f32, b: f32| -> Vec<(f32, f32)> { (0..=10).map(|i| { let t = (a + (b - a) * i as f32 / 10.0).to_radians(); (cx + rx * t.cos(), cy + ry * t.sin()) }).collect() };
+    let join = |parts: Vec<Vec<(f32, f32)>>| parts.concat();
+    let (w, h) = (0.44f32, 2.46f32);
+    let b = vec![
+        join(vec![vec![(0.0, h / 2.0), (0.0, 0.0), (w * 0.55, 0.0)], arc(w * 0.55, h * 0.26, w * 0.45, h * 0.26, -90.0, 90.0), vec![(0.0, h * 0.52)]]),
+        join(vec![vec![(0.0, h * 0.5), (0.0, h), (w * 0.50, h)], arc(w * 0.50, h * 0.76, w * 0.42, h * 0.24, 90.0, -90.0), vec![(0.0, h * 0.52)]]),
+    ];
+    let u = vec![join(vec![vec![(0.0, h)], arc(w / 2.0, h * 0.20, w / 2.0, h * 0.20, 180.0, 360.0), vec![(w, h)]])];
+    let s = vec![join(vec![arc(w / 2.0, h * 0.78, w / 2.0, h * 0.22, 10.0, 180.0), arc(w / 2.0, h * 0.72, w / 2.0, h * 0.20, 180.0, 270.0), arc(w / 2.0, h * 0.30, w / 2.0, h * 0.22, 90.0, 0.0), arc(w / 2.0, h * 0.22, w / 2.0, h * 0.22, 0.0, -170.0)])];
+    let left = (2.2 - 3.0 * w - 2.0 * 0.26) / 2.0;
+    let letters: Vec<(f32, Vec<Vec<(f32, f32)>>)> = [b, u, s].into_iter().enumerate().map(|(i, l)| (left + i as f32 * (w + 0.26), l)).collect();
+    let (from, mid, reach) = (6.0f32, 14.6f32, 2.5f32);
+    let long = WORDS as f32;
+    surfaces::paint(256, 4096, |pu, v| {
+        let (x, y) = (pu * 2.2, v * long);
+        let mut d = f32::MAX;
+        if (from - 0.3..from + h + 0.3).contains(&y) {
+            for (at, l) in &letters { for line in l { d = d.min(from_line((x - at, y - from), line) - 0.075) } }
+        }
+        if diamond && (y - mid).abs() < reach + 0.3 {
+            let ring = [(1.1, mid - reach), (1.75, mid), (1.1, mid + reach), (0.45, mid), (1.1, mid - reach)];
+            d = d.min(from_line((x, y), &ring) - 0.07);
+        }
+        let on = (0.5 - d / 0.012).clamp(0.0, 1.0);
+        (WHITE, on * worn(pu, v, 14, 300, 97))
+    })
+}
+
+/// The corridor's lanes across a junction, 8 m of them as wide as they are (`two`: one each
+/// way): the concrete goes on between broad yellow dashes, the double line broken as well.
+/// `whole`: where no street crosses, the double line runs on.
+pub(crate) fn crossing_picture(two: bool, whole: bool) -> image::RgbaImage {
+    let wide = if two { 6.4f32 } else { 3.2 };
+    let ruts: &[f32] = if two { &[0.75, 2.4, 4.0, 5.65] } else { &[0.75, 2.4] };
+    surfaces::paint(if two { 1024 } else { 512 }, 1024, |u, v| {
+        let (x, y) = (u * wide, v * 8.0);
+        let mut c = cast_at(x, y, wide, ruts, 83);
+        // (a little darker: the cars cross it)
+        if !whole { c = c.map(|k| k * 0.94) }
+        let dash = whole || (y - 0.3).rem_euclid(2.0) < 1.15;
+        let from_edge = x.min(wide - x);
+        let paint = worn(u, v, 40, 50, 99);
+        if !whole && from_edge < 0.30 && dash { c = surfaces::mix(c, YELLOW, paint) }
+        if two {
+            let m = (x - wide / 2.0).abs();
+            if (0.09..0.23).contains(&m) && dash { c = surfaces::mix(c, YELLOW, paint) }
+            c = surfaces::mix(c, [0.26, 0.25, 0.24], ((0.016 - m) / 0.008).clamp(0.0, 1.0) * 0.8);
+        }
+        (c, 1.0)
+    })
+}
+
+/// A yellow post, seen from the side: u round it, v from its top (0) to its foot (1), with
+/// its two bands that shine back.
+pub(crate) fn post_picture() -> image::RgbaImage {
+    use surfaces::{blots, mix};
+    surfaces::paint(64, 256, |u, v| {
+        let mut c = mix([0.86, 0.60, 0.05], [0.97, 0.74, 0.10], blots(u, v, 4, 14, 51));
+        if (0.10..0.23).contains(&v) || (0.31..0.44).contains(&v) {
+            c = mix([0.66, 0.67, 0.68], [0.86, 0.87, 0.87], blots(u, v, 6, 30, 52));
+        }
+        c = mix(c, [0.32, 0.27, 0.16], ((v - 0.80) * 3.0).clamp(0.0, 1.0) * blots(u, v, 5, 20, 53));
+        (c, 1.0)
+    })
 }
 
 /// A lane's concrete, 8 m of it: joints across every 4 m, a yellow line at its inner edge

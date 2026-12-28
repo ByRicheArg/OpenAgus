@@ -163,6 +163,8 @@ pub enum Action {
     /// The selected roads with a lane more or less (which side, more, on through junctions).
     /// A bus corridor in the selected roads' middle (or none any more).
     Busway(bool, crate::editor::lane_buttons::Span),
+    /// The corridors of the selected roads given the look chosen.
+    BuswayLook(crate::editor::lane_buttons::Span),
     /// The stations of the selected roads' corridor taken away.
     TakeStations,
     ChangeLanes(crate::editor::lane_buttons::Which, bool, crate::editor::lane_buttons::Span),

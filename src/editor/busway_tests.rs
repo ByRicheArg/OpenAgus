@@ -259,3 +259,115 @@ fn corridors_to_look_at() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+fn look(ed: &mut Editor, a: &mut Assets, d: &std::path::Path, name: &str, at: (f64, f64), far: f64, yaw: f64, pitch: f64) {
+    let Ok(out) = std::env::var("LOOK_OUT") else { return };
+    ed.set_tool(Tool::Select);
+    ed.select(None);
+    super::look_tests::look(ed, a, d, &format!("{out}/{name}.png"), DVec3::new(at.0, at.1, 0.), far, yaw, pitch, 13.0);
+}
+
+fn posts(ed: &Editor) -> usize {
+    ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).filter(|o| crate::pole_model::is_bus_posts(&o.file)).count()
+}
+
+fn lanes(ed: &Editor) -> usize {
+    ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.splines).filter(|s| busway::is_busway(&s.file)).count()
+}
+
+/// A click gives a street its bus lanes, another takes them away; a station put on a street
+/// without them brings them along, all in one step.
+#[test]
+fn a_click_gives_the_lanes_and_a_station_brings_them() {
+    let (mut ed, mut a, d) = six("bwgive");
+    let was = files(&ed);
+    (ed.busway.lane, ed.busway.settings.through) = (true, true);
+    press(&mut ed, &mut a, (100.0, 150.0));
+    assert!(lanes(&ed) >= 2 && files(&ed).iter().any(|f| f.contains("_bw")), "{:?}", toasts(&ed));
+    // the lanes' concrete goes on over the junction, posts where the blocks end
+    let made = |ed: &Editor| -> String {
+        let j = ed.own_plates().into_iter().next().unwrap();
+        let f = ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).find(|o| o.id == j).unwrap().file.clone();
+        let sco = omsi_cfg::resolve_path(&d.join("content"), &f);
+        let stem = sco.file_stem().unwrap().to_string_lossy().to_string();
+        std::fs::read_to_string(sco.parent().unwrap().join("model").join(format!("{stem}.x"))).unwrap()
+    };
+    let x = made(&ed);
+    for t in ["om_busway_cruce.png", "om_busway_blocks.png", "om_hito.png"] { assert!(x.contains(t), "{t}") }
+    look(&mut ed, &mut a, &d, "mb_cruce", (300., 150.), 34., 60., 32.);
+    look(&mut ed, &mut a, &d, "mb_arriba", (300., 150.), 60., 0., 75.);
+    look(&mut ed, &mut a, &d, "mb_carril", (268., 150.), 15., 70., 28.);
+    press(&mut ed, &mut a, (100.0, 150.0));
+    assert!(lanes(&ed) == 0 && files(&ed) == was, "{:?}", files(&ed));
+    assert!(!made(&ed).contains("om_busway"));
+    // one block alone
+    ed.busway.settings.through = false;
+    press(&mut ed, &mut a, (100.0, 150.0));
+    let one = lanes(&ed);
+    assert!(one >= 1 && !files(&ed).iter().all(|f| f.contains("_bw")));
+    let far = |ed: &Editor| ed.doc.as_ref().unwrap().tiles.iter().any(|(k, t)| t.tile.splines.iter().any(|s| busway::is_busway(&s.file) && tile_origin(*k).x + s.pos[0] > 305.0));
+    assert!(!far(&ed));
+    press(&mut ed, &mut a, (100.0, 150.0));
+    assert_eq!(files(&ed), was);
+    // a station at the junction: both blocks, its posts, one step
+    ed.busway.lane = false;
+    press(&mut ed, &mut a, (300.0, 150.0));
+    look(&mut ed, &mut a, &d, "mb_estacion", (285., 150.), 38., 55., 26.);
+    look(&mut ed, &mut a, &d, "mb_estacion2", (272., 150.), 20., 75., 14.);
+    look(&mut ed, &mut a, &d, "mb_estacion3", (270., 150.), 75., 0., 70.);
+    assert!(stops(&ed).len() == 4 && far(&ed) && posts(&ed) == 2, "{:?} {} posts {:?}", stops(&ed), posts(&ed), files(&ed));
+    joined(&ed, &mut a, &d, "given");
+    ed.undo();
+    settle(&mut ed, &mut a);
+    assert!(stops(&ed).is_empty() && lanes(&ed) == 0 && posts(&ed) == 0 && files(&ed) == was);
+    // where it is not wanted it says so, as before
+    ed.busway.settings.give = false;
+    press(&mut ed, &mut a, (300.0, 150.0));
+    assert!(stops(&ed).is_empty() && lanes(&ed) == 0);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Corridors made before are given the new look, their stations and rules as they are.
+#[test]
+fn an_old_corridor_is_dressed_anew() {
+    use crate::busway::{Edge, Look, Words};
+    let (mut ed, mut a, d) = six("bwdress");
+    let first = Look { edge: Edge::Kerb, words: Words::SoloBus, posts: false, across: false, ..Default::default() };
+    assert!(serde_json::to_string(&first).unwrap().ends_with("\"keep\":true}"), "files made before keep their first line");
+    ed.busway.look = first;
+    corridor(&mut ed, &mut a, &d, 100.0, true);
+    press(&mut ed, &mut a, (300.0, 150.0));
+    let (n, s) = (lanes(&ed), stops(&ed));
+    assert!(s.len() == 4 && posts(&ed) == 0);
+    look(&mut ed, &mut a, &d, "mb_antes", (300., 150.), 34., 60., 32.);
+    ed.busway.look = Look::default();
+    let r = at(&ed, 100.0, 150.0);
+    ed.set_selection(vec![r]);
+    ed.dress_busway(&mut a, &roots(&d), Span::Through);
+    settle(&mut ed, &mut a);
+    assert_eq!((lanes(&ed), stops(&ed)), (n, s), "{:?}", toasts(&ed));
+    joined(&ed, &mut a, &d, "dressed");
+    for t in ed.doc.as_ref().unwrap().tiles.values() {
+        for s in t.tile.splines.iter().filter(|s| busway::is_busway(&s.file)) {
+            assert_eq!(busway::made(&roots(&d), &s.file).unwrap().look, Look::default(), "{}", s.file);
+        }
+    }
+    look(&mut ed, &mut a, &d, "mb_despues", (300., 150.), 34., 60., 32.);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// `LOOK_OUT=dir`: the pictures the corridor is painted with.
+#[test]
+#[ignore]
+fn corridor_pictures_to_look_at() {
+    let Ok(out) = std::env::var("LOOK_OUT") else { return };
+    let (ed, _, d) = six("bwpics");
+    let av = ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.splines).find(|s| s.file.contains("San")).unwrap().file.clone();
+    busway::make(&roots(&d), &av, &Default::default(), false, busway::Part::Whole).unwrap();
+    for e in std::fs::read_dir(d.join("content/Splines/openMapper/Busway/texture")).unwrap().flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if n.starts_with("om_bus") { std::fs::copy(e.path(), format!("{out}/tex_{n}")).unwrap(); }
+    }
+    for (n, t, w) in [("cruce", true, false), ("sigue", true, true)] { busway::crossing_picture(t, w).save(format!("{out}/tex_{n}.png")).unwrap() }
+    let _ = std::fs::remove_dir_all(d);
+}

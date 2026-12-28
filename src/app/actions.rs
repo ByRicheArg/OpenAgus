@@ -1888,6 +1888,12 @@ impl App {
                     self.lib.start_scan(r);
                 }
             }
+            Action::BuswayLook(span) => {
+                if let (Some(a), Some(r)) = (self.assets.as_mut(), &self.roots) {
+                    self.ed.dress_busway(a, r, span);
+                    self.lib.start_scan(r);
+                }
+            }
             Action::TakeStations => {
                 if let (Some(a), Some(r)) = (self.assets.as_mut(), &self.roots) {
                     self.ed.take_stations(a, r);

@@ -174,7 +174,8 @@ const CONCRETE: usize = 3;
 const LIT: usize = 4;
 const CHINA: usize = 5;
 const GREY: usize = 6;
-const COUNT: usize = 7;
+const HITO: usize = 7;
+const COUNT: usize = 8;
 
 struct Build {
     mesh: Vec<Mesh>,
@@ -309,11 +310,12 @@ fn material(m: usize, glow: Glow) -> Material {
         CONCRETE => mat("Concrete", "om_pole_concrete.png"),
         LIT => Material { color: [g[0], g[1], g[2], 1.0], emissive: [0.55; 3], ..mat("Lit", "om_diffuser.png") },
         CHINA => Material { color: [0.36, 0.20, 0.13, 1.0], specular: [0.5; 3], power: 40.0, ..mat("China", "om_coat.png") },
+        HITO => Material { specular: [0.2; 3], ..mat("Post", "om_hito.png") },
         _ => Material { color: [0.55, 0.57, 0.58, 1.0], specular: [0.15; 3], ..mat("Grey", "om_coat.png") },
     }
 }
 
-const NAMES: [&str; COUNT] = ["Steel", "Dark", "Wood", "Concrete", "Lit", "China", "Grey"];
+const NAMES: [&str; COUNT] = ["Steel", "Dark", "Wood", "Concrete", "Lit", "China", "Grey", "Post"];
 
 fn source(name: String, b: Build, glow: Glow, collision: bool) -> Source {
     let parts = b.mesh.into_iter().enumerate().filter(|(_, m)| !m.is_empty()).map(|(i, m)| Part::new(NAMES[i], m)).collect();
@@ -330,6 +332,7 @@ fn write(content: &Path, stem: &str, make: impl FnOnce() -> Source) -> anyhow::R
         surfaces::keep(&tex, "om_diffuser.png", || surfaces::diffuser(19))?;
         surfaces::keep(&tex, "om_pole_wood.png", || surfaces::pole_wood(31))?;
         surfaces::keep(&tex, "om_pole_concrete.png", || surfaces::pole_concrete(32))?;
+        surfaces::keep(&tex, "om_hito.png", crate::busway::post_picture)?;
         let roots = Roots { omsi: content.to_path_buf(), content: content.to_path_buf() };
         let mut src = make();
         surfaces::keep_dyed(&tex, &surfaces::dye(&mut src.model.materials))?;
@@ -519,6 +522,34 @@ impl Look {
         let stem = format!("{}_{}{}{}{}", if self.kind.cables() { "post" } else { "light" }, self.kind.key(), (self.tall * 10.0).round() as i64, if lit { format!("_{}{glow}", (self.arm * 10.0).round() as i64) } else { String::new() }, if self.transformer && self.kind.tank() { "_t" } else { "" });
         write(content, &stem, || source(self.kind.name().to_string(), self.build(), self.glow, true))
     }
+}
+
+/// The folder and name of a row of the yellow posts that stand between two bus lanes.
+const ROW: &str = "bus_posts";
+
+/// Such a row, `n` of them `apart` metres from one to the next, about its middle along y; it is
+/// written the first time.
+pub fn bus_posts(content: &Path, n: usize, apart: f64) -> anyhow::Result<String> {
+    write(content, &format!("{ROW}_{n}_{}", (apart * 100.0).round() as i64), || {
+        let mut b = Build::new();
+        for i in 0..n {
+            let y = ((i as f64 - (n as f64 - 1.0) / 2.0) * apart) as f32;
+            let rings = [(0.105f32, 0.0f32, 1.0f32), (0.095, 0.03, 0.96), (0.045, 0.06, 0.92), (0.040, 0.75, 0.0), (0.004, 0.76, 0.0)];
+            for w in rings.windows(2) {
+                for k in 0..8 {
+                    let p = |k: usize, r: (f32, f32, f32)| { let (s, c) = (k as f32 / 8.0 * std::f32::consts::TAU).sin_cos(); Vec3::new(c * r.0, y + s * r.0, r.1) };
+                    let u = |k: usize| k as f32 / 8.0;
+                    b.face(HITO, &[p(k, w[0]), p(k + 1, w[0]), p(k + 1, w[1]), p(k, w[1])], &[Vec2::new(u(k), w[0].2), Vec2::new(u(k + 1), w[0].2), Vec2::new(u(k + 1), w[1].2), Vec2::new(u(k), w[1].2)], true);
+                }
+            }
+        }
+        source("Bus lane posts".into(), b, Glow::White, false)
+    })
+}
+
+/// Whether an object is such a row.
+pub fn is_bus_posts(file: &str) -> bool {
+    file.replace('/', "\\").to_lowercase().starts_with(&format!("{FOLDER}\\{ROW}_").to_lowercase())
 }
 
 /// What an object of openMapper's own is, by its file: a light, a cable post (its kind and how

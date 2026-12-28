@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.9 - 2026-12-28
+
+- Bus lanes in the middle of a street with a click (Roads, Stops), and taken away with another: a block or the whole avenue. A station put on a street without them brings them along, in one undo step.
+- They look as on Juan B. Justo: light concrete, rounded yellow blocks beside the cars, BUS and a diamond (or BUS, or SOLO BUS), yellow posts where the blocks begin and between the lanes at a station. The concrete goes on through junctions between broken yellow lines, with a stop line for the buses.
+- Corridors made before are given the new look from the road's properties, their stations kept.
+- The lines of a bus corridor no longer run on into a junction beside its lanes.
+
 ## 0.9.8 - 2026-12-28
 
 - Water channels at corners: concrete a little lower than the street, from kerb to kerb along the main street, across the mouths of those that come into it. One with a click on the street it crosses, or at every junction of the map at once; on every kind of junction.

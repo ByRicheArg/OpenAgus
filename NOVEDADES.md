@@ -4,6 +4,17 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.9 - 2026-12-28
+
+### Metrobus: el carril con un clic, como en Juan B. Justo
+- **Agregá el carril a cualquier avenida:** Carreteras, Paradas, «Carril de Metrobus por el medio». Un clic en la calle lo pone y otro lo quita. Puede ser una sola cuadra o toda la avenida. La calle tiene que tener carriles en los dos sentidos.
+- **La estación lo pone sola:** si hacés clic para poner una estación en una calle sin carril, se agregan las dos cosas juntas. Deshacer las quita juntas.
+- **Aspecto nuevo, sacado de fotos de Juan B. Justo:** hormigón gris claro, cordón amarillo redondeado por bloques y doble línea amarilla al medio.
+- **Pintado en el carril:** BUS con el rombo, solo BUS, o SOLO BUS como antes.
+- **La bocacalle:** el hormigón sigue de largo entre líneas amarillas cortadas, con la línea blanca donde frena el colectivo.
+- **Postes amarillos** con franjas reflectivas en la punta de cada cordón, y en fila entre los dos carriles en las estaciones.
+- **¿Ya tenías un corredor?** Seleccioná la calle y en sus propiedades usá «Aspecto del carril de Metrobus», «Ponerle este aspecto». Cambia todo, estaciones incluidas, sin moverlas. Los postes entre los carriles de una estación aparecen en las estaciones nuevas.
+
 ## 0.9.8 - 2026-12-28
 
 ### Badenes en las esquinas, por donde cruza el agua

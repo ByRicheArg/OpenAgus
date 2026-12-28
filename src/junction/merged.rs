@@ -873,6 +873,18 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         m.lay(&mut mesh, &m.gaps_at([over(i, 0), over(i, 1)]));
     }
     close_under(&mut mesh, content, &lines.iter().map(|l| l.file.clone()).collect::<Vec<_>>());
+    // (a bus corridor's lanes over it, and its ends)
+    if run.iter().any(|l| crate::busway::is_busway(&l.file)) {
+        let ends: Vec<(&ArmGeo, &str, bool, bool)> = arms.iter().zip(&geo).filter_map(|(a, g)| doc.spline(a.key, a.id).map(|s| (g, s.file.as_str(), a.at_end, s.mirror))).collect();
+        if ends.len() == arms.len() {
+            let led = (0..run.len()).filter_map(|i| {
+                let n = |e: usize| open.iter().position(|o| *o == (i, e));
+                let pts = bands[i].pts.iter().map(|p| (p.0, roads::right(p.1))).collect();
+                Some((n(0)?, n(1)?, pts))
+            }).collect();
+            super::corridor::furnish(&mut mesh, &assets.roots(), &tex_dir, &ends, Some(led), false, false);
+        }
+    }
     let plan = super::signals::plan_of(opts, &plate, &None, doc.global.left_hand_traffic);
     let turning: Vec<Option<&super::turn_lane::Approach>> = (0..open.len()).map(|n| approaches.iter().find(|a| a.arm == n)).collect();
     let (mut recs, ways_led) = ways_along(&run, &bands, &lanes, &open, 0.0, &medians, &turning, &|a, b| plan.as_ref().and_then(|p| p.light_of(a, b)));

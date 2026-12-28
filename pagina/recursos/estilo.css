@@ -48,6 +48,8 @@ nav a:hover { text-decoration: underline; }
 h1 { font-size: clamp(2.15rem, 6.1vw, 5.6rem); line-height: .99; max-width: 13.5em; margin-top: clamp(1.6rem, 5vw, 4.4rem); }
 .bajada { font-size: clamp(1.12rem, 1.6vw, 1.42rem); line-height: 1.45; max-width: 34em; margin: 1.5rem 0 0; font-weight: 500; }
 .bajar { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.4rem; margin: 2rem 0 0; }
+.autor { margin: 1.6rem 0 0; font-size: 1.15rem; font-weight: 700; }
+.autor a { color: inherit; }
 .boton { background: var(--tinta); color: #fff; font-weight: 700; font-size: 1.15rem; text-decoration: none; padding: .95rem 1.6rem; border-radius: 4px; }
 .boton:hover { background: #000; text-decoration: underline; }
 .boton:active { translate: 0 1px; }

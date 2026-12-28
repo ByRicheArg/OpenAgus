@@ -38,6 +38,7 @@ export const es = {
   version: (v, mb) => `Versión ${v}, ${mb} MB. Necesitás tener OMSI 2.`,
   versionPlain: "Necesitás tener OMSI 2.",
   source: "Ver el código",
+  by: "By Riche", channel: "Mi canal de YouTube",
   heroAlt: "La plaza San Martín y la municipalidad de Morón, vistas desde arriba de la catedral",
   heroCap: "La plaza San Martín de Morón. Viene con el editor, lista para poner en tu mapa.",
   stops: [
@@ -98,6 +99,7 @@ export const es = {
     ],
   },
   foot: [
+    `Open Agus, by Riche. Mis videos de OMSI 2 están en <a href="https://www.youtube.com/@ElRishe">mi canal de YouTube, ElRishe</a>.`,
     `Open Agus es software libre (AGPL-3.0), hecho en Argentina sobre la base de <a href="https://github.com/turbo-devv/openMapper">openMapper</a> y <a href="https://github.com/openOMSI-org/openOMSI">openOMSI</a>.`,
     `Los frentes son fotos de Wikimedia Commons con licencias CC BY y CC BY-SA: <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/blob/main/assets/barrio/AUTORES.txt">ver los autores</a>.`,
     "OMSI y OMSI 2 son marcas de sus dueños. Este proyecto es independiente y no tiene relación con ellos.",
@@ -117,6 +119,7 @@ export const en = {
   version: (v, mb) => `Version ${v}, ${mb} MB. You need OMSI 2.`,
   versionPlain: "You need OMSI 2.",
   source: "View the code",
+  by: "By Riche", channel: "My YouTube channel",
   heroAlt: "San Martín square and the town hall of Morón, seen from above the cathedral",
   heroCap: "San Martín square in Morón, Argentina. It comes with the editor, ready to place.",
   stops: [
@@ -177,6 +180,7 @@ export const en = {
     ],
   },
   foot: [
+    `Open Agus, by Riche. My OMSI 2 videos are on <a href="https://www.youtube.com/@ElRishe">my YouTube channel, ElRishe</a>.`,
     `Open Agus is free software (AGPL-3.0), made in Argentina on top of <a href="https://github.com/turbo-devv/openMapper">openMapper</a> and <a href="https://github.com/openOMSI-org/openOMSI">openOMSI</a>.`,
     `The house fronts are photographs from Wikimedia Commons under CC BY and CC BY-SA: <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/blob/main/assets/barrio/AUTORES.txt">see the authors</a>.`,
     "OMSI and OMSI 2 are trademarks of their owners. This project is independent and not related to them.",

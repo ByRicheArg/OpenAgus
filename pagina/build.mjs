@@ -14,6 +14,7 @@ const root = path.resolve(here, "..");
 const out = path.join(here, "dist");
 const REPO = "agustinrichettajuan-collab/OpenAgus";
 const GH = `https://github.com/${REPO}`;
+const YT = "https://www.youtube.com/@ElRishe";
 const SITE = "https://agustinrichettajuan-collab.github.io/OpenAgus/";
 
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
@@ -133,11 +134,12 @@ ${notes[t.lang](x).map((s) => `${s.h ? `<h3>${text(s.h)}</h3>` : ""}<ul>${s.li.m
 <header class="cabeza">
   <div class="barra">
     <a class="logo" href="./"><img src="${up}recursos/logo.svg" alt="Open Agus" width="190" height="40"></a>
-    <nav>${t.nav.map(([h, l]) => `<a href="${h}">${l}</a>`).join("")}<a href="${GH}">GitHub</a><a href="${t.other.href}" hreflang="${t.other.lang}" lang="${t.other.lang}">${t.other.label}</a></nav>
+    <nav>${t.nav.map(([h, l]) => `<a href="${h}">${l}</a>`).join("")}<a href="${YT}">YouTube</a><a href="${GH}">GitHub</a><a href="${t.other.href}" hreflang="${t.other.lang}" lang="${t.other.lang}">${t.other.label}</a></nav>
   </div>
   <h1>${text(t.h1)}</h1>
   <p class="bajada">${text(t.lead)}</p>
   <p class="bajar">${boton}<span>${text(latest.mb ? t.version(latest.v, latest.mb) : t.versionPlain)}</span></p>
+  <p class="autor">${t.by}. <a href="${YT}">${t.channel}</a></p>
 </header>
 <main>
 <figure class="portada">${img("plaza", t.heroAlt, { eager: true })}<figcaption>${text(t.heroCap)}</figcaption></figure>

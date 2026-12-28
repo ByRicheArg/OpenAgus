@@ -4,6 +4,15 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.12 - 2026-12-28
+
+### Arreglado: «Poner estas paradas en el mapa»
+- **Ahora las pone aunque todavía no hayas hecho la calle:** deja un poste en el suelo, al costado del recorrido. Antes no ponía nada.
+- **También funciona con las calles que están lejos de la vista.** Antes algunas no se tenían en cuenta y esas paradas faltaban.
+- **Del lado correcto:** cada parada va del lado por donde circula el colectivo, tanto a la ida como a la vuelta.
+- **Elegís el modelo ahí mismo:** poste, refugio, Parada segura, techo de chapa o cemento. Donde el modelo no entra, pone un poste.
+- **Te dice qué pasó:** cuántas puso, cuántas quedaron sin calle y cuántas ya estaban.
+
 ## 0.9.11 - 2026-12-28
 
 ### Líneas que faltaban y paradas en los tracks de GPS

@@ -6899,5 +6899,7 @@ of every line on its streets	de todas las líneas de esas calles
 Bus stops:	Paradas:
 On this map:	En este mapa:
 Put these stops on the map	Poner estas paradas en el mapa
-Of the model chosen in the Stops tool, each with its name, by the road next to it. Where the map has no road yet none is put; one step to undo	Del modelo elegido en la herramienta Paradas, cada una con su nombre, al costado de su calle. Donde el mapa todavía no tiene calle no se pone; se deshace en un paso
+Each with its name, on the side its buses go. Where the map has no road yet, a pole on the ground beside the track; one step to undo	Cada una con su nombre, del lado por donde va el colectivo. Donde el mapa todavía no tiene calle, un poste en el suelo al costado del recorrido; se deshace en un paso
 Bus stops along the streets	Paradas de colectivo en las calles
+where there is no road yet, beside the track:	donde todavía no hay calle, al costado del recorrido:
+there already:	ya estaban:

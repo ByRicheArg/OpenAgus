@@ -151,10 +151,27 @@ fn the_stops_of_a_track_go_where_the_line_has_them() {
     for _ in 0..3 {
         let _ = ctx.run_ui(Default::default(), |ui| w.window(&ui.ctx().clone(), &mut ed, &lib, Some(g), None));
     }
-    let wanted: Vec<(DVec2, String, bool)> = track.stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone(), false)).filter(|s| inside(&s.0)).collect();
-    let n = ed.place_own_osm_stops(&mut a, &wanted, None);
-    println!("SHOW stops put {n} of {}", wanted.len());
-    assert!(wanted.len() >= 5 && n * 10 >= wanted.len() * 7);
+    let wanted: Vec<(DVec2, String)> = track.stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone())).filter(|s| inside(&s.0)).collect();
+    let got = ed.place_line_stops(&mut a, &wanted, &way, Kind::Pole);
+    println!("SHOW stops put {got:?} of {}", wanted.len());
+    assert!(wanted.len() >= 5 && got.by_road + got.loose + got.there == wanted.len() && got.by_road * 10 >= wanted.len() * 6 && got.why.is_none());
+    // (again: they are there)
+    assert_eq!(ed.place_line_stops(&mut a, &wanted, &way, Kind::Pole).there, wanted.len());
+    // each on the right of where the track goes there
+    let right_of = |at: DVec2| { let w = way.windows(2).min_by(|a, b| roads::dist_to_segment(at, a[0], a[1]).total_cmp(&roads::dist_to_segment(at, b[0], b[1]))).unwrap(); (at - w[0]).dot(roads::right(roads::heading_of(w[1] - w[0]))) };
+    let sides: Vec<f64> = stops(&ed).iter().map(|s| right_of(s.0.truncate())).collect();
+    println!("SHOW sides {sides:.1?}");
+    assert!(sides.iter().filter(|s| **s > 0.0).count() * 10 >= sides.len() * 8, "{sides:?}");
+    // a map with no road at all, its roads' types never read: a pole each beside the track
+    {
+        let (mut bare, mut b, e) = super::line236_tests::begin("trackstopsbare");
+        let got = bare.place_line_stops(&mut b, &wanted, &way, Kind::Safe);
+        assert_eq!((got.by_road, got.loose + got.there, got.why), (0, wanted.len(), None));
+        assert!(stops(&bare).iter().all(|s| s.3.contains("pole_") && (3.0..15.0).contains(&right_of(s.0.truncate()).abs())));
+        bare.undo();
+        assert!(stops(&bare).is_empty());
+        let _ = std::fs::remove_dir_all(e);
+    }
     // each with its own name, close to where the line has it
     for s in stops(&ed) {
         let near = wanted.iter().filter(|w| w.1 == s.2.name).map(|w| (w.0 - s.0.truncate()).length()).fold(f64::MAX, f64::min);

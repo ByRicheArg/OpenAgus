@@ -43,6 +43,37 @@ pub struct Tool {
     plan: Option<Result<Vec<Spot>, String>>,
 }
 
+/// What came of putting a line's stops: by a road, on the ground where there is none yet, and
+/// those that had one there already; and why the others were not put.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Placed {
+    pub by_road: usize,
+    pub loose: usize,
+    pub there: usize,
+    pub why: Option<String>,
+}
+
+/// Where a track passes a stop: the place on it, its heading and how far along; of a street
+/// driven twice, the time that comes after `gone`.
+fn by_track(way: &[DVec2], p: DVec2, gone: f64) -> Option<(DVec2, f64, f64)> {
+    let mut all: Vec<(f64, (DVec2, f64, f64))> = Vec::new();
+    let mut s = 0.0;
+    for w in way.windows(2) {
+        let d = w[1] - w[0];
+        let l = d.length();
+        if l > 0.05 {
+            let k = ((p - w[0]).dot(d) / (l * l)).clamp(0.0, 1.0);
+            let foot = w[0] + d * k;
+            all.push(((foot - p).length(), (foot, roads::heading_of(d), s + l * k)));
+        }
+        s += l;
+    }
+    let near = all.iter().map(|a| a.0).fold(f64::MAX, f64::min);
+    let close = |a: &&(f64, (DVec2, f64, f64))| a.0 < near + 12.0;
+    let next = all.iter().filter(close).filter(|a| a.1.2 >= gone - 5.0).min_by(|a, b| (a.0 + (a.1.2 - gone) * 0.01).total_cmp(&(b.0 + (b.1.2 - gone) * 0.01)));
+    next.or_else(|| all.iter().min_by(|a, b| a.0.total_cmp(&b.0))).map(|a| a.1)
+}
+
 /// A place beside a road for a stop: along the road's line, across it, and which way its buses
 /// go.
 #[derive(Debug, Clone)]
@@ -330,6 +361,79 @@ impl Editor {
         }
         if n == 0 { self.history.cancel() } else { self.history.commit() }
         n
+    }
+
+    /// A line's stops put where its track passes them: (where, name), in their order, `way` the
+    /// track. Each on the side its buses go, by the road there; where the map has no road yet,
+    /// on the ground beside the track. One step.
+    pub fn place_line_stops(&mut self, assets: &mut Assets, stops: &[(DVec2, String)], way: &[DVec2], kind: Kind) -> Placed {
+        let mut out = Placed::default();
+        let Some(doc) = self.doc.as_ref() else { return out };
+        // (the roads out of sight have not been read yet: without them there is no road there)
+        let mut files: std::collections::HashSet<String> = Default::default();
+        for (k, t) in &doc.tiles {
+            let org = tile_origin(*k);
+            for s in t.tile.splines.iter().filter(|s| !s.deleted) {
+                let at = DVec2::new(org.x + s.pos[0], org.y + s.pos[1]);
+                if !files.contains(&s.file) && stops.iter().any(|p| (p.0 - at).length() < s.length + 30.0) {
+                    files.insert(s.file.clone());
+                }
+            }
+        }
+        for f in &files {
+            assets.spline_wait(f, 3000);
+        }
+        let mut stood: Vec<DVec2> = crate::stops::all(doc).iter().map(|s| s.at).collect();
+        self.history.begin(tr("Bus stops along the streets", "Bus stops along the streets"));
+        let mut gone = 0.0;
+        for (p, name) in stops {
+            let Some(doc) = self.doc.as_ref() else { break };
+            let Some((foot, h, s)) = by_track(way, *p, gone) else { continue };
+            gone = s;
+            let set = |kind| Settings { kind, tint: self.stops.settings.tint, style: self.stops.settings.style, totem: self.stops.settings.totem, width: self.stops.settings.width, buses: 1, ..Default::default() };
+            let ahead = |s: &Spot| roads::dir(s.at(0.0).1).dot(roads::dir(h));
+            // the model asked for, and a pole where the road is too short for it
+            let mut found = None;
+            for set in [set(kind), set(Kind::Pole)] {
+                let mut fits: Vec<Spot> = [false, true].into_iter().filter_map(|other| self.stop_place(assets, *p, 25.0, set.length(), other).ok()).filter(|s| (s.at(0.0).0.truncate() - *p).length() < 45.0).collect();
+                // (the kerb its buses drive by: along the track, on the side of their doors)
+                let doors = |s: &Spot| s.left() == doc.global.left_hand_traffic;
+                fits.sort_by_key(|s| (ahead(s) < 0.0, !doors(s)));
+                if let Some(s) = fits.into_iter().next().filter(|s| ahead(s) > 0.3) {
+                    found = Some((s, set));
+                    break;
+                }
+            }
+            let on_road = found.is_some();
+            let (spot, set) = found.unwrap_or_else(|| {
+                let side = (*p - foot).dot(roads::right(h));
+                let kerb = if (2.5..14.0).contains(&side) { side } else { 4.0 };
+                let from = foot - roads::dir(h) * 10.0;
+                let k = tile_of(from);
+                let org = tile_origin(k);
+                let z = doc.ground(foot + roads::right(h) * kerb);
+                let s = omsi_map::MapSpline { pos: [from.x - org.x, from.y - org.y, z], heading: h, length: 20.0, ..Default::default() };
+                (Spot { line: RoadLine { pieces: vec![(0.0, omsi_geometry::SplineCurve::from_map(&s, org))] }, mid: 10.0, kerb, out: 1.0, along: true, road: 0.0, walk: 0.0 }, set(Kind::Pole))
+            });
+            let at = spot.at(0.0).0.truncate();
+            if stood.iter().any(|s| (*s - at).length() < 6.0) {
+                out.there += 1;
+                continue;
+            }
+            let label = if name.trim().is_empty() { tr("Stop", "Остановка") } else { name.trim() };
+            match self.put_stop(&spot, &set, Some(label)) {
+                Ok(_) => {
+                    stood.push(at);
+                    if on_road { out.by_road += 1 } else { out.loose += 1 }
+                }
+                Err(e) => {
+                    log::info!("stop {name}: {e}");
+                    out.why = Some(e);
+                }
+            }
+        }
+        if out.by_road + out.loose == 0 { self.history.cancel() } else { self.history.commit() }
+        out
     }
 
     /// The tool over the view: the stop's outline beside the road, an arrow the way its buses go.

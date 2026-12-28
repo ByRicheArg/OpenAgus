@@ -10,6 +10,7 @@ use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::library::Library;
 use crate::route_check::Found;
+use crate::stop_model::Kind;
 use crate::bus_routes::Whose;
 use crate::trace::{Stop, Trace};
 use crate::theme::pal;
@@ -42,6 +43,9 @@ pub struct TraceWindow {
     reports: Vec<Option<crate::route_check::Report>>,
     /// Whether the bus stops along the tracks are shown, and those found, by their track's place.
     stops_on: bool,
+    /// The model they are put with (none chosen: a pole), and what came of it for which track.
+    stop_kind: Option<Kind>,
+    placed: Option<(String, String)>,
     stops: Vec<Option<(Whose, Vec<Stop>)>>,
 }
 
@@ -240,7 +244,7 @@ impl TraceWindow {
             let mut remove = None;
             let mut look = None;
             let mut compare: Option<(usize, Vec<DVec2>)> = None;
-            let mut put: Option<Vec<(DVec2, String, bool)>> = None;
+            let mut put: Option<(usize, Vec<(DVec2, String)>)> = None;
             let nothing = (Vec::new(), 0.0);
             egui::ScrollArea::vertical().id_salt("tracks").max_height(420.0).show(ui, |ui| for (i, t) in self.traces.iter_mut().enumerate() {
                 // (those that came in this frame are measured in the next)
@@ -276,7 +280,10 @@ impl TraceWindow {
                         compare = Some((i, world.clone()));
                     }
                     if let (true, Some(g), Some((whose, stops))) = (self.stops_on && t.shown, georef, self.stops.get(i).and_then(|s| s.as_ref())) {
-                        stop_rows(ui, ed, &g, i, *whose, stops, &mut look, &mut put);
+                        stop_rows(ui, ed, &g, i, *whose, stops, &mut look, &mut put, &mut self.stop_kind);
+                        if let Some((_, said)) = self.placed.as_ref().filter(|p| p.0 == t.name) {
+                            ui.label(said);
+                        }
                     }
                     if let Some(r) = self.reports.get(i).and_then(|r| r.as_ref()) {
                         report_rows(ui, r, &mut look);
@@ -306,12 +313,16 @@ impl TraceWindow {
                 self.shown_key = None;
             }
             let mut assets = assets;
-            if let (Some(stops), Some(a)) = (put, assets.as_deref_mut()) {
-                // (the kind chosen for the Stops tool, unless it is one for the middle of the road)
-                let set = &ed.stops.settings;
-                let kind = (!set.in_road() && !set.bay).then_some(set.kind);
-                let n = ed.place_own_osm_stops(a, &stops, kind);
-                ed.toast(format!("{} {n} / {}", tr("Bus stops placed:", "Bus stops placed:"), stops.len()));
+            if let (Some((i, stops)), Some(a)) = (put, assets.as_deref_mut()) {
+                let got = ed.place_line_stops(a, &stops, &self.worlds[i].0, self.stop_kind.unwrap_or(Kind::Pole));
+                let mut said = format!("{} {} / {}", tr("Bus stops placed:", "Bus stops placed:"), got.by_road + got.loose, stops.len());
+                for (n, what) in [(got.loose, tr("where there is no road yet, beside the track:", "where there is no road yet, beside the track:")), (got.there, tr("there already:", "there already:"))] {
+                    if n > 0 { said += &format!(" · {what} {n}") }
+                }
+                if let Some(e) = &got.why { said += &format!(" · {e}") }
+                log::info!("track stops: {said}");
+                ed.toast(said.clone());
+                self.placed = Some((self.traces[i].name.clone(), said));
             }
             if let (Some((i, world)), Some(a), Some(doc)) = (compare, assets, ed.doc.as_ref()) {
                 self.reports[i] = Some(crate::route_check::check(doc, a, &world));
@@ -365,7 +376,7 @@ impl TraceWindow {
 }
 
 /// A track's stops: how many of them the map has room for, each to go to, and all put there.
-fn stop_rows(ui: &mut egui::Ui, ed: &Editor, g: &Georef, i: usize, whose: Whose, stops: &[Stop], look: &mut Option<DVec2>, put: &mut Option<Vec<(DVec2, String, bool)>>) {
+fn stop_rows(ui: &mut egui::Ui, ed: &Editor, g: &Georef, i: usize, whose: Whose, stops: &[Stop], look: &mut Option<DVec2>, put: &mut Option<(usize, Vec<(DVec2, String)>)>, kind: &mut Option<Kind>) {
     let here: Vec<(DVec2, &Stop)> = stops.iter().map(|s| (g.world(s.at.0, s.at.1), s)).filter(|(p, _)| ed.doc.as_ref().is_some_and(|d| d.tiles.contains_key(&crate::doc::tile_of(*p)))).collect();
     let whose = match whose {
         Whose::Line => tr("the line's own", "the line's own"),
@@ -375,8 +386,16 @@ fn stop_rows(ui: &mut egui::Ui, ed: &Editor, g: &Georef, i: usize, whose: Whose,
     if here.is_empty() {
         return;
     }
-    if ui.add(egui::Button::new(icons::labelled(Icon::Bus, tr("Put these stops on the map", "Put these stops on the map"))).small()).on_hover_text(tr("Of the model chosen in the Stops tool, each with its name, by the road next to it. Where the map has no road yet none is put; one step to undo", "Of the model chosen in the Stops tool, each with its name, by the road next to it. Where the map has no road yet none is put; one step to undo")).clicked() {
-        *put = Some(here.iter().map(|(p, s)| (*p, s.name.clone(), false)).collect());
+    let now = kind.unwrap_or(Kind::Pole);
+    egui::ComboBox::from_id_salt(("stop model", i)).selected_text(now.name()).show_ui(ui, |ui| {
+        for k in Kind::ALL {
+            if ui.selectable_label(now == k, k.name()).clicked() {
+                *kind = Some(k);
+            }
+        }
+    });
+    if ui.add(egui::Button::new(icons::labelled(Icon::Bus, tr("Put these stops on the map", "Put these stops on the map"))).small()).on_hover_text(tr("Each with its name, on the side its buses go. Where the map has no road yet, a pole on the ground beside the track; one step to undo", "Each with its name, on the side its buses go. Where the map has no road yet, a pole on the ground beside the track; one step to undo")).clicked() {
+        *put = Some((i, here.iter().map(|(p, s)| (*p, s.name.clone())).collect()));
     }
     egui::CollapsingHeader::new(tr("Go to each", "Перейти к каждому")).id_salt(("track stops", i)).show(ui, |ui| {
         egui::ScrollArea::vertical().id_salt(("stops of", i)).max_height(180.0).show(ui, |ui| {

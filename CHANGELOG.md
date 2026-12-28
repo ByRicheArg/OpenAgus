@@ -4,6 +4,10 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.12 - 2026-12-28
+
+- GPS tracks: the stops put on the map go where there is no road yet too (a pole beside the track), roads out of sight are read first, each stop on the side its buses go; the model is chosen there, and what came of it is told.
+
 ## 0.9.11 - 2026-12-28
 
 - Bus lines OpenStreetMap lacks (257, 354, 580…) in the list of lines and in the search by number of the GPS tracks window, from the official open data of 2024 (`src/bus_routes.tsv.gz`, made by `tools/horarios/recorridos.py`); the list opens with them at once, whether or not the server answers.

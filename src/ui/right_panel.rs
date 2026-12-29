@@ -607,6 +607,13 @@ pub(super) fn properties(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, l
                 }
             }
         }
+        // a sign made here is written on again
+        if let Sel::Object(k, id) = sel {
+            if ed.doc.as_ref().and_then(|d| crate::selection::any_object(d, k, id)).is_some_and(|o| crate::sign_model::is_own(&o.file)) {
+                ui.add_space(4.0);
+                if ui.button(icons::labelled(Icon::Edit, tr("Change the sign's text", "Change the sign's text"))).clicked() { actions.push(Action::EditSign(sel)) }
+            }
+        }
         // an object becomes the one chosen in the Objects catalogue (where it stands, turned so)
         if let (Some(ot), true) = (ed.object_type.clone(), matches!(sel, Sel::Object(..) | Sel::Attached(..))) {
             let now = match sel {

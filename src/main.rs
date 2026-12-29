@@ -139,6 +139,8 @@ mod signal_plan;
 mod sli;
 mod stops;
 mod pole_model;
+mod sign_model;
+mod corners;
 mod stop_model;
 mod street_model;
 #[allow(dead_code)]
@@ -235,6 +237,7 @@ mod ui_spline;
 mod ui_tex;
 mod ui_code;
 mod ui_script;
+mod ui_sign;
 mod ui_stops;
 mod ui_sync;
 mod ui_newmap;

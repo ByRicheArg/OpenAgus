@@ -1,0 +1,5 @@
+01-columna.jpg	Aviso en columna con brazo sobre la calle
+02-ventana.jpg	La ventana: elegís el modelo, escribís y lo ves
+03-esquina.jpg	Esquina con el nombre, la altura y el sentido de cada calle
+04-esquina-de-lejos.jpg	El poste en la vereda de la esquina
+05-portico.jpg	Pórtico de autopista

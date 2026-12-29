@@ -176,6 +176,7 @@ pub struct App {
     guide: crate::ui_guide::Guide,
     /// Claude beside the person (File > Connect with Claude).
     live: crate::live::Live,
+    signs: crate::ui_sign::SignUi,
     /// File > Multiplayer: the session, when there is one.
     collab: crate::collab::Collab,
     updater: crate::updater::Updater,
@@ -309,6 +310,7 @@ impl App {
             gamecheck: Default::default(),
             guide: Default::default(),
             live: Default::default(),
+            signs: Default::default(),
             collab: Default::default(),
             updater: crate::updater::Updater::new(),
             snapshot: false,
@@ -1208,6 +1210,7 @@ pub(crate) fn read_frame(gpu: &Gpu, tex: &wgpu::Texture) -> anyhow::Result<image
 mod actions;
 mod frame;
 mod live_hook;
+mod sign_hook;
 mod terrain_hook;
 mod multi_check;
 mod input;

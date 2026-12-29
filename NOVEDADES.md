@@ -4,6 +4,23 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.15 - 2026-12-29
+
+### Nuevo: carteles argentinos con tu texto
+- **Mapa → «Carteles con tu texto…»** (o el botón en Objetos → Carteles y calle). Elegís el modelo, escribís y lo ves antes de ponerlo.
+- **11 modelos:** columna con brazo sobre la calle, pórtico de autopista, destinos con distancias, límite de localidad, escudo de ruta nacional o provincial, servicios, obras, poste kilométrico, esquina de Morón, esquina de Buenos Aires y chapa en la pared.
+- **Se cambia todo:** el texto, la franja de arriba, el color, la flecha, el tamaño de las letras y la altura.
+- **Va solo al cordón y mira al tránsito** del lado donde hacés clic. Con Shift lo ponés donde quieras.
+- **Un cartel ya puesto se puede volver a editar:** elegilo y tocá «Cambiar el texto del cartel».
+
+### Nuevo: los carteles de las esquinas, con la calle y la altura reales
+- **Con un botón, todas las esquinas de la zona:** cada una con el nombre de sus calles, la altura de la cuadra y la flecha del sentido.
+- **De dónde salen los datos:** los nombres, de OpenStreetMap; la altura, de Georef, el servicio oficial de Argentina; y la flecha, de cómo van los autos en tu mapa. Hace falta Internet y que el mapa tenga su lugar real.
+- **Donde no se conoce la altura,** el cartel sale sin ella y te avisa cuántos son.
+
+### Arreglado
+- **«Conectar con Claude» ahora sí se abre.** En la 0.9.13 y la 0.9.14 el menú estaba, pero la ventana no aparecía.
+
 ## 0.9.14 - 2026-12-29
 
 ### Nuevo: el Obelisco de Buenos Aires

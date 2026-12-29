@@ -177,24 +177,29 @@ const GREY: usize = 6;
 const HITO: usize = 7;
 const COUNT: usize = 8;
 
-struct Build {
-    mesh: Vec<Mesh>,
+pub(crate) struct Build {
+    pub(crate) mesh: Vec<Mesh>,
     lights: Vec<Light>,
 }
 
 impl Build {
     fn new() -> Build {
-        Build { mesh: vec![Mesh::default(); COUNT], lights: Vec::new() }
+        Build::of(COUNT)
     }
 
-    fn face(&mut self, m: usize, p: &[Vec3], uv: &[Vec2], smooth: bool) {
+    /// With so many materials.
+    pub(crate) fn of(count: usize) -> Build {
+        Build { mesh: vec![Mesh::default(); count], lights: Vec::new() }
+    }
+
+    pub(crate) fn face(&mut self, m: usize, p: &[Vec3], uv: &[Vec2], smooth: bool) {
         let v: Vec<u32> = p.iter().map(|q| self.mesh[m].add_vertex(*q)).collect();
         self.mesh[m].add_face(v, uv.to_vec(), m as u32);
         if smooth { if let Some(f) = self.mesh[m].faces.last_mut() { f.smooth = true } }
     }
 
     /// A tube along a line, its radius at each place of it, closed at its ends.
-    fn tube(&mut self, m: usize, line: &[(Vec3, f32)], sides: usize, closed: bool) {
+    pub(crate) fn tube(&mut self, m: usize, line: &[(Vec3, f32)], sides: usize, closed: bool) {
         let n = line.len();
         let mut rings: Vec<Vec<Vec3>> = Vec::new();
         let mut x0 = Vec3::ZERO;
@@ -224,7 +229,7 @@ impl Build {
         }
     }
 
-    fn block(&mut self, m: usize, lo: Vec3, hi: Vec3) {
+    pub(crate) fn block(&mut self, m: usize, lo: Vec3, hi: Vec3) {
         let c = |x: bool, y: bool, z: bool| Vec3::new(if x { hi.x } else { lo.x }, if y { hi.y } else { lo.y }, if z { hi.z } else { lo.z });
         let sides = [
             ([c(true, false, false), c(true, true, false), c(true, true, true), c(true, false, true)], 0),
@@ -260,7 +265,7 @@ impl Build {
     }
 
     /// A tube along a bend from `p` over `c` to `q`, thinner towards its end.
-    fn bend(&mut self, m: usize, p: Vec3, c: Vec3, q: Vec3, r: (f32, f32)) {
+    pub(crate) fn bend(&mut self, m: usize, p: Vec3, c: Vec3, q: Vec3, r: (f32, f32)) {
         let n = 9;
         let line: Vec<(Vec3, f32)> = (0..=n).map(|i| { let t = i as f32 / n as f32; (p * (1.0 - t) * (1.0 - t) + c * 2.0 * t * (1.0 - t) + q * t * t, r.0 + (r.1 - r.0) * t) }).collect();
         self.tube(m, &line, 8, true);

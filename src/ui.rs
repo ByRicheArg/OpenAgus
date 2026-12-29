@@ -276,6 +276,9 @@ pub enum Action {
     SetGraphics(crate::render::quality::Quality),
     /// Open or close the Getting started guide.
     Guide,
+    /// Open or close Map > Signs; one that stands opened to be written on.
+    Signs,
+    EditSign(Sel),
     /// Open or close Connect with Claude.
     ConnectClaude,
     /// Open or close File > Multiplayer.

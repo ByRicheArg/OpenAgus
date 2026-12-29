@@ -6924,3 +6924,81 @@ All it asked for	Todo lo que pidió
 On: waiting for Claude	Activada: esperando a Claude
 What it looks at (the map's data, the picture of this window, the log with the names of your folders) goes to Claude with your message. Only programs of this computer can connect	Lo que mira (los datos del mapa, la imagen de esta ventana, el registro con los nombres de tus carpetas) va a Claude junto con tu mensaje. Solo se pueden conectar programas de esta computadora
 Ctrl+Z undoes it	Ctrl+Z lo deshace
+Corners with their signs put:	Esquinas con sus carteles puestos:
+without numbers, which are not known:	sin altura, porque no se conoce:
+had them already:	ya los tenían:
+the map has no streets there yet:	el mapa todavía no tiene calles ahí:
+OpenStreetMap has no corner of streets with names there	OpenStreetMap no tiene ahí ninguna esquina de calles con nombre
+Signs	Carteles
+Change it on the map	Cambiarlo en el mapa
+Put it as another one	Ponerlo como otro nuevo
+Leave it	Dejarlo
+Put it on the map	Ponerlo en el mapa
+Then click beside a road: it goes to the kerb and faces its traffic. The wheel turns it; with Shift it goes just where you point	Después haz clic al costado de una calle: va al cordón y mira al tránsito. La rueda lo gira; con Shift va justo donde apuntas
+How it stands	Cómo va puesto
+Sign	Cartel
+One sign more on the gantry	Un cartel más en el pórtico
+Take this sign off	Sacar este cartel
+White band on top	Franja blanca arriba
+A line of the sign on each line. For a distance write it after a bar: MORON | 4	Cada renglón es un renglón del cartel. Para una distancia, escríbela después de una barra: MORON | 4
+Where the arrow is	Dónde va la flecha
+Below	Abajo
+At the left	A la izquierda
+At the right	A la derecha
+Its shield on the sign: RN for a national route, RP for a province's. With nothing else written, the sign is the shield	Su escudo en el cartel: RN para una ruta nacional, RP para una provincial. Si no escribes nada más, el cartel es el escudo
+White square with a letter	Cuadro blanco con una letra
+Letters	Letras
+Free height under it	Altura libre debajo
+Arm before the sign	Brazo antes del cartel
+Between its columns	Entre columnas
+As the road:	Como la calle:
+The road you last pointed at, from kerb to kerb, and a metre at each side	La última calle que apuntaste, de cordón a cordón, y un metro a cada lado
+Kilometre	Kilómetro
+Town	Municipio
+The street you click on	La calle donde haces clic
+The one that crosses it	La que la cruza
+Numbers	Altura
+Way of the traffic	Sentido del tránsito
+Small words over it	Texto chico de arriba
+Angle between the streets	Ángulo entre las calles
+The real corners, by themselves	Las esquinas reales, solas
+Each corner gets its true street names and numbers, and the way the cars go on your map. The names come from OpenStreetMap and the numbers from Georef, Argentina's official service: that needs the Internet. The colours and small words are those chosen above	Cada esquina recibe el nombre y la altura verdaderos de sus calles, y el sentido en que van los autos en tu mapa. Los nombres salen de OpenStreetMap y la altura de Georef, el servicio oficial de Argentina: hace falta Internet. Los colores y los textos chicos son los elegidos arriba
+The map has no place on the Earth yet	El mapa todavía no tiene su lugar en la Tierra
+Find its real place	Buscar su lugar real
+Asking for the streets and their numbers…	Buscando las calles y su altura…
+Up to	Hasta
+from the middle of the view	desde el centro de la vista
+Two posts at each corner, one across from the other	Dos postes por esquina, uno enfrente del otro
+Put them at all the corners	Ponerlos en todas las esquinas
+Only at the nearest corner	Solo en la esquina más cercana
+Gantry over the road	Pórtico sobre la calle
+On two posts	En dos postes
+On one post	En un poste
+Kilometre post	Poste kilométrico
+Street names at a corner	Nombres de calles en la esquina
+Street name on a wall	Nombre de calle en la pared
+Green: destinations	Verde: destinos
+Blue: services and places	Azul: servicios y lugares
+White: notices	Blanco: avisos
+Orange: roadworks	Naranja: obras
+Morón: grey with a red band	Morón: gris con franja roja
+Buenos Aires: black	Buenos Aires: negro
+Notice over the road	Aviso sobre la calle
+Motorway gantry	Pórtico de autopista
+Destinations and distances	Destinos y distancias
+Town limit	Límite de localidad
+Route shield	Escudo de ruta
+Services	Servicios
+Roadworks	Obras
+Corner in Morón	Esquina de Morón
+Corner in Buenos Aires	Esquina de Buenos Aires
+Plate on a wall	Chapa en la pared
+Edit sign	Editar cartel
+Street names at the corners	Nombres de calles en las esquinas
+This is not a sign made here: its words cannot be changed	Este cartel no está hecho aquí: no se le puede cambiar el texto
+Click beside a road, on the side it is to stand	Haz clic al costado de una calle, del lado donde va
+Sign changed	Cartel cambiado
+Make a sign with your text	Hacer un cartel con tu texto
+Argentine signs: over the road, gantries, routes, services, roadworks, and the plates with street names at the corners	Carteles argentinos: sobre la calle, pórticos, rutas, servicios, obras y las chapas con el nombre de la calle en las esquinas
+Change the sign's text	Cambiar el texto del cartel
+Signs with your text…	Carteles con tu texto…

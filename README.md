@@ -68,7 +68,9 @@ Licencia [GNU AGPL v3](LICENSE) (`AGPL-3.0-only`), la misma de openMapper y open
 Copyright (c) 2026 openOMSI contributors. Los archivos con su propio aviso de licencia la conservan.
 
 El logo y los textos usan la letra [Inter](https://rsms.me/inter/) (SIL Open Font License) y los iconos son
-[Material Symbols](https://fonts.google.com/icons) de Google (Apache 2.0). Los frentes de los edificios
+[Material Symbols](https://fonts.google.com/icons) de Google (Apache 2.0). Los carteles usan
+[Overpass](https://github.com/RedHatOfficial/Overpass) y [Barlow](https://github.com/jpt/barlow) (SIL Open Font License); los nombres
+de las calles son de OpenStreetMap (ODbL) y la altura de [Georef](https://datosgobar.github.io/georef-ar-api/). Los frentes de los edificios
 (`assets/barrio`) son fotos de Wikimedia Commons con licencias CC BY y CC BY-SA:
 [AUTORES.txt](assets/barrio/AUTORES.txt) nombra a cada autor.
 

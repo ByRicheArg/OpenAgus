@@ -170,6 +170,7 @@ fn menus() -> Vec<Command> {
         cmd!(Icon::Import, "Import assets…", "Импорт ассетов…", "model obj fbx gltf glb stl ply svg picture blender mod zip модель мод картинка", "", |_, _, a| a.push(Action::Import)),
         cmd!(Icon::Backup, "Earlier versions…", "Прошлые версии…", "backup restore бэкап восстановить", "", |st, _, _| st.versions_open = true),
         cmd!(Icon::History, "History and branches…", "История и ветки…", "version branch merge diff proposal git версия ветка слияние сравнить предложение", "", |st, _, _| st.vcs.open = true),
+        cmd!(Icon::Signpost, "Signs with your text…", "Signs with your text…", "sign road street name corner number arrow gantry carteles cartel calle altura esquina nomenclador ruta autopista portico", "", |_, _, a| a.push(Action::Signs)),
         cmd!(Icon::Link, "Connect with Claude…", "Connect with Claude…", "claude ai ia mcp agent assistant conectar ayuda error", "", |_, _, a| a.push(Action::ConnectClaude)),
         cmd!(Icon::People, "Multiplayer…", "Совместная правка…", "collaborate together network host join вместе сеть", "", |_, _, a| a.push(Action::Multiplayer)),
         cmd!(Icon::Settings, "Settings…", "Настройки…", "preferences options параметры", "Ctrl+,", |st, _, _| st.help_open = true),

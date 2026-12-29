@@ -4,6 +4,12 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.15 - 2026-12-29
+
+- Argentine road signs with one's own words (Map > Signs): eleven models, seen before they are put, written on again once they stand.
+- Plates with the streets' names, numbers and traffic's way at the real corners, all at once (names: OpenStreetMap; numbers: Georef, datos.gob.ar).
+- Fixed: the window of Connect with Claude never opened in 0.9.13 and 0.9.14.
+
 ## 0.9.14 - 2026-12-29
 
 - The Obelisk of Buenos Aires with its four inscriptions, lit at night, and the island it stands on as an object of its own; both go in their real place with the rest.

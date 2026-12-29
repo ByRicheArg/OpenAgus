@@ -640,6 +640,8 @@ pub struct Editor {
     pub stops: stop_tool::Tool,
     /// Street lights and cable posts along the roads (`pole_tool`).
     pub poles: pole_tool::Tool,
+    /// The Signs window's sign in hand.
+    pub signs: sign_tool::Tool,
     /// The way the cars go, a click a street (`flow_tool`).
     pub flows: flow_tool::Tool,
     pub boulevard: boulevard_tool::Tool,
@@ -1053,6 +1055,7 @@ impl Default for Editor {
             level: Default::default(),
             stops: Default::default(),
             poles: Default::default(),
+            signs: Default::default(),
             flows: Default::default(),
             boulevard: Default::default(),
             boulevard_draw: false,
@@ -2113,6 +2116,7 @@ pub mod boulevard_tool;
 pub mod boulevard_fill;
 pub mod flow_tool;
 pub mod pole_tool;
+pub mod sign_tool;
 pub mod under;
 #[cfg(test)]
 mod busway_tests;
@@ -2128,6 +2132,8 @@ pub(crate) mod photo_street_tests;
 mod pole_tests;
 #[cfg(test)]
 mod stop_tests;
+#[cfg(test)]
+mod sign_tests;
 #[cfg(test)]
 mod level_crossing_tests;
 pub mod lane_buttons;

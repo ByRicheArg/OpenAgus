@@ -19,6 +19,9 @@ impl Editor {
             let q = self.snap_point(c.truncate());
             pos = DVec3::new(q.x, q.y, self.doc.as_ref().map(|d| d.ground(q)).unwrap_or(c.z));
         }
+        if self.align_to_road && !self.shift_held && !self.snap_grid && self.plan_sign(assets, pos) {
+            return;
+        }
         // a start point, a car park or a bus stop stands in the traffic's way on its side of
         // the road: a start point on the lane itself, a car park and a stop at the kerb
         let (entry, park, stop) = lib.find(&rel).map(|a| (a.is_entry_point, a.is_car_park, a.is_bus_stop)).unwrap_or((false, false, false));

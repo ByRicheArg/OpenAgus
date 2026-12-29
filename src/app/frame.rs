@@ -453,6 +453,7 @@ impl App {
                 self.ui.views.follow(self.ed.doc.as_ref().map(|d| d.dir.as_path()));
                 self.ui.views.window(&ctx, &mut self.cam);
                 self.osm.window(&ctx, &mut self.ed, &self.lib, self.geo.georef());
+                self.sign_window(&ctx);
                 self.gtfs.window(&ctx, &mut self.ed, &self.lib, self.geo.georef());
                 self.trace.window(&ctx, &mut self.ed, &self.lib, self.geo.georef(), self.assets.as_mut());
                 // (within 12 m of a side with no tile beyond, or 2 m of a road's dead end: the
@@ -491,6 +492,7 @@ impl App {
             let asks = crate::ui_uv::window(&ctx, &mut self.ui.uv, &mut self.ui.uv_open, &mut self.ed, self.roots.as_ref());
             if let Some(e) = asks.error { self.ed.error(e) }
             if asks.leave { actions.push(Action::PhotosDone) }
+            self.live_window(&ctx);
             crate::ui_collab::window(&ctx, &mut self.collab, &mut self.ed, self.roots.as_ref());
             self.importer.window(&ctx, self.roots.as_ref());
             crate::ui_newmap::dialog(&ctx, &mut self.ui.new_map, self.roots.as_ref(), &self.texture_files, &self.swatches, &mut wanted_swatches, &mut actions);
@@ -867,6 +869,10 @@ impl App {
                         self.open_map(&dir.join("global.cfg"));
                     }
                 }
+            }
+            // (OPENMAPPER_WINDOWS=signs,claude: these windows open, to be looked at)
+            if let (4, Ok(w)) = (self.frames, std::env::var("OPENMAPPER_WINDOWS")) {
+                (self.signs.open, self.live.open) = (w.contains("signs"), w.contains("claude"));
             }
             if self.frames == 4 && std::env::var_os("OPENMAPPER_NOGUIDE").is_some() {
                 self.guide.open = false;

@@ -240,6 +240,9 @@ pub(super) fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &
             if st.dock.objects == Shelf::Argentina && pill(ui, Icon::Junction, tr("Texalar: only the street of the roundabout", "Texalar: only the street of the roundabout"), false).on_hover_text(tr("Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back", "Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back")).clicked() {
                 actions.push(Action::Texalar);
             }
+            if st.dock.objects == Shelf::Street && pill(ui, Icon::Signpost, tr("Make a sign with your text", "Make a sign with your text"), false).on_hover_text(tr("Argentine signs: over the road, gantries, routes, services, roadworks, and the plates with street names at the corners", "Argentine signs: over the road, gantries, routes, services, roadworks, and the plates with street names at the corners")).clicked() {
+                actions.push(Action::Signs);
+            }
             let armed = ed.sample == Some(Sample::Object);
             if pill(ui, Icon::Dropper, if narrow { "" } else { tr("Copy one of the map", "Copy one of the map") }, armed).on_hover_text(tr("Click an object in the view", "Щёлкните объект в виде")).clicked() {
                 ed.sample = if armed { None } else { Some(Sample::Object) };

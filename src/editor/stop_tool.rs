@@ -92,7 +92,7 @@ pub(super) struct Spot {
 
 impl Spot {
     /// It lies left of its buses.
-    fn left(&self) -> bool {
+    pub(super) fn left(&self) -> bool {
         (self.out > 0.0) != self.along
     }
 

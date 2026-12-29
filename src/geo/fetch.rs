@@ -475,3 +475,34 @@ mod tests {
         assert!(!is_placeholder(&jpeg(|x, y| [((x * 7) ^ (y * 13)) as u8, (x * y) as u8, (x + y) as u8])));
     }
 }
+
+/// Argentina's own service of streets and addresses (Georef, datos.gob.ar): many questions
+/// of one kind (`calles`, `direcciones`, `ubicacion`) in one request; the answers in their
+/// order.
+pub fn georef_ar(what: &str, list: &str, asks: &[serde_json::Value]) -> Result<Vec<serde_json::Value>, Error> {
+    let mut out = Vec::with_capacity(asks.len());
+    // (it takes a thousand at once; fewer, so that one request is not a long one)
+    for part in asks.chunks(500) {
+        let body = serde_json::json!({ list: part }).to_string();
+        let mut last = String::new();
+        let mut got = None;
+        for again in 0..3 {
+            if again > 0 { std::thread::sleep(Duration::from_millis(900 * again)) }
+            match agent().post(&format!("https://apis.datos.gob.ar/georef/api/{what}")).header("Content-Type", "application/json").send(&body).map_err(net_error) {
+                Ok(mut r) => {
+                    let status = r.status().as_u16();
+                    match r.body_mut().with_config().limit(32 << 20).read_to_string().map_err(net_error) {
+                        Ok(t) if status == 200 => { got = Some(t); break }
+                        Ok(_) => { last = format!("Georef: HTTP {status}"); if status < 429 { break } }
+                        Err(e) => last = e,
+                    }
+                }
+                Err(e) => last = e,
+            }
+        }
+        let v: serde_json::Value = serde_json::from_str(&got.ok_or(last)?).map_err(|e| e.to_string())?;
+        let a = v.get("resultados").and_then(|r| r.as_array()).filter(|a| a.len() == part.len()).ok_or("Georef: ?")?;
+        out.extend(a.iter().cloned());
+    }
+    Ok(out)
+}

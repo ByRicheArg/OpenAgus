@@ -65,6 +65,7 @@ mod meshedit;
 mod meshops;
 mod multispline;
 mod library;
+mod live;
 mod logging;
 mod models;
 mod object_paths;
@@ -239,6 +240,7 @@ mod ui_sync;
 mod ui_newmap;
 mod trace;
 mod ui_timetable;
+mod ui_live;
 mod ui_trace;
 mod ui_bus_lines;
 mod ui_vcs;
@@ -260,6 +262,11 @@ fn attach_console() {
 }
 
 fn main() {
+    // `openmapper --mcp-live`: Claude's end of the connection to the window that is open. (Before
+    // the log is begun: that one is the window's)
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp-live") {
+        std::process::exit(live::bridge::cli());
+    }
     #[cfg(windows)]
     attach_console();
     logging::init("info,wgpu_core=warn,wgpu_hal=warn,naga=warn");

@@ -174,6 +174,8 @@ pub struct App {
     gamecheck: crate::gamecheck::GameCheck,
     /// Getting started.
     guide: crate::ui_guide::Guide,
+    /// Claude beside the person (File > Connect with Claude).
+    live: crate::live::Live,
     /// File > Multiplayer: the session, when there is one.
     collab: crate::collab::Collab,
     updater: crate::updater::Updater,
@@ -306,6 +308,7 @@ impl App {
             importer: Default::default(),
             gamecheck: Default::default(),
             guide: Default::default(),
+            live: Default::default(),
             collab: Default::default(),
             updater: crate::updater::Updater::new(),
             snapshot: false,
@@ -989,6 +992,11 @@ impl ApplicationHandler for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         // (nobody at the mouse or keys, the view still: a few frames a second are enough)
         self.poll_save();
+        // (a window that draws nothing now, behind others or minimised, answers all the same)
+        if self.live.on() && self.last.elapsed().as_millis() > 400 {
+            self.serve_live();
+            self.live_pictures_late();
+        }
         let idle = self.save_flight.is_none() && self.last_input.elapsed().as_secs_f32() > 3.0 && !self.cam.is_moving() && !self.lib.scanning && self.assets.as_ref().map(|a| a.pending == 0).unwrap_or(true) && self.shot.is_none() && !crate::render::profile::enabled();
         if idle {
             if self.last.elapsed().as_millis() >= 50 {
@@ -1199,6 +1207,7 @@ pub(crate) fn read_frame(gpu: &Gpu, tex: &wgpu::Texture) -> anyhow::Result<image
 // (App's methods, by what they do)
 mod actions;
 mod frame;
+mod live_hook;
 mod terrain_hook;
 mod multi_check;
 mod input;

@@ -4,6 +4,30 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.13 - 2026-12-29
+
+### Nuevo: conectar OpenAgus con tu propio Claude
+**Archivo > Conectar con Claude.** Es opcional y viene apagado: el que no lo quiere no tiene que hacer nada.
+
+- **Claude ve lo mismo que vos:** el mapa que tenés abierto, la ventana del editor, tus últimos pasos y los errores que salieron. Si algo falla, le decís «mirá» y no hace falta mandarle capturas.
+- **Solo mira cuando le pedís algo.** No te está mirando todo el tiempo.
+- **¿Que también haga cambios?** Es un permiso aparte. Cada cambio aparece avisado y se deshace con Ctrl+Z. No puede guardar, ni abrir otros mapas, ni escribir los scripts del mapa.
+- **Cada uno usa su cuenta.** Hace falta la app de Claude en la computadora. Lo que mira cuenta en el límite de tu plan.
+- **Solo dentro de tu computadora:** no se puede conectar nadie de afuera. Lo que Claude mira sí va a Claude, junto con tu mensaje.
+
+**Cómo se conecta (una sola vez)**
+1. Cerrá la app de Claude por completo.
+2. En OpenAgus, abrí Archivo > Conectar con Claude y tocá «Agregar OpenAgus a Claude».
+3. Tildá «Dejar que Claude vea este mapa mientras OpenAgus está abierto».
+4. Abrí Claude y pedile: «mirá mi mapa de OpenAgus».
+
+Si usás Claude Code, en la misma ventana está el comando para copiar.
+
+Si cambiás OpenAgus de carpeta, volvé a tocar «Agregar OpenAgus a Claude».
+
+### También
+- Los errores que muestra el editor ahora quedan anotados en el registro (`openagus.log`), así es más fácil saber qué pasó.
+
 ## 0.9.12 - 2026-12-28
 
 ### Arreglado: «Poner estas paradas en el mapa»

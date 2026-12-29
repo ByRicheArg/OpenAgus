@@ -77,7 +77,9 @@ pub(crate) struct Server {
     pub tt: crate::ui_timetable::TimetableUi,
     pub allow_edit: bool,
     /// The spline types of the map are loaded (the road tool joins to them by their widths).
-    warmed: bool,
+    pub warmed: bool,
+    /// Lent the window's own editor (see [`crate::live`]): what is the person's to do is not done.
+    live: bool,
     /// The library size the switch catalogue was made for.
     switches_for: usize,
     /// Inside `batch`: one undo step for all of it.
@@ -124,6 +126,13 @@ pub fn cli(cfg: Option<&Path>, allow_edit: bool) -> i32 {
     }
     0
 }
+
+/// The protocol version to speak with a client that asks for `asked`.
+pub fn version_for(asked: &str) -> &str {
+    if KNOWN.contains(&asked) { asked } else { PROTOCOL }
+}
+
+pub use schema::tools_for;
 
 fn error(id: &Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
@@ -196,7 +205,13 @@ impl Server {
         ed.content_dir = Some(roots.content.clone());
         ed.road_styles = crate::road_maker::Styles::load(&roots.content);
         ed.asphalt = crate::junction::asphalt_texture(&roots.omsi);
-        Server { roots, cfg: None, ed, assets, lib, tt: crate::ui_timetable::TimetableUi::new(), allow_edit, warmed: false, switches_for: usize::MAX, in_batch: false, shooter: None, imagery_src: None, tile_ids: HashMap::new() }
+        Server { roots, cfg: None, ed, assets, lib, tt: crate::ui_timetable::TimetableUi::new(), allow_edit, warmed: false, live: false, switches_for: usize::MAX, in_batch: false, shooter: None, imagery_src: None, tile_ids: HashMap::new() }
+    }
+
+    /// Round an editor that is there already, with its models and catalogue: the window's, for
+    /// the time of a call.
+    pub fn around(roots: crate::install::Roots, ed: Editor, assets: Assets, lib: Library, tt: crate::ui_timetable::TimetableUi) -> Server {
+        Server { roots, cfg: None, switches_for: lib.assets.len(), ed, assets, lib, tt, allow_edit: false, warmed: false, live: true, in_batch: false, shooter: None, imagery_src: None, tile_ids: HashMap::new() }
     }
 
     /// Open a map (its global.cfg), dropping the one open.
@@ -233,9 +248,8 @@ impl Server {
         let result = match method {
             "initialize" => {
                 let asked = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or("");
-                let version = if KNOWN.contains(&asked) { asked } else { PROTOCOL };
                 json!({
-                    "protocolVersion": version,
+                    "protocolVersion": version_for(asked),
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": { "name": "openMapper", "version": env!("CARGO_PKG_VERSION") },
                     "instructions": INSTRUCTIONS,
@@ -264,7 +278,13 @@ impl Server {
     pub fn call(&mut self, name: &str, args: &Value) -> Reply {
         let a = Args(args);
         if schema::EDITS.contains(&name) && !self.allow_edit {
+            if self.live {
+                return Err(crate::live::NO_CHANGES.into());
+            }
             return Err("the server is read-only: start it with --allow-edit".into());
+        }
+        if self.live && crate::live::NOT_HERE.contains(&name) {
+            return Err("not from here: the person does that in the editor themselves".into());
         }
         // (the files a map is opened from or made in: no map need be open)
         match name {
@@ -333,6 +353,13 @@ impl Server {
             "make_line" => self.edit(|s| s.make_line(a)),
             "fix" => self.edit(|s| s.fix(a)),
             "sample" => self.edit(|s| s.sample(a)),
+            // (its files have no undo: in the window they are the person's to write)
+            "script" if self.live => {
+                let may = std::mem::replace(&mut self.allow_edit, false);
+                let r = self.script(a);
+                self.allow_edit = may;
+                r
+            }
             "script" => self.script(a),
             "batch" => self.batch(a),
             "save" => self.save(),

@@ -166,6 +166,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::UploadFile, tr("Export a plan of the map…", "Экспорт плана карты…"), "", true) {
                     actions.push(Action::ExportPlan);
                 }
+                if menu_item(ui, Icon::Link, tr("Connect with Claude…", "Connect with Claude…"), "", true) {
+                    actions.push(Action::ConnectClaude);
+                }
                 if menu_item(ui, Icon::People, tr("Multiplayer…", "Совместная правка…"), "", true) {
                     actions.push(Action::Multiplayer);
                 }

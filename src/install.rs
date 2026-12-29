@@ -107,6 +107,11 @@ pub struct Prefs {
     /// content folder or the installation change.
     #[serde(default)]
     pub content_watch_off: bool,
+    /// Claude may look at the open map (File > Connect with Claude), and change it.
+    #[serde(default)]
+    pub live: bool,
+    #[serde(default)]
+    pub live_edits: bool,
     /// How many tiles one window of streaming holds (0: 100).
     #[serde(default)]
     pub stream_tiles: u32,

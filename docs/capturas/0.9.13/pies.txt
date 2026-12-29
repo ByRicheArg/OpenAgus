@@ -1,0 +1,2 @@
+01-ventana.jpg	Archivo > Conectar con Claude: cada uno decide si lo prende y si lo deja hacer cambios
+02-cambio.jpg	Una calle dibujada por Claude en el mapa abierto: abajo avisa y se deshace con Ctrl+Z

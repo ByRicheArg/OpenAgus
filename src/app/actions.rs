@@ -2154,6 +2154,7 @@ impl App {
             Action::Trace => self.trace.open = !self.trace.open,
             Action::GameCheck => self.game_check(),
             Action::Guide => self.guide.open = !self.guide.open,
+            Action::ConnectClaude => self.live.open = !self.live.open,
             Action::Multiplayer => self.collab.open = !self.collab.open,
             Action::MapHistory => self.ui.vcs.open = true,
             Action::Updates => self.updater.window = true,

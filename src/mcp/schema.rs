@@ -43,6 +43,13 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str], rea
 
 impl Server {
     pub fn tools(&self) -> Vec<Value> {
+        tools_for(self.allow_edit)
+    }
+}
+
+/// The tools of a server that may edit, or one that only looks.
+pub fn tools_for(allow_edit: bool) -> Vec<Value> {
+    {
         let p = point();
         let ids = json!({ "type": "array", "items": { "type": "integer" }, "description": "IDCodes of objects and splines." });
         let mut t = vec![
@@ -117,7 +124,7 @@ impl Server {
             tool("reload", "Read the map from disk again (after another program changed it). Unsaved edits are dropped.", json!({}), &[], false),
             tool("open_map", "Open a map by its global.cfg (see list_maps). The open one is dropped (save it first).", json!({ "path": { "type": "string" } }), &["path"], false),
         ];
-        if !self.allow_edit {
+        if !allow_edit {
             for x in &mut t {
                 if x["name"] == "script" {
                     x["description"] = json!("The map's scripts (a project of Lua files): listed, read with their problems and run in the editor's test run; nothing is written (the server is read-only).");

@@ -276,6 +276,8 @@ pub enum Action {
     SetGraphics(crate::render::quality::Quality),
     /// Open or close the Getting started guide.
     Guide,
+    /// Open or close Connect with Claude.
+    ConnectClaude,
     /// Open or close File > Multiplayer.
     Multiplayer,
     /// Open File > History and branches.

@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.13 - 2026-12-29
+
+- File > Connect with Claude: each person's own Claude sees the map open in the window, the window and the log, and edits where allowed (each change a step of undo). Off until switched on, on this computer only. `openmapper --mcp-live` is the end an MCP client starts (`src/live`).
+- The errors shown to the user are written to the log.
+
 ## 0.9.12 - 2026-12-28
 
 - GPS tracks: the stops put on the map go where there is no road yet too (a pole beside the track), roads out of sight are read first, each stop on the side its buses go; the model is chosen there, and what came of it is told.

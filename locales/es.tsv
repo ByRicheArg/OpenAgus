@@ -6903,3 +6903,25 @@ Each with its name, on the side its buses go. Where the map has no road yet, a p
 Bus stops along the streets	Paradas de colectivo en las calles
 where there is no road yet, beside the track:	donde todavía no hay calle, al costado del recorrido:
 there already:	ya estaban:
+Connect with Claude	Conectar con Claude
+Connect with Claude…	Conectar con Claude…
+Your own Claude looks at the map you have open and helps you as you work: what you did, the errors that came up, your OpenAgus window. It only looks when you ask it something. It needs Claude's application for the computer, with your own account	Tu propio Claude mira el mapa que tienes abierto y te ayuda mientras trabajas: lo que hiciste, los errores que salieron, tu ventana de OpenAgus. Solo mira cuando le pides algo. Hace falta la app de Claude para la computadora, con tu propia cuenta
+Let Claude see this map while OpenAgus is open	Dejar que Claude vea este mapa mientras OpenAgus está abierto
+Let it make changes too	Dejar que también haga cambios
+Each change is a step of yours to undo with Ctrl+Z. It cannot save, open other maps or delete files	Cada cambio es un paso que puedes deshacer con Ctrl+Z. No puede guardar, abrir otros mapas ni borrar archivos
+Tell Claude's application (once)	Avisarle a la app de Claude (una sola vez)
+Claude's application was not found on this computer. Install it, open it once and come back here	No encontré la app de Claude en esta computadora. Instálala, ábrela una vez y vuelve aquí
+Look again	Buscar de nuevo
+Claude knows this OpenAgus	Claude ya conoce este OpenAgus
+Done. Close Claude completely and open it again	Listo. Cierra Claude por completo y vuelve a abrirlo
+Claude knows an OpenAgus in another folder	Claude conoce un OpenAgus de otra carpeta
+Close Claude completely first. A copy of its settings is kept	Primero cierra Claude por completo. Se guarda una copia de su configuración
+Add OpenAgus to Claude	Agregar OpenAgus a Claude
+Done. Open Claude and ask it: "look at my OpenAgus map"	Listo. Abre Claude y pídele: «mirá mi mapa de OpenAgus»
+I use Claude Code: copy its command	Uso Claude Code: copiar su comando
+Copied: paste it in a terminal	Copiado: pégalo en una terminal
+Last thing Claude asked for:	Lo último que pidió Claude:
+All it asked for	Todo lo que pidió
+On: waiting for Claude	Activada: esperando a Claude
+What it looks at (the map's data, the picture of this window, the log with the names of your folders) goes to Claude with your message. Only programs of this computer can connect	Lo que mira (los datos del mapa, la imagen de esta ventana, el registro con los nombres de tus carpetas) va a Claude junto con tu mensaje. Solo se pueden conectar programas de esta computadora
+Ctrl+Z undoes it	Ctrl+Z lo deshace

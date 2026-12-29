@@ -1656,7 +1656,9 @@ impl Editor {
     }
 
     pub fn error(&mut self, text: impl Into<String>) {
-        self.toasts.push(Toast { text: text.into(), at: Instant::now(), error: true });
+        let text = text.into();
+        log::warn!("shown to the user: {text}");
+        self.toasts.push(Toast { text, at: Instant::now(), error: true });
     }
 
     pub fn set_tool(&mut self, t: Tool) {

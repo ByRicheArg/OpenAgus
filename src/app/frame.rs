@@ -35,6 +35,12 @@ impl App {
         // alone, so a press there only picks, as it does in those editors)
         self.ed.press_drags = Preset::of(&self.prefs.keys_set, self.prefs.omsi_controls) == Preset::Mapper;
         self.collab.tick(&mut self.ed, self.roots.as_ref());
+        if self.prefs.live && self.frames == 2 && !self.live.on() && std::env::var_os("OPENMAPPER_SHOT").is_none() {
+            self.live.switch(true);
+        }
+        if self.live.on() {
+            self.serve_live();
+        }
         if let Some(doc) = self.collab.take_joined() {
             self.after_open(doc);
             self.collab.joined_open(&mut self.ed);
@@ -885,6 +891,10 @@ impl App {
                     Ok(()) => self.ed.toast(format!("{} {}", tr("Picture saved:", "Картинка сохранена:"), path.display())),
                     Err(e) => self.ed.error(format!("{}: {e}", tr("Could not save the picture", "Не удалось сохранить картинку"))),
                 }
+            }
+            if !self.live.pictures.is_empty() {
+                let ok = super::live_hook::answer_pictures(std::mem::take(&mut self.live.pictures), read_frame(&g.gpu, &frame.texture));
+                self.live.finished("screen", ok);
             }
             // (the preset being saved takes its picture from the view)
             if self.ui.groups.wants_view() {

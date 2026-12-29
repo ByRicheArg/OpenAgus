@@ -4,6 +4,19 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.14 - 2026-12-29
+
+### Nuevo: el Obelisco de Buenos Aires
+- **Con sus medidas reales:** 67,5 metros de alto y 6,8 de lado, con la punta, las cuatro ventanitas y la puerta del lado oeste.
+- **Las cuatro leyendas de las paredes,** una por cara, a la altura y con el ancho que tienen de verdad.
+- **De noche se ve iluminado.**
+- **La isla donde está parado** es un objeto aparte: adoquines, cordón amarillo, el cantero con plantas y la torre de reflectores. Podés poner el Obelisco solo o con su isla.
+- **En su lugar real:** si tu mapa llega a Corrientes y 9 de Julio, «Poner todo en su lugar real» lo pone donde va, girado como está. Las calles de alrededor las hacés vos.
+
+### Cambió: «Edificios de Argentina» en vez de «Morón»
+- **El grupo de objetos «Morón» ahora se llama «Edificios de Argentina».** Están los de Morón y el Obelisco, todos juntos, y ahí se van a ir sumando los próximos.
+- **Los mapas que ya tenías no cambian:** los edificios de Morón que pusiste siguen en su lugar.
+
 ## 0.9.13 - 2026-12-29
 
 ### Nuevo: conectar OpenAgus con tu propio Claude

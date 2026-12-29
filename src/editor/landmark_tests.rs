@@ -45,7 +45,8 @@ fn the_centre_of_moron_goes_where_it_is() {
         assert_eq!(files.len(), landmarks::OBJECTS);
         assert!(files.iter().all(|f| f.is_file()));
         for f in &files {
-            let rel = format!("{}\\{}", landmarks::FOLDER, f.file_name().unwrap().to_string_lossy());
+            let rel = f.strip_prefix(d.join("content")).unwrap().to_string_lossy().replace('/', "\\");
+            assert!(landmarks::is_one(&rel), "{rel}");
             let m = a.object_wait(&rel, 10_000).unwrap_or_else(|| panic!("{rel} is not read"));
             assert!(m.hi.x - m.lo.x > 8.0, "{rel}");
         }
@@ -112,7 +113,7 @@ fn map_at(tag: &str, at: (f64, f64)) -> (Editor, Assets, std::path::PathBuf, cra
 #[test]
 fn the_far_places_go_where_they_are() {
     use crate::landmarks::{self, PIECES};
-    for i in [9usize, 10, 12, 13, 15, 16] {
+    for i in [9usize, 10, 12, 13, 15, 16, 17, 18] {
         let p = &PIECES[i];
         let (mut ed, mut a, d, geo) = map_at(&format!("far{i}"), p.at);
         for t in ed.doc.as_mut().unwrap().tiles.values_mut() {
@@ -205,7 +206,8 @@ fn far_places_to_look_at() {
     let only = std::env::var("ONLY").unwrap_or_default();
     type View = (&'static str, f64, f64, f64, f64, f64, f64, f64);
     let g = |c: (f64, f64), x: f64, y: f64| (c.0 + y / 110_920.0, c.1 + x / 91_580.0);
-    let places: [(&str, (f64, f64), Vec<[(f64, f64); 2]>, Vec<View>); 8] = [
+    let places: [(&str, (f64, f64), Vec<[(f64, f64); 2]>, Vec<View>); 9] = [
+        ("obelisco", (-34.603711, -58.381617), vec![[(-150.0, -4.0), (150.0, 22.0)], [(-150.0, -32.0), (150.0, -6.0)], [(-45.0, -150.0), (-19.0, 150.0)], [(26.0, -150.0), (52.0, 150.0)]], vec![("obelisco", 0.0, 0.0, 27.0, 150.0, 22.0, 5.0, 15.0), ("obelisco_isla", 0.0, 0.0, 3.0, 75.0, 62.0, 18.0, 16.0), ("obelisco_noche", 0.0, 0.0, 26.0, 140.0, 40.0, 4.0, 21.5)]),
         ("texalar", (-34.6927908, -58.6374374), vec![], vec![("rotonda", 0.0, 0.0, 0.0, 150.0, 20.0, 38.0, 11.0), ("rotonda_piso", 0.0, 0.0, 2.0, 62.0, 205.0, 10.0, 11.0), ("rotonda_boca", -22.0, -26.0, 1.0, 45.0, 40.0, 22.0, 11.0)]),
         ("cruzada", (-34.6927908, -58.6374374), vec![], vec![("rotonda_x", 0.0, 0.0, 0.0, 150.0, 20.0, 50.0, 11.0)]),
         ("universidad", (-34.64712, -58.6202), vec![[(-60.0, -34.0), (120.0, -31.0)], [(45.0, -120.0), (43.0, 120.0)]], vec![("uni", 0.0, 0.0, 3.0, 75.0, -50.0, 15.0, 11.0), ("uni_plaza", -6.0, 0.0, 1.0, 60.0, 30.0, 26.0, 11.0), ("uni_noche", 0.0, 0.0, 3.0, 75.0, -50.0, 12.0, 19.7)]),

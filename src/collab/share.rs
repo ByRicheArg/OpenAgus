@@ -480,8 +480,8 @@ impl Worker {
                 self.style(r, None);
             }
         }
-        // (the places of Morón come with every Open Agus: put there from it, if there are none)
-        if now.iter().any(|(k, r)| !self.refs.contains_key(k) && crate::landmarks::is_one(r)) && !omsi_cfg::resolve_path(&self.roots.content, crate::landmarks::FOLDER).is_dir() {
+        // (the buildings of Argentina come with every Open Agus: put there from it, if there are none)
+        if now.iter().any(|(k, r)| !self.refs.contains_key(k) && crate::landmarks::is_one(r)) && !crate::landmarks::installed(&self.roots.content) {
             match crate::landmarks::install(&self.roots.content) {
                 Ok(f) => self.mod_came.extend(f.into_iter().map(|p| (p, true))),
                 Err(e) => log::warn!("multiplayer: {e}"),

@@ -1,6 +1,6 @@
-//! Places of Morón, modelled after their photographs: the town hall and its square, the
-//! cathedral, the railway station and its square, the university, the hospital, the cemetery,
-//! the football ground and others. Their files are written into the content folder the first
+//! Buildings of Argentina, modelled after their photographs: the Obelisk of Buenos Aires on
+//! its island; of Morón the town hall and its square, the cathedral, the railway station and
+//! its square, the university, the hospital, the cemetery, the football ground and others. Their files are written into the content folder the first
 //! time they are wanted, and all of them can be put where they really stand on a map that has
 //! its place on the Earth. The ring of real road round
 //! the island of Texalar is laid apart from it.
@@ -20,9 +20,11 @@ use crate::road_maker::RoadSpec;
 use crate::roundabout::Core;
 
 /// Where they lie in the content folder.
-pub const FOLDER: &str = "Sceneryobjects\\OpenAgus\\Moron";
+const FOLDER: &str = "Sceneryobjects\\OpenAgus\\Argentina";
+/// Morón's have their own: maps made before there were others look for them there.
+const MORON: &str = "Sceneryobjects\\OpenAgus\\Moron";
 
-static FILES: &[u8] = include_bytes!("../assets/moron/moron.zip");
+static FILES: [(&str, &[u8]); 2] = [(MORON, include_bytes!("../assets/moron/moron.zip")), (FOLDER, include_bytes!("../assets/argentina/argentina.zip"))];
 
 pub struct Piece {
     pub stem: &'static str,
@@ -43,9 +45,13 @@ const FONDO: &[(f32, f32)] = &[(138.1, 245.5), (139.5, 174.4), (129.3, 163.2), (
 const BASE: &[(f32, f32)] = &[(21.4, -45.3), (-13.4, -32.8), (-124.6, 12.6), (-127.7, 16.6), (-118.8, 46.3), (-113.0, 49.3), (57.3, 39.4), (59.9, 34.0), (48.5, -2.2)];
 const PREDIO: &[(f32, f32)] = &[(14.1, -13.0), (-38.5, 1.2), (-44.4, 94.2), (-37.7, 115.4), (-4.1, 116.1), (48.1, 103.8), (56.7, 2.5), (19.5, -12.4)];
 const LIBERTAD: &[(f32, f32)] = &[(71.2, -31.8), (-2.2, -1.1), (-84.2, 37.2), (-97.9, 160.9), (-27.5, 405.4), (88.9, 432.2), (89.9, 410.0), (74.6, 14.3)];
+const ISLA: &[(f32, f32)] = &[(16.1, -6.9), (-15.0, -6.9), (-18.5, -6.0), (-21.1, -4.4), (-23.1, -1.8), (-23.4, 0.5), (-22.2, 3.4), (-19.2, 5.8), (-12.4, 7.5), (-5.1, 8.3), (4.7, 8.4), (20.7, 6.7), (27.0, 5.4), (28.7, 4.5), (29.1, 3.5), (28.7, -2.7), (27.7, -5.1), (24.2, -6.1)];
 const RONDA: &[(f32, f32)] = &[(21.4, -0.5), (23.1, 11.3), (17.5, 22.0), (6.8, 27.3), (-5.0, 25.3), (-13.4, 16.7), (-21.4, 0.5), (-23.1, -11.3), (-17.5, -22.0), (-6.8, -27.3), (5.0, -25.3), (13.4, -16.7)];
 
-pub const PIECES: [Piece; 17] = [
+/// The Obelisk stands in the middle of Corrientes and 9 de Julio.
+const OBELISCO: (f64, f64) = (-34.603711, -58.381617);
+
+pub const PIECES: [Piece; 19] = [
     Piece { stem: "Moron_Municipalidad", at: (-34.6506943, -58.6218961), turn: 2.67, ground: 0, plan: &[], lies: false },
     Piece { stem: "Moron_Plaza_San_Martin", at: (-34.6511902, -58.6219340), turn: 0.0, ground: 0, plan: &[], lies: false },
     Piece { stem: "Moron_Catedral", at: (-34.6517939, -58.6215813), turn: 181.5, ground: 0, plan: &[], lies: false },
@@ -63,6 +69,8 @@ pub const PIECES: [Piece; 17] = [
     Piece { stem: "Moron_Rotonda_Texalar", at: (-34.6927908, -58.6374374), turn: 0.0, ground: 10, plan: RONDA, lies: false },
     Piece { stem: "Moron_Predio_216", at: (-34.6451761, -58.611133), turn: 229.5, ground: 11, plan: PREDIO, lies: false },
     Piece { stem: "Libertad_Predio_216", at: (-34.7082897, -58.6781939), turn: 133.0, ground: 12, plan: LIBERTAD, lies: false },
+    Piece { stem: "Obelisco", at: OBELISCO, turn: 355.0, ground: 13, plan: &[], lies: false },
+    Piece { stem: "Obelisco_Isla", at: OBELISCO, turn: 355.0, ground: 13, plan: ISLA, lies: false },
 ];
 
 /// How many objects there are: the pieces, and the two squares without their trees.
@@ -75,7 +83,8 @@ const TEXALAR: &str = "Moron_Rotonda_Texalar";
 
 impl Piece {
     pub fn file(&self) -> String {
-        format!("{FOLDER}\\{}.sco", self.stem)
+        let folder = if self.stem.starts_with("Moron_") || self.stem.starts_with("Libertad_") { MORON } else { FOLDER };
+        format!("{folder}\\{}.sco", self.stem)
     }
 
     /// Whether a file is this piece (a square without its trees stands for the square).
@@ -104,34 +113,43 @@ impl Piece {
 /// Whether an object is one of these.
 pub fn is_one(rel: &str) -> bool {
     // (asked of every object of the catalogue: nothing is copied for it)
-    let mut c = rel.bytes().map(|b| if b == b'/' { b'\\' } else { b.to_ascii_lowercase() });
-    FOLDER.bytes().all(|f| c.next() == Some(f.to_ascii_lowercase())) && c.next() == Some(b'\\')
+    [MORON, FOLDER].iter().any(|folder| {
+        let mut c = rel.bytes().map(|b| if b == b'/' { b'\\' } else { b.to_ascii_lowercase() });
+        folder.bytes().all(|f| c.next() == Some(f.to_ascii_lowercase())) && c.next() == Some(b'\\')
+    })
+}
+
+/// Whether their folders are all in the content folder.
+pub fn installed(content: &Path) -> bool {
+    FILES.iter().all(|(folder, _)| omsi_cfg::resolve_path(content, folder).is_dir())
 }
 
 /// The files written into the content folder, those that are there already left alone; the
 /// objects among all of them.
 pub fn install(content: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    let dir = omsi_cfg::resolve_path(content, FOLDER);
-    let mut z = zip::ZipArchive::new(Cursor::new(FILES))?;
     let (mut out, mut wrote) = (Vec::new(), false);
-    for i in 0..z.len() {
-        let mut f = z.by_index(i)?;
-        let Some(name) = f.enclosed_name() else { continue };
-        if f.is_dir() {
-            continue;
-        }
-        let to = dir.join(&name);
-        if to.metadata().map(|m| m.len()).ok() != Some(f.size()) {
-            if let Some(p) = to.parent() {
-                std::fs::create_dir_all(p)?;
+    for (folder, files) in FILES {
+        let dir = omsi_cfg::resolve_path(content, folder);
+        let mut z = zip::ZipArchive::new(Cursor::new(files))?;
+        for i in 0..z.len() {
+            let mut f = z.by_index(i)?;
+            let Some(name) = f.enclosed_name() else { continue };
+            if f.is_dir() {
+                continue;
             }
-            let mut b = Vec::with_capacity(f.size() as usize);
-            f.read_to_end(&mut b)?;
-            std::fs::write(&to, b)?;
-            wrote = true;
-        }
-        if name.extension().is_some_and(|e| e == "sco") {
-            out.push(to);
+            let to = dir.join(&name);
+            if to.metadata().map(|m| m.len()).ok() != Some(f.size()) {
+                if let Some(p) = to.parent() {
+                    std::fs::create_dir_all(p)?;
+                }
+                let mut b = Vec::with_capacity(f.size() as usize);
+                f.read_to_end(&mut b)?;
+                std::fs::write(&to, b)?;
+                wrote = true;
+            }
+            if name.extension().is_some_and(|e| e == "sco") {
+                out.push(to);
+            }
         }
     }
     if wrote {
@@ -180,7 +198,7 @@ pub fn put_all(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Put {
         return r;
     }
     let Some(doc) = ed.doc.as_mut() else { return r };
-    ed.history.begin(tr("Places of Morón", "Places of Morón"));
+    ed.history.begin(tr("Buildings of Argentina", "Buildings of Argentina"));
     ed.history.touch_global(doc);
     let mut floor = [None; PIECES.len()];
     // the ground: of each group the height in the middle of what is there
@@ -357,9 +375,9 @@ fn ring_type(textures: &Path) -> RoadSpec {
 /// What to say of it.
 pub fn say(r: &Put) -> String {
     if r.put == 0 && r.there == 0 {
-        return tr("The map has no tiles where these places of Morón are: add them, or put each piece with a click", "The map has no tiles where these places of Morón are: add them, or put each piece with a click").into();
+        return tr("The map has no tiles where these buildings are: add them, or put each one with a click", "The map has no tiles where these buildings are: add them, or put each one with a click").into();
     }
-    let mut s = format!("{} {}", tr("Places of Morón, pieces put:", "Places of Morón, pieces put:"), r.put);
+    let mut s = format!("{} {}", tr("Buildings of Argentina, put:", "Buildings of Argentina, put:"), r.put);
     for (n, what) in [(r.there, tr("there already:", "there already:")), (r.cleared, tr("generated buildings taken off:", "generated buildings taken off:")), (r.off, tr("off the map's tiles:", "off the map's tiles:"))] {
         if n > 0 {
             s += &format!(". {}{} {n}", what[..1].to_uppercase(), &what[1..]);

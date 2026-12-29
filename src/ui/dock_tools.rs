@@ -13,7 +13,7 @@ pub(super) enum Shelf {
     Favourites,
     #[default]
     Buildings,
-    Moron,
+    Argentina,
     Plants,
     Street,
     Vehicles,
@@ -24,13 +24,13 @@ pub(super) enum Shelf {
 }
 
 impl Shelf {
-    pub(super) const ALL: [Shelf; 10] = [Shelf::Favourites, Shelf::Buildings, Shelf::Moron, Shelf::Plants, Shelf::Street, Shelf::Vehicles, Shelf::Stops, Shelf::Junctions, Shelf::Rest, Shelf::Shapes];
+    pub(super) const ALL: [Shelf; 10] = [Shelf::Favourites, Shelf::Buildings, Shelf::Argentina, Shelf::Plants, Shelf::Street, Shelf::Vehicles, Shelf::Stops, Shelf::Junctions, Shelf::Rest, Shelf::Shapes];
 
     fn name(self) -> &'static str {
         match self {
             Shelf::Favourites => tr("Favourites", "Избранное"),
             Shelf::Buildings => tr("Buildings", "Здания"),
-            Shelf::Moron => tr("Morón", "Morón"),
+            Shelf::Argentina => tr("Buildings of Argentina", "Buildings of Argentina"),
             Shelf::Plants => tr("Trees and plants", "Trees and plants"),
             Shelf::Street => tr("Signs and street", "Signs and street"),
             Shelf::Vehicles => tr("Vehicles", "Vehicles"),
@@ -45,7 +45,7 @@ impl Shelf {
         match self {
             Shelf::Favourites => Icon::Star,
             Shelf::Buildings => Icon::Building,
-            Shelf::Moron => Icon::Flag,
+            Shelf::Argentina => Icon::Flag,
             Shelf::Plants => Icon::Tree,
             Shelf::Street => Icon::Traffic,
             Shelf::Vehicles => Icon::Car,
@@ -59,7 +59,7 @@ impl Shelf {
     /// The one an object is on.
     pub(super) fn of(a: &Asset) -> Shelf {
         if crate::landmarks::is_one(&a.rel) {
-            return Shelf::Moron;
+            return Shelf::Argentina;
         }
         match a.category {
             Category::Trees => return Shelf::Plants,
@@ -234,10 +234,10 @@ pub(super) fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &
             }
         });
         if shelf {
-            if st.dock.objects == Shelf::Moron && pill(ui, Icon::Flag, tr("Put them all in their real place", "Put them all in their real place"), false).on_hover_text(tr("The town hall and its square, the cathedral, the station, the university, the hospital, the cemetery, the football ground, the depots of line 216 and the rest, each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back", "The town hall and its square, the cathedral, the station, the university, the hospital, the cemetery, the football ground, the depots of line 216 and the rest, each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back")).clicked() {
+            if st.dock.objects == Shelf::Argentina && pill(ui, Icon::Flag, tr("Put them all in their real place", "Put them all in their real place"), false).on_hover_text(tr("The Obelisk of Buenos Aires and the places of Morón (town hall, cathedral, station, university, hospital, football ground, the depots of line 216 and the rest), each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back", "The Obelisk of Buenos Aires and the places of Morón (town hall, cathedral, station, university, hospital, football ground, the depots of line 216 and the rest), each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back")).clicked() {
                 actions.push(Action::Landmarks { put: true });
             }
-            if st.dock.objects == Shelf::Moron && pill(ui, Icon::Junction, tr("Texalar: only the street of the roundabout", "Texalar: only the street of the roundabout"), false).on_hover_text(tr("Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back", "Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back")).clicked() {
+            if st.dock.objects == Shelf::Argentina && pill(ui, Icon::Junction, tr("Texalar: only the street of the roundabout", "Texalar: only the street of the roundabout"), false).on_hover_text(tr("Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back", "Only the street that goes round, in its real place, apart from the island (which is an object like the others). Streets that are there already are cut back to it and joined; draw the others up to it and they join by themselves. One undo takes it back")).clicked() {
                 actions.push(Action::Texalar);
             }
             let armed = ed.sample == Some(Sample::Object);
@@ -390,7 +390,7 @@ fn shelf(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, th
         }
         _ => st.dock.reveal.take(),
     };
-    if logic.is_none() && tab == Shelf::Moron && !searching && !lib.scanning && items.len() < crate::landmarks::OBJECTS {
+    if logic.is_none() && tab == Shelf::Argentina && !searching && !lib.scanning && items.len() < crate::landmarks::OBJECTS {
         // (their files are written when they are first looked for)
         let asked = Id::new("landmarks asked for");
         if !ui.data(|d| d.get_temp::<bool>(asked).unwrap_or(false)) {
@@ -627,18 +627,18 @@ mod tests {
         let mut lib = Library::default();
         lib.assets = (0..30_000).map(mk).collect();
         let t = std::time::Instant::now();
-        let old = lib.filter(Kind::Object, None, "").filter(|a| Shelf::of(a) == Shelf::Moron).count();
+        let old = lib.filter(Kind::Object, None, "").filter(|a| Shelf::of(a) == Shelf::Argentina).count();
         let each = t.elapsed();
         let mut s = Sorted::default();
-        assert_eq!(s.get(&lib, Shelf::Moron).len(), old);
+        assert_eq!(s.get(&lib, Shelf::Argentina).len(), old);
         assert_eq!(old, 6000);
         let t = std::time::Instant::now();
-        assert_eq!(s.get(&lib, Shelf::Moron).len(), old);
+        assert_eq!(s.get(&lib, Shelf::Argentina).len(), old);
         println!("SHOW a shelf of 30000: {:.1} ms before, {:.3} ms now", each.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 1e3);
         assert_eq!(s.get(&lib, Shelf::Plants).len(), 6000);
         assert_eq!(s.get(&lib, Shelf::Street).len(), 12_000);
         lib.assets.push(mk(4));
         lib.rev += 1;
-        assert_eq!(s.get(&lib, Shelf::Moron).len(), old + 1);
+        assert_eq!(s.get(&lib, Shelf::Argentina).len(), old + 1);
     }
 }

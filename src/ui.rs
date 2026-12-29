@@ -130,7 +130,7 @@ pub enum Action {
     /// The window of a zone's buildings, its rectangle drawn on the map.
     ZoneBuildings,
     ZoneStreets,
-    /// The centre of Morón's own objects written into the content folder; and put where they
+    /// The buildings of Argentina written into the content folder; and put where they
     /// stand.
     Landmarks { put: bool },
     /// The street of the roundabout of Texalar alone, the map's streets there joined to it.

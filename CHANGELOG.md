@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.14 - 2026-12-29
+
+- The Obelisk of Buenos Aires with its four inscriptions, lit at night, and the island it stands on as an object of its own; both go in their real place with the rest.
+- The shelf "Morón" is now "Buildings of Argentina" (the files of Morón's stay where they were: maps that use them are not changed).
+
 ## 0.9.13 - 2026-12-29
 
 - File > Connect with Claude: each person's own Claude sees the map open in the window, the window and the log, and edits where allowed (each change a step of undo). Off until switched on, on this computer only. `openmapper --mcp-live` is the end an MCP client starts (`src/live`).

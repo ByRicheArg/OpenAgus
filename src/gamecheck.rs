@@ -124,7 +124,7 @@ impl GameCheck {
         let _ = std::fs::remove_file(&pic);
         let mut cmd = std::process::Command::new(game);
         cmd.arg("--root").arg(&roots.omsi).arg("--map").arg(format!("maps/{folder}/global.cfg")).arg("--schedule").arg("--view").arg("free");
-        cmd.arg("--cam").arg(format!("{:.1},{:.1},{:.1},{:.1},{:.1},{:.0}", cam[0], cam[1], cam[2], cam[3], cam[4], cam[5]));
+        cmd.arg(format!("--cam={:.1},{:.1},{:.1},{:.1},{:.1},{:.0}", cam[0], cam[1], cam[2], cam[3], cam[4], cam[5]));
         if self.whole {
             cmd.arg("--all");
         }

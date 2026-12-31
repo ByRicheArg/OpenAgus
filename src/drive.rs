@@ -377,7 +377,8 @@ pub fn args(req: &Request, doc: &Document, target: glam::DVec2, yaw: f64, view: 
             a.push("--on-foot".into());
         }
         match req.spawn {
-            Spawn::Camera => a.extend(["--spawn".into(), format!("{:.2},{:.2},{:.1}", target.x, target.y, yaw.rem_euclid(360.0))]),
+            // (with "=": a value that begins with a minus, west of the origin, is else taken for an option)
+            Spawn::Camera => a.push(format!("--spawn={:.2},{:.2},{:.1}", target.x, target.y, yaw.rem_euclid(360.0))),
             Spawn::Start(i) => a.extend(["--entry".into(), i.to_string()]),
             Spawn::Stop(id) => {
                 if let Some((k, o)) = crate::selection::object_by_id(doc, id) {
@@ -393,7 +394,7 @@ pub fn args(req: &Request, doc: &Document, target: glam::DVec2, yaw: f64, view: 
                     let h = heading.to_radians();
                     let right = glam::DVec2::new(h.cos(), -h.sin());
                     let at = at + right * side * 3.0;
-                    a.extend(["--spawn".into(), format!("{:.2},{:.2},{:.1}", at.x, at.y, heading.rem_euclid(360.0))]);
+                    a.push(format!("--spawn={:.2},{:.2},{:.1}", at.x, at.y, heading.rem_euclid(360.0)));
                 }
             }
             Spawn::View => {}

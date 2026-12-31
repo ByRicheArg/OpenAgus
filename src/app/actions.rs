@@ -1029,7 +1029,7 @@ impl App {
     /// openOMSI's arguments for a free camera where the view is.
     pub(super) fn view_args(&self) -> Option<Vec<String>> {
         let eye = self.cam.wanted_eye();
-        Some(vec!["--view".into(), "free".into(), "--cam".into(), format!("{:.2},{:.2},{:.2},{:.1},{:.1}", eye.x, eye.y, eye.z, self.cam.yaw, -self.cam.pitch)])
+        Some(vec!["--view".into(), "free".into(), format!("--cam={:.2},{:.2},{:.2},{:.1},{:.1}", eye.x, eye.y, eye.z, self.cam.yaw, -self.cam.pitch)])
     }
 
 /// openOMSI's program: found by itself (one installed since the start too), else asked for.

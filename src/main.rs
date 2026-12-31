@@ -42,6 +42,7 @@ mod heightmap;
 mod landmarks;
 mod lidar;
 mod light_bus;
+mod light_copy;
 mod level_crossing;
 mod lidar_fit;
 mod terrain_shape;

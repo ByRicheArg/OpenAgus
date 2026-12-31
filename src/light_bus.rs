@@ -305,6 +305,38 @@ impl Livery {
         b.tube(TYRE, &[(x(0.0), s.wheel * 0.24), (x(0.05), s.wheel * 0.20)], 8, true);
     }
 
+    /// One as a modder makes them, for the tests of [`crate::light_copy`]: panes one sees
+    /// through in the side, and inside it rows of seats of many triangles.
+    #[cfg(test)]
+    pub fn write_full(&self, content: &Path) -> anyhow::Result<String> {
+        let rel = self.write(content)?;
+        let path = omsi_cfg::resolve_path(content, &rel);
+        let dir = path.parent().unwrap_or(content);
+        let stem = self.stem();
+        let mut b = Build::of(1);
+        for i in 0..11 { for x in [-0.85, -0.4, 0.4, 0.85f32] {
+            let y = -4.6 + i as f32 * 0.85;
+            for k in 0..6 { b.tube(0, &[(Vec3::new(x - 0.15 + k as f32 * 0.06, y, 0.9), 0.03), (Vec3::new(x - 0.15 + k as f32 * 0.06, y, 1.7), 0.03)], 14, true) }
+        } }
+        let mat = |f: &str| Material { name: f.into(), color: [1.0; 4], texture: Some(f.into()), ..Default::default() };
+        std::fs::write(dir.join("model/asientos.o3d"), openmapper_mesh::export::to_o3d(&b.mesh[0], &[mat("rojo.png")]).0)?;
+        image::RgbaImage::from_pixel(16, 16, image::Rgba([230, 10, 10, 255])).save(dir.join("texture/rojo.png"))?;
+        // (a pane on each side, a hand's breadth out from the body)
+        let mut b = Build::of(1);
+        for k in [-1.0, 1.0f32] {
+            let x = k * 1.33;
+            let q = [Vec3::new(x, -4.0, 1.3), Vec3::new(x, 4.0, 1.3), Vec3::new(x, 4.0, 2.5), Vec3::new(x, -4.0, 2.5)];
+            let q = if k > 0.0 { q } else { [q[1], q[0], q[3], q[2]] };
+            b.face(0, &q, &[Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y], false);
+        }
+        std::fs::write(dir.join("model/vidrio.o3d"), openmapper_mesh::export::to_o3d(&b.mesh[0], &[mat("vidrio.png")]).0)?;
+        image::RgbaImage::from_pixel(16, 16, image::Rgba([90, 120, 110, 70])).save(dir.join("texture/vidrio.png"))?;
+        let cfg = dir.join("model").join(format!("{stem}.cfg"));
+        let t = std::fs::read_to_string(&cfg)?;
+        std::fs::write(&cfg, format!("{t}[mesh]\nasientos.o3d\n\n[mesh]\nvidrio.o3d\n\n[matl]\nvidrio.png\n0\n[matl_alpha]\n2\n\n"))?;
+        Ok(rel)
+    }
+
     fn stem(&self) -> String {
         let h = serde_json::to_string(self).unwrap_or_default().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
         let line: String = self.line.chars().filter(char::is_ascii_alphanumeric).take(8).collect();

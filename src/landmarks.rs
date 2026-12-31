@@ -1,5 +1,6 @@
 //! Buildings of Argentina, modelled after their photographs: the Obelisk of Buenos Aires on
-//! its island; of Morón the town hall and its square, the cathedral, the railway station and
+//! its island, its stations Once and Constitución, the Casa Rosada, the Congress and the
+//! Cabildo; of Morón the town hall and its square, the cathedral, the railway station and
 //! its square, the university, the hospital, the cemetery, the football ground and others. Their files are written into the content folder the first
 //! time they are wanted, and all of them can be put where they really stand on a map that has
 //! its place on the Earth. The ring of real road round
@@ -51,7 +52,7 @@ const RONDA: &[(f32, f32)] = &[(21.4, -0.5), (23.1, 11.3), (17.5, 22.0), (6.8, 2
 /// The Obelisk stands in the middle of Corrientes and 9 de Julio.
 const OBELISCO: (f64, f64) = (-34.603711, -58.381617);
 
-pub const PIECES: [Piece; 19] = [
+pub const PIECES: [Piece; 24] = [
     Piece { stem: "Moron_Municipalidad", at: (-34.6506943, -58.6218961), turn: 2.67, ground: 0, plan: &[], lies: false },
     Piece { stem: "Moron_Plaza_San_Martin", at: (-34.6511902, -58.6219340), turn: 0.0, ground: 0, plan: &[], lies: false },
     Piece { stem: "Moron_Catedral", at: (-34.6517939, -58.6215813), turn: 181.5, ground: 0, plan: &[], lies: false },
@@ -71,6 +72,11 @@ pub const PIECES: [Piece; 19] = [
     Piece { stem: "Libertad_Predio_216", at: (-34.7082897, -58.6781939), turn: 133.0, ground: 12, plan: LIBERTAD, lies: false },
     Piece { stem: "Obelisco", at: OBELISCO, turn: 355.0, ground: 13, plan: &[], lies: false },
     Piece { stem: "Obelisco_Isla", at: OBELISCO, turn: 355.0, ground: 13, plan: ISLA, lies: false },
+    Piece { stem: "Buenos_Aires_Estacion_Once", at: (-34.60831, -58.406253), turn: 266.2, ground: 14, plan: &[], lies: false },
+    Piece { stem: "Buenos_Aires_Estacion_Constitucion", at: (-34.627861, -58.380699), turn: 178.7, ground: 15, plan: &[], lies: false },
+    Piece { stem: "Buenos_Aires_Casa_Rosada", at: (-34.6082306, -58.3707082), turn: 88.0, ground: 16, plan: &[], lies: false },
+    Piece { stem: "Buenos_Aires_Congreso", at: (-34.6097679, -58.3921647), turn: 265.0, ground: 17, plan: &[], lies: false },
+    Piece { stem: "Buenos_Aires_Cabildo", at: (-34.6088005, -58.3735801), turn: 266.8, ground: 18, plan: &[], lies: false },
 ];
 
 /// How many objects there are: the pieces, and the two squares without their trees.

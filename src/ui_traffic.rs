@@ -493,11 +493,19 @@ fn day_panel(ui: &mut egui::Ui, doc: &mut Document) {
 
 /// A group's own curves over the day, by days of the week (`unsched_trafficdens.txt`).
 fn group_curves(ui: &mut egui::Ui, t: &mut crate::traffic::Traffic, name: &str) {
-    let Some(gi) = t.density.iter().position(|g| g.name.eq_ignore_ascii_case(name)) else { return };
+    let Some(gi) = t.density.iter().position(|g| g.name.eq_ignore_ascii_case(name)) else {
+        // (none of the map's groups has one: they follow the map's road traffic)
+        if ui.button(icons::labelled(Icon::Schedule, tr("Its own traffic over the day", "Свой трафик по времени суток"))).clicked() {
+            t.density.push(omsi_map::ailists::UnschedGroup { name: name.to_string(), factor: 1.0, densities: vec![(0, TOWN.to_vec())] });
+            t.touch(File::Density);
+            t.mend_density();
+        }
+        return;
+    };
     let before = t.density[gi].densities.clone();
     let g = &mut t.density[gi];
     egui::CollapsingHeader::new(icons::labelled(Icon::Schedule, tr("Its own traffic over the day", "Свой трафик по времени суток"))).id_salt(("group curves", name.to_lowercase())).default_open(!g.densities.is_empty()).show(ui, |ui| {
-        hint(ui, tr("Without one the group follows the map's road traffic. A curve can be for some days of the week only.", "Без неё группа следует трафику карты. Кривая может быть только для некоторых дней недели."));
+        hint(ui, tr("A curve can be for some days of the week only. A group without any does not drive in the game.", "A curve can be for some days of the week only. A group without any does not drive in the game."));
         let mut remove = None;
         for (k, (mask, curve)) in g.densities.iter_mut().enumerate() {
             ui.horizontal(|ui| {
@@ -531,6 +539,7 @@ fn group_curves(ui: &mut egui::Ui, t: &mut crate::traffic::Traffic, name: &str) 
     });
     if t.density[gi].densities != before {
         t.touch(File::Density);
+        t.mend_density();
     }
 }
 

@@ -296,8 +296,17 @@ mod tests {
         let doc = ed.doc.as_ref().unwrap();
         let own = doc.traffic.groups.iter().find(|g| g.name.starts_with("IA ")).unwrap();
         assert_eq!((doc.timetable.lines.len(), own.typgroups.len(), own.typgroups.iter().map(|t| t.entries.len()).sum::<usize>()), (n, 2, 40));
-        // (it is driven)
+        // (openOMSI's own timetable runs it from the saved map)
         let roots = a.roots();
+        crate::doc::save::save(ed.doc.as_mut().unwrap()).unwrap();
+        // (the game finds the content folder's vehicles beside its own: here they are put there)
+        for p in [Some(5), Some(4)] { crate::ugarte::write(&roots.omsi, p).unwrap(); }
+        let game = crate::ai_game::check(ed.doc.as_ref().unwrap(), &roots, false, true);
+        println!("GAME {:?}", game);
+        let own = game.lines.iter().find(|l| made.lines.contains(&l.name)).expect("the line, in the game");
+        assert!(own.trips > 20 && own.run == own.trips, "{own:?}");
+        let doc = ed.doc.as_ref().unwrap();
+        // (it is driven)
         let at = DVec2::new(150.0, 150.0).extend(0.0);
         let mut r = crate::ai_try::AiTry::start(doc, &roots, at).unwrap();
         r.want = 0;

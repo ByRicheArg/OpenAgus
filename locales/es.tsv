@@ -6778,7 +6778,7 @@ generated buildings taken off:	edificios generados que se sacaron:
 off the map's tiles:	fuera de los tiles del mapa:
 The map has no place on the Earth yet: find it here first, or put each piece with a click	El mapa todavía no tiene su lugar en la Tierra: buscalo acá primero, o poné cada pieza con un clic
 Put them all in their real place	Poner todo en su lugar real
-The Obelisk of Buenos Aires and the places of Morón (town hall, cathedral, station, university, hospital, football ground, the depots of line 216 and the rest), each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back	El Obelisco de Buenos Aires y los lugares de Morón (municipalidad, catedral, estación, universidad, hospital, cancha, los predios de la 216 y el resto), cada uno donde está: el mapa necesita su lugar en la Tierra, y los que caen fuera de sus tiles no se ponen. El suelo debajo se nivela y se sacan los edificios generados que estorban. Se deshace de una vez
+The Obelisk, the stations Once and Constitución, the Casa Rosada, the Congress and the Cabildo of Buenos Aires, and the places of Morón (town hall, cathedral, station, university, hospital, football ground, the depots of line 216 and the rest), each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back	El Obelisco, las estaciones Once y Constitución, la Casa Rosada, el Congreso y el Cabildo de Buenos Aires, y los lugares de Morón (municipalidad, catedral, estación, universidad, hospital, cancha, los predios de la 216 y el resto), cada uno donde está: el mapa necesita su lugar en la Tierra, y los que caen fuera de sus tiles no se ponen. El suelo debajo se nivela y se sacan los edificios generados que estorban. Se deshace de una vez
 Buildings of Argentina	Edificios de Argentina
 Buildings of Argentina, put:	Edificios de Argentina puestos:
 Morón: every place where it is	Morón: todo en su lugar real
@@ -7392,3 +7392,26 @@ To take it off or change its height, click on it with Select	Para sacarlo o camb
 The street gets wider or narrower, what stands on its footways moves with it, and its junctions are made again	La calle se ensancha o se angosta, lo que está en la vereda se mueve con ella y sus cruces se rehacen
 Humps, garage entrances and lanes	Lomos de burro, entradas de garaje y carriles
 Tick it, choose, and click on a street	Tíldalo, elige y haz clic en una calle
+A curve can be for some days of the week only. A group without any does not drive in the game.	Una curva puede valer solo para algunos días de la semana. Un grupo sin ninguna no circula en el juego.
+The map names no cars of its own: those you see here are the game's, and in the game its streets are empty.	El mapa no tiene autos propios: los que ves aquí son los del juego, y dentro del juego sus calles están vacías.
+None of the cars the map names is installed: in the game its streets are empty.	Ninguno de los autos que nombra el mapa está instalado: en el juego sus calles están vacías.
+In the game these cars never come out, for want of a curve over the day (unsched_trafficdens.txt):	En el juego estos autos no salen nunca, porque les falta la curva del día (unsched_trafficdens.txt):
+The map's road traffic is at zero all day (Traffic and AI)	El tráfico del mapa está en cero todo el día (Tráfico e IA)
+Cars of the map that are not installed:	Autos del mapa que no están instalados:
+The map has changes that are not saved: the game does not see them.	El mapa tiene cambios sin guardar: el juego no los ve.
+No street of the map lets cars in	Ninguna calle del mapa deja entrar autos
+its tours name no depot: only you drive them	sus servicios no nombran ningún depósito: solo los manejas tú
+no bus of its depot can be read:	no se puede leer ningún colectivo de su depósito:
+its way begins off the map's tiles	su camino empieza fuera de las baldosas del mapa
+its way is broken: make the trip again	su camino está cortado: vuelve a hacer el viaje
+no departure on a working day	no tiene salidas en un día hábil
+Cars in the game	Autos en el juego
+In the game	En el juego
+Save the map	Guardar el mapa
+Put the game's cars on this map	Poner los autos del juego en este mapa
+Put it right	Arreglarlo
+Its cars drive in the game too.	Sus autos también circulan en el juego.
+departures a day	salidas por día
+See if the lines run in the game	Ver si las líneas circulan en el juego
+Runs the saved timetable through openOMSI's own: it may take some seconds	Pasa los horarios guardados por los del propio openOMSI: puede tardar unos segundos
+A bus comes at the hours of its line: in the game choose a day and a time when it runs.	Un colectivo sale en los horarios de su línea: en el juego elige un día y una hora en que circule.

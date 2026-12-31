@@ -7,6 +7,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod ai_cube;
+mod ai_game;
 mod ai_try;
 mod ambience;
 mod app;

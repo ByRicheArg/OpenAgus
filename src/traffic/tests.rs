@@ -126,6 +126,24 @@ fn unscheduled_traffic_and_renames() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// openOMSI gives no cars to a group without a curve over the day: a group put on the streets
+/// here always has one, and a map saved without gets it.
+#[test]
+fn a_group_that_drives_about_has_a_curve() {
+    let mut t = Traffic { groups: vec![car_group("Cars"), car_group("Taxis")], ..Default::default() };
+    // (as many as ever: the map's own curve is left to rule them)
+    t.set_unscheduled("Taxis", true, 1, 1.0);
+    assert!(t.density.is_empty() && t.veh_groups.len() == 2);
+    t.set_unscheduled("Taxis", true, 1, 0.3);
+    let has = |t: &Traffic| t.veh_groups.iter().all(|v| t.density.iter().any(|g| g.name == v.0 && g.factor > 0.0 && g.densities.iter().any(|d| d.1.iter().any(|p| p.1 > 0.0))));
+    assert!(has(&t), "{:?}", t.density);
+    // one written by an earlier version
+    t.density = vec![UnschedGroup { name: "Taxis".into(), factor: 0.3, densities: Vec::new() }];
+    assert_eq!(t.mend_density(), 2);
+    assert!(has(&t) && t.density.iter().find(|g| g.name == "Taxis").unwrap().factor == 0.3);
+    assert_eq!(t.mend_density(), 0);
+}
+
 #[test]
 fn depot_lines() {
     let e = DepotEntry { number: "2530".into(), registration: "GRN-V 30".into(), ..Default::default() };

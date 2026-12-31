@@ -27,6 +27,8 @@ pub struct AiTryUi {
     roots: Option<Roots>,
     stuck: Vec<DVec3>,
     next: usize,
+    /// What the game will make of the map as it is saved.
+    game: Option<crate::ai_game::Report>,
 }
 
 fn stamp(ed: &Editor) -> u64 {
@@ -60,6 +62,7 @@ impl AiTryUi {
         self.made_for = stamp(ed);
         self.at = at;
         self.stuck.clear();
+        self.game = Some(crate::ai_game::check(doc, roots, doc.is_dirty(), false));
     }
 
     /// Esc: the camera leaves the vehicle it goes with.
@@ -111,7 +114,7 @@ impl AiTryUi {
         ctx.request_repaint();
     }
 
-    pub fn window(&mut self, ctx: &egui::Context, ed: &Editor, view: egui::Rect) {
+    pub fn window(&mut self, ctx: &egui::Context, ed: &mut Editor, view: egui::Rect, save: &mut bool) {
         if let Some(e) = self.error.clone() {
             let mut open = true;
             egui::Window::new(icons::labelled(Icon::Car, tr("Try the AI", "Try the AI"))).id(egui::Id::new("ai try error")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| ui.label(e));
@@ -124,6 +127,8 @@ impl AiTryUi {
         let mut open = true;
         let (mut again, mut go) = (false, None);
         let stuck = &self.stuck;
+        let game = &self.game;
+        let (mut look, mut mend) = (false, None);
         let r = self.run.as_mut().unwrap();
         egui::Window::new(icons::labelled(Icon::Car, tr("Try the AI", "Try the AI"))).id(egui::Id::new("ai try window")).open(&mut open).default_pos(view.left_top() + egui::vec2(12.0, 12.0)).default_width(300.0).resizable(false).show(ctx, |ui| {
             if r.loading() {
@@ -156,6 +161,27 @@ impl AiTryUi {
                 if let Some((_, _, l)) = r.followed().filter(|f| !f.2.is_empty()) { ui.label(format!("{} {l}", tr("Line", "Линия"))); }
             });
             ui.separator();
+            if let Some(g) = game {
+                ui.label(RichText::new(tr("In the game", "In the game")).strong());
+                for n in &g.notes {
+                    ui.label(RichText::new(&n.text).color(if n.bad { pal().error } else { pal().text_dim }));
+                    let what = match n.fix {
+                        Some(crate::ai_game::Fix::Save) => tr("Save the map", "Save the map"),
+                        Some(crate::ai_game::Fix::Cars) => tr("Put the game's cars on this map", "Put the game's cars on this map"),
+                        Some(crate::ai_game::Fix::Curves) => tr("Put it right", "Put it right"),
+                        None => continue,
+                    };
+                    if ui.button(what).clicked() { mend = n.fix }
+                }
+                if g.notes.iter().all(|n| !n.bad) { ui.label(RichText::new(tr("Its cars drive in the game too.", "Its cars drive in the game too.")).color(pal().ok)); }
+                for l in &g.lines {
+                    let (c, t) = if l.trips > 0 && l.run == l.trips { (pal().ok, format!("{}: {} {}", l.name, l.trips, tr("departures a day", "departures a day"))) } else { (pal().error, format!("{}: {}/{}. {}", l.name, l.run, l.trips, l.why)) };
+                    ui.label(RichText::new(t).color(c));
+                }
+                if r.lines() > 0 && g.lines.is_empty() { look = ui.button(icons::labelled(Icon::Check, tr("See if the lines run in the game", "See if the lines run in the game"))).on_hover_text(tr("Runs the saved timetable through openOMSI's own: it may take some seconds", "Runs the saved timetable through openOMSI's own: it may take some seconds")).clicked() }
+                if !g.lines.is_empty() { ui.label(RichText::new(tr("A bus comes at the hours of its line: in the game choose a day and a time when it runs.", "A bus comes at the hours of its line: in the game choose a day and a time when it runs.")).small().color(pal().text_dim)); }
+            }
+            ui.separator();
             if stuck.is_empty() {
                 ui.label(RichText::new(tr("Nobody is stuck.", "Nobody is stuck.")).color(pal().ok));
             } else {
@@ -171,8 +197,22 @@ impl AiTryUi {
             again = ui.button(icons::labelled(Icon::Refresh, tr("Start again", "Start again"))).clicked();
         });
         if let Some(p) = go {
-            r.follow = None;
+            self.run.as_mut().unwrap().follow = None;
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("ai try go"), [p.x, p.y, p.z]));
+        }
+        if let Some(roots) = self.roots.clone() {
+            match mend {
+                Some(crate::ai_game::Fix::Save) => *save = true,
+                Some(f) => { if crate::ai_game::mend(ed, &roots, f) { *save = true } }
+                None => {}
+            }
+            // (looked at again once the map is saved)
+            let doc = ed.doc.as_ref().filter(|_| look || self.next % 60 == 2);
+            if let Some(doc) = doc {
+                let asked = look || self.game.as_ref().is_some_and(|g| !g.lines.is_empty());
+                let stale = self.game.as_ref().is_some_and(|g| g.notes.iter().any(|n| n.fix == Some(crate::ai_game::Fix::Save))) != doc.is_dirty();
+                if look || stale { self.game = Some(crate::ai_game::check(doc, &roots, doc.is_dirty(), asked && !doc.is_dirty())) }
+            }
         }
         if !open {
             self.run = None;
@@ -222,7 +262,7 @@ mod tests {
         assert!(worst < 4.0, "{worst}");
         if let Ok(out) = std::env::var("LOOK_OUT") {
             let mut ui = AiTryUi { run: Some(r), people: (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).ok()).collect(), ..Default::default() };
-            crate::editor::look_tests::look_ui(&format!("{out}/ia-ventana.png"), 700, 420, |ctx| { crate::i18n::set(crate::i18n::from_code("es")); ui.window(ctx, &ed, ctx.content_rect()) });
+            crate::editor::look_tests::look_ui(&format!("{out}/ia-ventana.png"), 700, 420, |ctx| { crate::i18n::set(crate::i18n::from_code("es")); ui.window(ctx, &mut ed, ctx.content_rect(), &mut false) });
             let mut x = FrameExtras::default();
             ui.show(&Camera::default(), &mut x);
             // (put on the map as objects, to be drawn)

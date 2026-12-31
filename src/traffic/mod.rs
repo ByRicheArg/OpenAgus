@@ -202,13 +202,72 @@ impl Traffic {
             }
             (false, None) => {}
         }
+        let any = !self.density.is_empty();
         match self.density.iter_mut().find(|g| g.name.eq_ignore_ascii_case(name)) {
             Some(g) => g.factor = factor,
-            None if on => self.density.push(UnschedGroup { name: name.to_string(), factor, densities: Vec::new() }),
+            // (a map without the file: its cars follow `global.cfg`'s curve, and stay with it)
+            None if on && (any || factor != 1.0) => self.density.push(UnschedGroup { name: name.to_string(), factor, densities: Vec::new() }),
             None => {}
         }
+        self.mend_density();
         self.touch(File::VehGroups);
         self.touch(File::Density);
+    }
+
+    /// openOMSI takes a group without a curve over the day, or left out of a file that names
+    /// others, for one without any traffic: those that drive about get the curve of another
+    /// of them, or a plain day's. How many got one.
+    pub fn mend_density(&mut self) -> usize {
+        if self.density.is_empty() {
+            return 0;
+        }
+        let curve = self.density.iter().map(|g| &g.densities).find(|d| d.iter().any(|c| c.1.iter().any(|p| p.1 > 0.0))).cloned().unwrap_or_else(|| {
+            vec![(0, vec![(0.0, 0.15), (4.0, 0.1), (6.0, 0.5), (8.0, 1.0), (13.0, 0.9), (18.0, 1.0), (21.0, 0.6), (24.0, 0.15)])]
+        });
+        let mut n = 0;
+        let names: Vec<String> = self.veh_groups.iter().filter(|g| g.1 > 0).map(|g| g.0.clone()).collect();
+        for name in names {
+            match self.density.iter_mut().find(|g| g.name.trim().eq_ignore_ascii_case(name.trim())) {
+                Some(g) if g.densities.iter().all(|c| c.1.is_empty()) => {
+                    g.densities = curve.clone();
+                    n += 1;
+                }
+                Some(_) => {}
+                None => {
+                    self.density.push(UnschedGroup { name, factor: 1.0, densities: curve.clone() });
+                    n += 1;
+                }
+            }
+        }
+        if n > 0 {
+            self.touch(File::Density);
+        }
+        n
+    }
+
+    /// Cars for a map that has none of its own: those of the game's maps, driving about.
+    pub fn give_cars(&mut self, roots: &crate::install::Roots) -> usize {
+        let there = |g: &AiGroup| g.vehicles.iter().filter(|v| !v.file.to_lowercase().ends_with(".zug") && roots.all().iter().any(|r| omsi_cfg::vfs::is_file(&omsi_cfg::resolve_path(r, &v.file)))).count();
+        // (else those of the installed map that has the most)
+        let found = stock_groups(&roots.omsi).into_iter().find(|g| there(g) > 2).or_else(|| {
+            let maps = roots.all().into_iter().flat_map(|r| omsi_cfg::vfs::read_dir_paths(&omsi_cfg::resolve_path(r, "maps")));
+            maps.filter_map(|m| omsi_map::AiLists::load(&omsi_cfg::resolve_path(&m, "ailists.cfg")).ok()).flat_map(|l| l.groups).filter(|g| !g.is_depot && g.hof.is_none() && there(g) > 0).max_by_key(there)
+        });
+        let mut n = 0;
+        for g in found {
+            let name = g.name.clone();
+            match self.groups.iter_mut().find(|x| x.name.eq_ignore_ascii_case(&name)) {
+                Some(x) => (x.vehicles, x.is_depot, x.hof) = (g.vehicles, false, None),
+                // (the first group is the one that drives about where no list says which)
+                None => self.groups.insert(0, g),
+            }
+            n += 1;
+            self.touch(File::AiLists);
+            if self.has_veh_groups {
+                self.set_unscheduled(&name, true, 1, 1.0);
+            }
+        }
+        n
     }
 
     /// A group's new name, everywhere it is named.

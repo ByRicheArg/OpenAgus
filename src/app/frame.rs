@@ -476,7 +476,9 @@ impl App {
                     for f in std::mem::take(&mut self.route_arrows.news) { self.lib.add_file(&r.content, &omsi_cfg::resolve_path(&r.content, &f), crate::library::Kind::Object); }
                 }
                 self.ambience.window(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
-                self.ai.window(&ctx, &self.ed, self.view);
+                let mut save = false;
+                self.ai.window(&ctx, &mut self.ed, self.view, &mut save);
+                if save { actions.push(Action::Save) }
                 self.ai.tick(&ctx, &self.ed, dt as f32, &mut self.cam);
                 self.erase.window(&ctx, &self.ed);
                 self.parked.window(&ctx, self.roots.as_ref());

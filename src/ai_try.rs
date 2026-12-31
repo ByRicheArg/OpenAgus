@@ -202,6 +202,12 @@ fn lanes_round(doc: &Document, defs: &mut Defs, at: DVec2, reach: f64) -> (Vec<L
     (lanes, lights, of)
 }
 
+/// The lanes of the whole map, as the game has them.
+pub fn lanes_all(doc: &Document, roots: &Roots) -> (Vec<Lane>, Vec<TrafficLightController>, hashbrown::HashMap<i64, usize>) {
+    let mut defs = Defs { roots: vec![roots.content.clone(), roots.omsi.clone()], ..Default::default() };
+    lanes_round(doc, &mut defs, DVec2::ZERO, 1e9)
+}
+
 /// The ways of the map's trips on the traffic's lanes.
 fn plans(doc: &Document, net: &Network, roots: &Roots) -> Vec<BusPlan> {
     if doc.timetable.trips.is_empty() {

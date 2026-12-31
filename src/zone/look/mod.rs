@@ -16,10 +16,10 @@ use std::path::Path;
 
 use fronts::{Blank, BLANKS, FRONTS, SIDE};
 use glam::{DVec2, Vec2};
-#[cfg(test)]
 use glam::DVec3;
+use openmapper_mesh::{Face, Mesh};
 #[cfg(test)]
-use openmapper_mesh::{Face, Material, Mesh, Model, Part};
+use openmapper_mesh::{Material, Model, Part};
 use sha2::{Digest, Sha256};
 
 use crate::building_gen::poly;
@@ -212,13 +212,11 @@ fn fill(list: &[usize], len: f64, seed: u64, salt: u64) -> Vec<Piece> {
     }).collect()
 }
 
-#[cfg(test)]
 struct Maker {
     mesh: Mesh,
     sheet: usize,
 }
 
-#[cfg(test)]
 impl Maker {
     /// A flat face; `at` gives each corner's place in the picture (0..1 across, 0..1 up).
     fn face(&mut self, pts: &[DVec3], (o, s): Spot, at: &[(f64, f64)]) {
@@ -241,6 +239,7 @@ impl Maker {
     }
 
     /// Bare wall, in pieces about 4 m long and 3.2 m high.
+    #[cfg(test)]
     fn bare(&mut self, a: DVec2, b: DVec2, s: (f64, f64), z: (f64, f64), what: Blank) {
         let (n, m) = (((s.1 - s.0) / 4.0).round().max(1.0) as usize, ((z.1 - z.0) / 3.2).round().max(1.0) as usize);
         let on = self.blank(what);
@@ -495,7 +494,6 @@ impl House {
         mesh
     }
 
-    #[cfg(test)]
     fn roof(&self, m: &mut Maker, z: f64) {
         let cell = m.blank(match self.kind {
             Kind::Shed => Blank::Zinc,
@@ -512,7 +510,6 @@ impl House {
     }
 
     /// A water tank on its little stand, where the roof has room for it.
-    #[cfg(test)]
     fn tank(&self, m: &mut Maker, z: f64) {
         let to_edge = |p: DVec2| self.rings.iter().flat_map(|r| (0..r.len()).map(move |i| crate::roads::dist_to_segment(p, r[i], r[(i + 1) % r.len()]))).fold(f64::MAX, f64::min);
         let Some((room, c)) = super::site::samples(&self.rings, 40).into_iter().map(|p| (to_edge(p), p)).max_by(|a, b| a.0.total_cmp(&b.0)) else { return };

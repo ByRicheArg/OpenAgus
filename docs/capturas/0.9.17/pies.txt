@@ -1,0 +1,7 @@
+01-mover-calles.jpg	Mover calles: tirás de la calle y las casas van con ella (antes y después)
+02-vista-previa.jpg	El cruce se ve antes de hacer clic
+03-calle-que-se-divide.jpg	Una calle que se divide en dos justo donde la cruza otra (antes y después)
+04-revisar-cruces.jpg	«Revisar cruces» encuentra los que quedaron mal y los arregla
+05-dos-cruces-juntos.jpg	Dos cruces muy juntos: elegís cómo hacerlos
+06-manzanas.jpg	Manzanas de edificios, el aporte de augustt0
+07-borrar.jpg	Borrar por tipo: elegís qué se va

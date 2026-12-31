@@ -140,21 +140,26 @@ fn a_street_of_houses_moved_to_look_at() {
         let blk = block::find(&all, &on_map, DVec2::new(at.0, at.1)).unwrap();
         let (lo, hi) = blk.bounds();
         let site = Site::read(ed.doc.as_ref().unwrap(), &mut a, lo, hi);
-        let found = fill::work(None, vec![(blk.clone(), site)], &Options::default(), &Default::default()).unwrap();
+        let found = fill::work(None, vec![(blk.clone(), site)], &Options { middle: 2, shops: 10, ..Default::default() }, &Default::default()).unwrap();
         let files = fill::make_all(&roots, "movelook", &found.plots, &Default::default()).unwrap();
         assert!(fill::put(&mut ed, &mut a, &roots, &[blk], &found.plots, &files, true).built > 5);
     }
     ready(&mut ed, &mut a);
-    // how far each house by the street stands from the street's middle
+    // how far each house by the street stands from the street's middle, at its nearest
     let by_street = |ed: &Editor, a: &mut Assets, p: (f64, f64)| -> std::collections::BTreeMap<i64, f64> {
         let (k, id, _) = ed.road_at(DVec2::new(p.0, p.1)).unwrap();
         let st = ed.street_of(a, k, id).unwrap();
-        ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| crate::building_gen::is_generated(&o.file)).map(move |o| (o.id, tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])))).map(|(id, q)| (id, st.nearest(q).0)).collect()
+        ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| crate::building_gen::is_generated(&o.file)).map(move |o| (tile_origin(*k), o))).map(|(org, o)| {
+            let m = a.object_wait(&o.file, 5000).unwrap();
+            let turn = object_matrix(DVec3::ZERO, o.rot);
+            let c = [(m.lo.x, m.lo.y), (m.hi.x, m.lo.y), (m.hi.x, m.hi.y), (m.lo.x, m.hi.y)].map(|c| { let v = turn.transform_point3(Vec3::new(c.0, c.1, 0.0)); org + DVec2::new(o.pos[0] + v.x as f64, o.pos[1] + v.y as f64) });
+            (o.id, (0..4).flat_map(|i| (0..6).map(move |j| (i, j))).map(|(i, j)| st.nearest(c[i].lerp(c[(i + 1) % 4], j as f64 / 6.0)).0).fold(f64::MAX, f64::min))
+        }).collect()
     };
     let was = by_street(&ed, &mut a, (255.0, 160.0));
     let see = |ed: &mut Editor, a: &mut Assets, name: &str| {
         if let Some(out) = &look {
-            super::look_tests::look(ed, a, &d, &format!("{out}/{name}.png"), DVec3::new(255.0, 160.0, 1.0), 120.0, 20.0, 42.0, 11.0);
+            super::look_tests::look(ed, a, &d, &format!("{out}/{name}.png"), DVec3::new(255.0, 160.0, 1.0), 115.0, 12.0, 58.0, 11.0);
         }
     };
     ed.set_mover(true);
@@ -173,8 +178,9 @@ fn a_street_of_houses_moved_to_look_at() {
     let f: Vec<_> = ed.faults_near(&mut a, &[DVec2::new(255.0, 160.0)], 100.0).into_iter().filter(|f| f.what != Fault::Close).collect();
     assert!(f.is_empty(), "{f:?}");
     let near: Vec<(f64, f64)> = was.iter().filter(|w| *w.1 < 20.0).map(|w| (*w.1, now[w.0])).collect();
+    for w in &was { if now[w.0] < w.1 - 0.5 && *w.1 < 20.0 { println!("BAD {} {:?}", w.0, at(&ed, *w.0)) } }
     println!("MOVED {near:.1?}");
-    assert!(near.len() > 5 && near.iter().filter(|n| (n.0 - n.1).abs() > 1.5).count() * 5 <= near.len(), "{near:?}");
+    assert!(near.len() > 5 && near.iter().all(|n| n.1 > n.0 - 0.5 && n.1 < n.0 + 4.0), "{near:?}");
     // (the junction at the left pulled down and right, all four streets coming along)
     ed.cursor = Some(DVec3::new(200.0, 160.0, 0.0));
     assert!(ed.mover_press(&mut a));

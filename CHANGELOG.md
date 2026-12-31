@@ -4,6 +4,15 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.17 - 2026-12-31
+
+- Move streets: a street pulled anywhere bends there, a junction brings its streets along, and what stands along them goes with them; a whole street made straight.
+- The junction a road would make is shown before the click, red where it does not come out right. "Look over the junctions" finds those of a map that did not and puts them right; two very close together are laid in the way chosen.
+- A street that parts in two where another crosses it.
+- Blocks of apartment buildings, by augustt0; delete by kind.
+- Fixed: where the test drive starts, by augustt0.
+- The repository is ByRicheArg/OpenAgus now; no package under the old name any more.
+
 ## 0.9.16 - 2026-12-31
 
 - Whole blocks of buildings along the footways, with 387 photographs of real Argentine fronts (Wikimedia Commons, credited), empty plots, works, and filling stations from the models installed.

@@ -9,12 +9,12 @@
 <p align="center">Hecho sobre la base de <a href="https://github.com/turbo-devv/openMapper">openMapper</a></p>
 
 <p align="center">
-  <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/releases/latest"><img alt="Versión" src="https://img.shields.io/github/v/release/agustinrichettajuan-collab/OpenAgus?label=versi%C3%B3n&color=1f6feb&style=for-the-badge"></a>
+  <a href="https://github.com/ByRicheArg/OpenAgus/releases/latest"><img alt="Versión" src="https://img.shields.io/github/v/release/ByRicheArg/OpenAgus?label=versi%C3%B3n&color=1f6feb&style=for-the-badge"></a>
   <img alt="Windows de 64 bits" src="https://img.shields.io/badge/windows-64%20bits-2f6f9e?style=for-the-badge">
   <a href="LICENSE"><img alt="Licencia AGPL-3.0" src="https://img.shields.io/badge/licencia-AGPL--3.0-57606a?style=for-the-badge"></a>
 </p>
 
-<h3 align="center"><a href="https://github.com/agustinrichettajuan-collab/OpenAgus/releases/latest">⬇ Descargar la última versión</a></h3>
+<h3 align="center"><a href="https://github.com/ByRicheArg/OpenAgus/releases/latest">⬇ Descargar la última versión</a></h3>
 
 ![La vista de juego de Open Agus](docs/img/vista-de-juego.png)
 
@@ -39,7 +39,7 @@ Todo lo que ya trae openMapper está en [docs/FEATURES.md](docs/FEATURES.md) (en
 
 ## Cómo instalarlo
 
-1. Bajá el `.zip` de la [última versión](https://github.com/agustinrichettajuan-collab/OpenAgus/releases/latest) y descomprimilo.
+1. Bajá el `.zip` de la [última versión](https://github.com/ByRicheArg/OpenAgus/releases/latest) y descomprimilo.
 2. Abrí `OpenAgus.exe` y elegí la carpeta de tu OMSI 2.
 3. Las versiones nuevas te las avisa el programa.
 
@@ -52,14 +52,17 @@ en la carpeta de contenido de openOMSI.
 ## Novedades
 
 Los cambios de cada versión están en [NOVEDADES.md](NOVEDADES.md) y en
-[Releases](https://github.com/agustinrichettajuan-collab/OpenAgus/releases).
+[Releases](https://github.com/ByRicheArg/OpenAgus/releases).
 
 ## Créditos y licencia
+
+Open Agus lo hace Riche ([@ByRicheArg](https://github.com/ByRicheArg)), con la ayuda de Claude y los aportes de
+[augustt0](https://github.com/augustt0) (Manzanas de edificios).
 
 Open Agus es una versión modificada de [openMapper](https://github.com/turbo-devv/openMapper), de
 turbo-devv y sus colaboradores, y usa partes de [openOMSI](https://github.com/openOMSI-org/openOMSI).
 No es la versión oficial: los errores de Open Agus se avisan
-[acá](https://github.com/agustinrichettajuan-collab/OpenAgus/issues), no en el proyecto original.
+[acá](https://github.com/ByRicheArg/OpenAgus/issues), no en el proyecto original.
 
 Para apoyar a los autores de openMapper: [Buy Me a Coffee](https://buymeacoffee.com/usonskyyy) ·
 [Ko-fi](https://ko-fi.com/usonance).

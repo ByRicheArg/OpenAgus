@@ -39,6 +39,9 @@ fn a_road_is_shown_as_the_click_makes_it() {
     println!("AHEAD {} ms", ed.ahead.cost.as_millis());
     assert_eq!(all(&ed), was, "the map is left alone");
     assert!(seen.faults.is_empty() && seen.plates.len() == 1, "{seen:?}");
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/vista-previa.png"), DVec3::new(165.0, 150.0, 0.0), 75.0, 15.0, 45.0, 12.0);
+    }
     let before = files(&ed);
     click(&mut ed, &mut a, (190.0, 260.0));
     settle(&mut ed, &mut a);
@@ -124,9 +127,11 @@ fn two_junctions_close_together_are_laid_as_asked() {
     }
 }
 
-/// Two junctions 20 m apart, and two roads laid over others without a junction.
+/// Two junctions close together, and two roads laid over others without a junction.
 pub(crate) fn troubled(tag: &str) -> (Editor, Assets, std::path::PathBuf) {
-    let (mut ed, mut a, d) = stagger(tag, 20.0);
+    let (mut ed, mut a, d) = stagger(tag, 27.0);
+    ed.lay_junctions(&mut a, DVec2::new(163.5, 150.0), 40.0, Lay::Apart);
+    settle(&mut ed, &mut a);
     ed.auto_junctions = false;
     let rel = ed.road_type.clone().unwrap();
     for x in [60.0, 240.0] {

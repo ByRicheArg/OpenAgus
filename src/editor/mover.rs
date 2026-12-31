@@ -66,7 +66,7 @@ impl Bend {
         let (q, d) = st.at(s);
         let by = (p - q).length();
         let (first, last) = (!st.closed && s < 4.0, !st.closed && st.len - s < 4.0);
-        let reach = (by * 2.6).max(24.0);
+        let reach = (by * 3.4).max(28.0);
         // (as far as it needs to bend smoothly, or to where it ends: at a junction as a rule,
         // whose arm keeps its place and way)
         let most = if st.closed { st.len * 0.45 } else { f64::MAX };
@@ -100,6 +100,11 @@ impl Bend {
     }
 }
 
+/// A junction of openMapper's: the Roads tool's or the street maker's.
+fn junction(file: &str) -> bool {
+    is_own_junction(file) || crate::cjunction::is_creator_object(file)
+}
+
 fn tightest(segs: &[Seg]) -> f64 {
     segs.iter().filter(|g| g.radius != 0.0 && g.length > 1.0).map(|g| g.radius.abs()).fold(f64::MAX, f64::min)
 }
@@ -127,7 +132,7 @@ impl Editor {
     /// What a press at `p` would take.
     fn mover_node(&self, assets: &mut Assets, p: DVec2) -> Option<(Node, DVec3)> {
         let doc = self.doc.as_ref()?;
-        let plate = doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file)).map(move |o| (*k, o))).filter_map(|(k, o)| {
+        let plate = doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| junction(&o.file)).map(move |o| (*k, o))).filter_map(|(k, o)| {
             let at = tile_origin(k) + DVec2::new(o.pos[0], o.pos[1]);
             ((at - p).length() < 7.0).then(|| (Node::Plate(k, o.id), doc.object_world(k, o, true), (at - p).length()))
         }).min_by(|a, b| a.2.total_cmp(&b.2));
@@ -162,7 +167,7 @@ impl Editor {
                 }
                 // (right by the junction it ends at: that is what is taken)
                 let end = if st.closed { None } else if s < 6.0 { Some(st.at(0.0).0) } else if st.len - s < 6.0 { Some(st.at(st.len).0) } else { None };
-                if let Some((k, id)) = end.and_then(|e| self.plate_ending_at(e)) {
+                if let Some((k, id)) = end.and_then(|e| self.plate_ending_at(assets, e)) {
                     return self.take_plate(assets, k, id, from);
                 }
                 let Some(room) = self.mover_room(&st, s) else {
@@ -188,11 +193,11 @@ impl Editor {
         true
     }
 
-    /// openMapper's junction whose arm ends at `p`.
-    fn plate_ending_at(&self, p: DVec2) -> Option<(TileKey, i64)> {
-        let doc = self.doc.as_ref()?;
-        doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().map(move |o| (*k, o))).filter(|(_, o)| is_own_junction(&o.file)).find(|(k, o)| {
-            self.known_helpers.get(&o.file.to_lowercase()).is_some_and(|(abs, h)| selection::helper_points(doc, *k, o.id, *abs, h).iter().any(|(q, _)| (q.truncate() - p).length() < 0.6))
+    /// The junction, of either kind, whose arm ends at `p`.
+    fn plate_ending_at(&self, assets: &mut Assets, p: DVec2) -> Option<(TileKey, i64)> {
+        let (doc, content) = (self.doc.as_ref()?, self.content_dir.as_deref()?);
+        doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().map(move |o| (*k, o))).filter(|(k, o)| junction(&o.file) && (tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]) - p).length() < 80.0).find(|(k, o)| {
+            plate_helpers(content, assets, &o.file).is_some_and(|(abs, h)| selection::helper_points(doc, *k, o.id, abs, &h).iter().any(|(q, _)| (q.truncate() - p).length() < 0.6))
         }).map(|(k, o)| (k, o.id))
     }
 
@@ -331,9 +336,16 @@ impl Editor {
     fn street_lines(&self, assets: &mut Assets, at: DVec2) -> Lines {
         let mut out: Lines = self.streets_near(assets, &[at], 350.0).into_iter().map(|s| (dense(&s.pts), s.half)).collect();
         // (through the junctions too: what stands at a corner is by the street that runs there)
-        for p in self.plates_near(assets, &[(at, 0.0), (at, 0.0)], 350.0) {
-            for e in self.plate_ends(assets, p.0) {
-                out.push((dense(&[(p.1, 0.0), (e, (e - p.1).length())]), 0.0));
+        if let (Some(doc), Some(content)) = (self.doc.as_ref(), self.content_dir.as_deref()) {
+            for (k, o) in doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().map(move |o| (*k, o))).filter(|(_, o)| junction(&o.file)) {
+                let c = tile_origin(k) + DVec2::new(o.pos[0], o.pos[1]);
+                if (c - at).length() > 350.0 { continue }
+                let Some((abs, h)) = plate_helpers(content, assets, &o.file) else { continue };
+                for (e, _) in selection::helper_points(doc, k, o.id, abs, &h) {
+                    let e = e.truncate();
+                    let wide = out.iter().find(|l| l.0.first().into_iter().chain(l.0.last()).any(|q| (*q - e).length() < 0.6)).map_or(5.0, |l| l.1);
+                    out.push((dense(&[(c, 0.0), (e, (e - c).length())]), wide));
+                }
             }
         }
         out
@@ -363,25 +375,54 @@ impl Editor {
                 }).min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
             }).min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
         };
+        // (only the streets that did move are kept clear of: the rest have the houses they had)
+        let but = |a: &Lines, b: &Lines| -> Lines { a.iter().filter(|l| !b.iter().any(|m| m.0.len() == l.0.len() && m.0.iter().zip(&l.0).all(|(p, q)| (*p - *q).length() < 0.02))).cloned().collect() };
+        let (old, new) = (but(was, &now), but(&now, was));
         let Some(doc) = self.doc.as_ref() else { return };
         let mut go: Vec<(Origin, DVec2, f64, DVec2)> = Vec::new();
         for (k, t) in &doc.tiles {
             for o in &t.tile.objects {
                 let q = tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]);
-                if (q - at).length() > 330.0 || is_own_junction(&o.file) || o.parent_id.is_some() || crate::level_crossing::is_crossing(&o.file) {
+                if (q - at).length() > 330.0 || junction(&o.file) || o.parent_id.is_some() || crate::level_crossing::is_crossing(&o.file) {
                     continue;
                 }
                 let reach = if crate::building_gen::is_generated(&o.file) { 60.0 } else { 9.0 };
+                // (a house by the middle of its front: the side nearest a street; its corner is
+                // where the file has it, and would swing the rest of it onto the road)
+                let foot = assets.object(&o.file).filter(|m| (m.hi - m.lo).truncate().max_element() > 2.0).map(|m| {
+                    let turn = object_matrix(DVec3::ZERO, o.rot);
+                    [(m.lo.x, m.lo.y), (m.hi.x, m.lo.y), (m.hi.x, m.hi.y), (m.lo.x, m.hi.y)].map(|c| { let v = turn.transform_point3(Vec3::new(c.0, c.1, 0.0)); q + DVec2::new(v.x as f64, v.y as f64) })
+                });
+                let sides: Vec<DVec2> = foot.map_or(vec![q], |f| (0..4).map(|i| (f[i] + f[(i + 1) % 4]) * 0.5).collect());
                 // (the place on the street it stands by, as that was)
-                let near = was.iter().flat_map(|(pts, half)| pts.windows(2).map(move |w| {
-                    let e = w[1] - w[0];
-                    let p = w[0] + e * ((q - w[0]).dot(e) / e.length_squared().max(1e-9)).clamp(0.0, 1.0);
-                    ((p - q).length(), p, e.normalize_or_zero(), *half)
-                })).min_by(|a, b| a.0.total_cmp(&b.0));
+                let near = sides.iter().filter_map(|q| nearest(was, *q)).min_by(|a, b| (a.0 - a.3).total_cmp(&(b.0 - b.3)));
                 let Some((_, p, d, _)) = near.filter(|n| n.0 <= n.3 + reach) else { continue };
-                let Some((off, turn)) = moved(p, d).filter(|m| (m.0.abs() >= 0.05 || m.1.abs() >= 0.1) && m.0.abs() < 80.0) else { continue };
+                let (off, turn) = moved(p, d).filter(|m| m.0.abs() < 80.0).unwrap_or_default();
+                // (one at a corner may be by the other street, which stayed)
+                let (off, turn) = if off.abs() < 0.05 && turn.abs() < 0.1 { (0.0, 0.0) } else { (off, turn) };
+                let mut by = d.perp() * off;
+                if let Some(f) = foot {
+                    // (never nearer a street than it was: where the bend swells towards it, it is
+                    // put back that much)
+                    let round = |f: [DVec2; 4]| -> Vec<DVec2> { (0..4).flat_map(|i| (0..6).map(move |j| f[i].lerp(f[(i + 1) % 4], j as f64 / 6.0))).collect() };
+                    let close = |lines: &Lines, f: [DVec2; 4]| round(f).into_iter().filter_map(|c| nearest(lines, c).map(|n| (n.0 - n.3, (c - n.1).normalize_or_zero()))).min_by(|a, b| a.0.total_cmp(&b.0));
+                    let had = close(&old, f).map_or(0.0, |c| c.0);
+                    let there = |by: DVec2| f.map(|c| selection::turn_point(c, p, turn) + by);
+                    let centre = |f: [DVec2; 4]| (f[0] + f[2]) * 0.5;
+                    for _ in 0..6 {
+                        let Some((has, _)) = close(&new, there(by)) else { break };
+                        let lack = had.min(3.0) - has;
+                        if lack < 0.05 { break }
+                        // (away from the street, the way the house stands off it)
+                        let Some(n) = nearest(&new, centre(there(by))) else { break };
+                        by += (centre(there(by)) - n.1).normalize_or_zero() * lack;
+                    }
+                }
+                if by.length() < 0.02 && turn == 0.0 {
+                    continue;
+                }
                 if let Some(from) = selection::origin_of(doc, Sel::Object(*k, o.id)) {
-                    go.push((from, p, turn, d.perp() * off));
+                    go.push((from, p, turn, by));
                 }
             }
         }
@@ -402,7 +443,7 @@ impl Editor {
         let c = self.cursor.map(|c| c.truncate()).unwrap_or(cam.target.truncate());
         let up = DVec3::Z * 0.5;
         for (k, t) in &doc.tiles {
-            for o in t.tile.objects.iter().filter(|o| is_own_junction(&o.file) && (tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]) - c).length() < SHOWN) {
+            for o in t.tile.objects.iter().filter(|o| junction(&o.file) && (tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1]) - c).length() < SHOWN) {
                 disc(out, cam, doc.object_world(*k, o, true) + up, 2.2f32.max(w * 5.0), [1.0, 0.6, 0.15, 0.75]);
             }
         }
@@ -458,6 +499,15 @@ impl Editor {
 fn peak_of(b: &Bend, st: &Street, s: f64) -> DVec2 {
     let q = st.at(s).0;
     b.segs.iter().map(|g| g.end()).chain(b.segs.iter().map(|g| g.start)).max_by(|x, y| (*x - q).length().min((*x - st.at(b.lo).0).length()).min((*x - st.at(b.hi).0).length()).total_cmp(&(*y - q).length().min((*y - st.at(b.lo).0).length()).min((*y - st.at(b.hi).0).length()))).unwrap_or(q)
+}
+
+/// The place on these lines nearest to `q`: how far, where, the way there, half the street.
+fn nearest(lines: &Lines, q: DVec2) -> Option<(f64, DVec2, DVec2, f64)> {
+    lines.iter().flat_map(|(pts, half)| pts.windows(2).map(move |w| {
+        let e = w[1] - w[0];
+        let p = w[0] + e * ((q - w[0]).dot(e) / e.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        ((p - q).length(), p, e.normalize_or_zero(), *half)
+    })).min_by(|a, b| (a.0 - a.3).total_cmp(&(b.0 - b.3)))
 }
 
 fn dense(pts: &[(DVec2, f64)]) -> Vec<DVec2> {

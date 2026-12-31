@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use super::sources::{self, GeoPrefs, Kind, Source};
 use crate::i18n::tr;
 
-pub const USER_AGENT: &str = concat!("OpenAgus/", env!("CARGO_PKG_VERSION"), " (+https://github.com/agustinrichettajuan-collab/OpenAgus)");
+pub const USER_AGENT: &str = concat!("OpenAgus/", env!("CARGO_PKG_VERSION"), " (+https://github.com/ByRicheArg/OpenAgus)");
 
 /// Requests on the network at once (all downloads together).
 const PARALLEL: usize = 4;

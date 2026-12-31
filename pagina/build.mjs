@@ -12,10 +12,10 @@ import { IMG, en, es } from "./textos.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const out = path.join(here, "dist");
-const REPO = "agustinrichettajuan-collab/OpenAgus";
+const REPO = "ByRicheArg/OpenAgus";
 const GH = `https://github.com/${REPO}`;
 const YT = "https://www.youtube.com/@ElRishe";
-const SITE = "https://agustinrichettajuan-collab.github.io/OpenAgus/";
+const SITE = "https://byrichearg.github.io/OpenAgus/";
 
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 const write = (f, data) => {

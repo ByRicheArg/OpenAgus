@@ -95,13 +95,13 @@ export const es = {
       ["¿Dónde pruebo el mapa?", "En openOMSI, un simulador gratis y aparte. Si lo tenés instalado, el editor lo encuentra solo y abre tu mapa con el botón de prueba de conducción."],
       ["¿Qué tiene que ver con openMapper?", `Open Agus es una versión modificada de <a href="https://github.com/turbo-devv/openMapper">openMapper</a>, de turbo-devv y sus colaboradores. No es la versión oficial.`],
       ["¿Sirve para mapas que no sean de Argentina?", "Sí. Las calles, los cruces y los edificios sirven para cualquier lugar. Lo que cambia es que los frentes y los carteles que trae son de acá."],
-      ["Encontré un error, ¿dónde lo aviso?", `En <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/issues">GitHub</a>. Contá qué estabas haciendo y, si podés, sumá una captura.`],
+      ["Encontré un error, ¿dónde lo aviso?", `En <a href="https://github.com/ByRicheArg/OpenAgus/issues">GitHub</a>. Contá qué estabas haciendo y, si podés, sumá una captura.`],
     ],
   },
   foot: [
     `Open Agus, by Riche. Mis videos de OMSI 2 están en <a href="https://www.youtube.com/@ElRishe">mi canal de YouTube, ElRishe</a>.`,
     `Open Agus es software libre (AGPL-3.0), hecho en Argentina sobre la base de <a href="https://github.com/turbo-devv/openMapper">openMapper</a> y <a href="https://github.com/openOMSI-org/openOMSI">openOMSI</a>.`,
-    `Los frentes son fotos de Wikimedia Commons con licencias CC BY y CC BY-SA: <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/blob/main/assets/barrio/AUTORES.txt">ver los autores</a>.`,
+    `Los frentes son fotos de Wikimedia Commons con licencias CC BY y CC BY-SA: <a href="https://github.com/ByRicheArg/OpenAgus/blob/main/assets/barrio/AUTORES.txt">ver los autores</a>.`,
     "OMSI y OMSI 2 son marcas de sus dueños. Este proyecto es independiente y no tiene relación con ellos.",
   ],
 };
@@ -176,13 +176,13 @@ export const en = {
       ["Where do I try the map?", "In openOMSI, a free simulator that is a separate program. If you have it installed, the editor finds it and opens your map with the test drive button."],
       ["How is it related to openMapper?", `Open Agus is a modified version of <a href="https://github.com/turbo-devv/openMapper">openMapper</a>, by turbo-devv and contributors. It is not the official version.`],
       ["Is it only for maps of Argentina?", "No. Streets, junctions and buildings work for any place. The house fronts and signs it comes with are Argentine."],
-      ["I found a bug. Where do I report it?", `On <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/issues">GitHub</a>. Say what you were doing and add a screenshot if you can.`],
+      ["I found a bug. Where do I report it?", `On <a href="https://github.com/ByRicheArg/OpenAgus/issues">GitHub</a>. Say what you were doing and add a screenshot if you can.`],
     ],
   },
   foot: [
     `Open Agus, by Riche. My OMSI 2 videos are on <a href="https://www.youtube.com/@ElRishe">my YouTube channel, ElRishe</a>.`,
     `Open Agus is free software (AGPL-3.0), made in Argentina on top of <a href="https://github.com/turbo-devv/openMapper">openMapper</a> and <a href="https://github.com/openOMSI-org/openOMSI">openOMSI</a>.`,
-    `The house fronts are photographs from Wikimedia Commons under CC BY and CC BY-SA: <a href="https://github.com/agustinrichettajuan-collab/OpenAgus/blob/main/assets/barrio/AUTORES.txt">see the authors</a>.`,
+    `The house fronts are photographs from Wikimedia Commons under CC BY and CC BY-SA: <a href="https://github.com/ByRicheArg/OpenAgus/blob/main/assets/barrio/AUTORES.txt">see the authors</a>.`,
     "OMSI and OMSI 2 are trademarks of their owners. This project is independent and not related to them.",
   ],
 };

@@ -20,10 +20,10 @@ use crate::icons::{self, Icon};
 use crate::install::Prefs;
 use crate::theme::pal;
 
-const LATEST: &str = "https://api.github.com/repos/agustinrichettajuan-collab/OpenAgus/releases/latest";
-const PAGE: &str = "https://github.com/agustinrichettajuan-collab/OpenAgus/releases/latest";
-const FILES: &str = "https://github.com/agustinrichettajuan-collab/OpenAgus/releases/download";
-const NOTES: &str = "https://raw.githubusercontent.com/agustinrichettajuan-collab/OpenAgus";
+const LATEST: &str = "https://api.github.com/repos/ByRicheArg/OpenAgus/releases/latest";
+const PAGE: &str = "https://github.com/ByRicheArg/OpenAgus/releases/latest";
+const FILES: &str = "https://github.com/ByRicheArg/OpenAgus/releases/download";
+const NOTES: &str = "https://raw.githubusercontent.com/ByRicheArg/OpenAgus";
 /// How long after a look the next one is, and after one that failed.
 const AGAIN: Duration = Duration::from_secs(30 * 60);
 const AGAIN_FAILED: Duration = Duration::from_secs(5 * 60);
@@ -409,8 +409,8 @@ pub fn pick(body: &str, current: &str, os: &str, arch: &str, ext: &str) -> Resul
     Ok(Some(Release { version, notes: v.get("body").and_then(|b| b.as_str()).unwrap_or("").to_string(), asset: wanted, url, sums_url: find("SHA256SUMS") }))
 }
 
-/// A release's package for a platform. The one beside it called `openMapper-…`, with the program
-/// under its old name, is for the versions up to 0.8.1, which look for that one.
+/// A release's package for a platform. (Up to 0.9.16 there was one beside it called
+/// `openMapper-…`, for the versions up to 0.8.1, which look for that one.)
 fn package(version: &str, os: &str, arch: &str, ext: &str) -> String {
     format!("OpenAgus-{version}-{os}-{arch}.{ext}")
 }
@@ -651,7 +651,7 @@ mod tests {
     #[test]
     fn a_release_by_its_page() {
         let r = by_tag("v0.5.9", "0.5.8", "windows", "x64", "zip").unwrap().unwrap();
-        assert_eq!(r.url, "https://github.com/agustinrichettajuan-collab/OpenAgus/releases/download/v0.5.9/OpenAgus-0.5.9-windows-x64.zip");
+        assert_eq!(r.url, "https://github.com/ByRicheArg/OpenAgus/releases/download/v0.5.9/OpenAgus-0.5.9-windows-x64.zip");
         assert!(r.sums_url.unwrap().ends_with("/v0.5.9/SHA256SUMS"));
         assert!(by_tag("v0.5.8", "0.5.8", "windows", "x64", "zip").unwrap().is_none());
         assert!(by_tag("latest", "0.5.8", "windows", "x64", "zip").is_err(), "no release there");

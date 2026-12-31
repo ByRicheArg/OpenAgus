@@ -25,17 +25,3 @@ function Pack($name, $file) {
     Write-Output $zip
 }
 Pack "OpenAgus-$version-windows-$arch" "OpenAgus.exe"
-# (the versions up to 0.8.1 look for this one to update themselves; started under that name the
-# program takes its own, see src\own_name.rs)
-$name = "openMapper-$version-windows-$arch"
-$dir = Join-Path $out $name
-Pack $name "openmapper.exe"
-if (Get-Command makensis -ErrorAction SilentlyContinue) {
-    $setup = Join-Path $out "$name-setup.exe"
-    $env:OPENMAPPER_VERSION = $version
-    sh tools/make-installer.sh $dir $setup
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    Write-Output $setup
-} else {
-    Write-Warning "makensis not found: no installer made (install NSIS: choco install nsis)"
-}

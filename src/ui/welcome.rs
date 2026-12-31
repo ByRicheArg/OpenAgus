@@ -276,7 +276,7 @@ pub(super) fn about(ctx: &egui::Context, st: &mut UiState) {
             ui.vertical(|ui| {
                 ui.label(RichText::new(format!("Open Agus {}", env!("CARGO_PKG_VERSION"))).size(16.0).strong().color(pal().text_strong));
                 ui.label(tr("Map editor for openOMSI and OMSI 2", "Редактор карт для openOMSI и OMSI 2"));
-                ui.hyperlink_to("github.com/agustinrichettajuan-collab/OpenAgus", "https://github.com/agustinrichettajuan-collab/OpenAgus");
+                ui.hyperlink_to("github.com/ByRicheArg/OpenAgus", "https://github.com/ByRicheArg/OpenAgus");
             });
         });
         ui.add_space(6.0);

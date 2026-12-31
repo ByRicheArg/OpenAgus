@@ -4,6 +4,34 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.17 - 2026-12-31
+
+### Nuevo: mover calles
+- **«Mover calles» (barra de abajo, menú Mapa o clic derecho):** mantenés el botón sobre una calle, tirás y se curva ahí. Si agarrás un cruce, se mueve entero con todas sus calles.
+- **Las casas y lo que está al costado van con la calle.** Se puede apagar.
+- **Te avisa en rojo si la curva queda muy cerrada** para un colectivo.
+- **La punta de una calle se engancha sola** a la calle donde la soltás.
+- **Clic derecho → Forma → «Enderezar toda la calle»:** la deja recta de un cruce al siguiente.
+
+### Nuevo: los cruces
+- **Ves el cruce antes de hacer clic:** en verde si sale bien, en rojo si no, con una marca donde falla.
+- **«Revisar cruces» (menú Mapa):** recorre el mapa, lista los que quedaron mal y los arregla de a uno o todos juntos.
+- **Dos cruces muy juntos:** te muestra las formas de hacerlos (uno grande, dos separados o uno corrido un poco), las ves en el mapa y elegís.
+- **Una calle que se divide en dos justo donde la cruza otra,** como Eva Perón llegando al centro, ahora sale bien.
+
+### Nuevo: manzanas de edificios, por augustt0
+- **«Edificios de una zona» → «Manzanas de edificios»:** un clic en una manzana y la llena de edificios de departamentos pegados, con sus patios, balcones y tanques. Gracias a [augustt0](https://github.com/augustt0) por hacerlo.
+
+### Nuevo: borrar por tipo
+- **Editar → «Borrar por tipo…»:** elegís casas, calles, árboles, carteles o todo, y si es en una zona que marcás o en lo que tenés seleccionado. Se deshace de una vez.
+
+### Arreglado
+- **La prueba de manejo arranca donde corresponde** (también de augustt0).
+
+### Cambió
+- **La dirección en GitHub ahora es [ByRicheArg/OpenAgus](https://github.com/ByRicheArg/OpenAgus)** y la página es [byrichearg.github.io/OpenAgus](https://byrichearg.github.io/OpenAgus/).
+- **Ya no sale el paquete con el nombre viejo, openMapper.** Si tu versión es anterior a la 0.8.2, bajá esta a mano.
+
 ## 0.9.16 - 2026-12-31
 
 ### Nuevo: cuadras enteras con frentes reales

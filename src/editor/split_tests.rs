@@ -47,6 +47,12 @@ fn laid(name: &str, net: &[(usize, Vec<DVec2>)]) -> (Editor, Assets, std::path::
     (ed, a, d, half)
 }
 
+/// What the program notes down, printed (`STEPS=1`).
+pub(super) fn say() {
+    let _ = log::set_boxed_logger(Box::new(Say));
+    log::set_max_level(log::LevelFilter::Debug);
+}
+
 struct Say;
 impl log::Log for Say {
     fn enabled(&self, _: &log::Metadata) -> bool { true }
@@ -57,7 +63,7 @@ impl log::Log for Say {
 #[test]
 fn a_street_across_a_split_leaves_it_whole() {
     let only = std::env::var("ONLY").unwrap_or_default();
-    if std::env::var("STEPS").is_ok() { let _ = log::set_boxed_logger(Box::new(Say)); log::set_max_level(log::LevelFilter::Debug); }
+    if std::env::var("STEPS").is_ok() { say() }
     let mut bad = Vec::new();
     for angle in [20.0, 35.0, 60.0] {
         for past in [-12.0, 0.0, 8.0, 18.0, 30.0, 45.0] {

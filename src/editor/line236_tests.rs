@@ -337,6 +337,7 @@ fn the_junctions_of_a_zone_are_made_again() {
             let was = state(&ed);
             let half = a.spline(ed.road_type.as_deref().unwrap()).unwrap().half_width as f64;
             let before = report(&ed, &d, &streets, half);
+            if std::env::var("STEPS").is_ok() { super::split_tests::say(); }
             let made = ed.remake_junctions(&mut a, at, r);
             for _ in 0..5 { a.poll(); ed.tick(&mut a, 0.0, false); }
             let now = report(&ed, &d, &streets, half);

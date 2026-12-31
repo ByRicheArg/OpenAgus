@@ -298,6 +298,8 @@ impl Editor {
         let was = merged::drawn(&omsi_cfg::resolve_path(&content, &o.file), at, o.rot[0]);
         let lines = if lines.is_empty() { refit(doc, was, &mut held) } else { held.clear(); lines };
         let known = !lines.is_empty();
+        // (roads it knew whose way on is gone since: another was folded into it there)
+        let (mut left, mut laid): (Vec<(usize, DVec2)>, Vec<Vec<Seg>>) = Default::default();
         if known {
             for l in lines {
                 let ends = [l.segs[0].start, l.segs.last().unwrap().end()];
@@ -317,17 +319,25 @@ impl Editor {
                     }
                 }
                 lay_line(doc, &l, on);
+                laid.push(l.segs.clone());
+                left.extend((0..2).filter(|e| on[*e].is_none()).map(|e| (laid.len() - 1, ends[e])));
             }
+            // (one that ended on another of them does still)
+            let off = |segs: &[Seg], p: DVec2| segs.iter().map(|s| { let n = (s.length / 2.0).ceil().max(1.0) as usize; (0..n).map(|i| roads::dist_to_segment(p, s.point(s.length * i as f64 / n as f64), s.point(s.length * (i + 1) as f64 / n as f64))).fold(f64::MAX, f64::min) }).fold(f64::MAX, f64::min);
+            left.retain(|(i, p)| laid.iter().enumerate().all(|(j, l)| j == *i || off(l, *p) > 2.5));
             if held.is_empty() {
                 return true;
             }
         }
         // the arms that run straight on into one another are one road
         let way = |doc: &Document, e: &Side| -> Option<(DVec2, f64)> { crate::roundabout::back_along(doc, *e, 0.0).map(|(p, h)| (p.truncate(), h)) };
+        let gone: Vec<Side> = left.iter().filter_map(|p| selection::free_end_at(doc, p.1)).filter(|e| !held.iter().any(|h| h.1 == e.1 && h.2 == e.2)).collect();
+        held.extend(&gone);
         let ends: Vec<(Side, DVec2, f64)> = held.iter().filter_map(|e| way(doc, e).map(|(p, h)| (*e, p, h))).collect();
         // (they all make for one place: a street that comes apart there, each run on to it as it
         // was drawn; only what runs straight on through it is one road)
         let place = if known || ends.len() < if corner { 2 } else { 3 } { None } else { meeting_of(&ends.iter().map(|e| (e.1, e.2)).collect::<Vec<_>>()) };
+        log::debug!("junction {id} taken apart: known {known}, its other roads end at {:.1?}, one place {place:.1?}", ends.iter().map(|e| (e.1, e.2)).collect::<Vec<_>>());
         let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
         for i in 0..ends.len() {
             for j in i + 1..ends.len() {
@@ -354,13 +364,21 @@ impl Editor {
         // (two or more left make for a place of their own, away from the roads that run through)
         let place = place.or_else(|| {
             let rest: Vec<(DVec2, f64)> = ends.iter().zip(&free).filter(|x| *x.1).map(|x| (x.0.1, x.0.2)).collect();
-            let at = if known || rest.len() < 2 { None } else { meeting_of(&rest) }?;
-            through.iter().all(|(i, j)| roads::dist_to_segment(at, ends[*i].1, ends[*j].1) > 6.0).then_some(at)
+            let at = if rest.len() < 2 { None } else { meeting_of(&rest) }?;
+            // (two alone would be a bend: only where another road ends there too)
+            let third = rest.len() > 2 || doc.tiles.iter().any(|(k, t)| t.tile.splines.iter().filter(|s| !s.deleted && !ends.iter().any(|e| e.0.1 == s.id)).any(|s| {
+                let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(*k));
+                (s.prev_id == 0 && (c.point_at(0.0).truncate() - at).length() < 2.5) || (s.next_id == 0 && (c.end_point().truncate() - at).length() < 2.5)
+            }));
+            (third && through.iter().all(|(i, j)| roads::dist_to_segment(at, ends[*i].1, ends[*j].1) > 6.0)).then_some(at)
         });
         // the others end on them: on straight to the nearest, or to its middle
         for (e, p, h) in ends.iter().zip(&free).filter(|x| *x.1).map(|x| x.0) {
             if let Some(at) = place {
                 super::road_links::run_on(doc, *e, (at - *p).dot(roads::dir(*h)).max(0.5));
+                continue;
+            }
+            if gone.contains(e) {
                 continue;
             }
             let ray = [(*p, 0.0), (*p + roads::dir(*h) * 70.0, 70.0)];
@@ -564,7 +582,17 @@ impl Editor {
             pairs.push([a, b]);
         }
         // (the metre a road runs on past the other's line is none)
-        sides.retain(|x| x.and_then(|x| chain_far_end(doc, x)).is_none_or(|e| e.0 > 3.0));
+        let stub = |doc: &Document, x: &Option<Side>| x.and_then(|x| chain_far_end(doc, x)).is_some_and(|e| e.0 <= 3.0);
+        for x in sides.iter().filter(|x| stub(doc, x)).flatten().copied().collect::<Vec<_>>() {
+            // (nor is anything of it left lying in the junction)
+            let mut cur = Some(x);
+            for _ in 0..8 {
+                let Some(c) = cur else { break };
+                cur = other_end(doc, c);
+                doc.delete_spline(c.0, c.1);
+            }
+        }
+        sides.retain(|x| x.is_none_or(|x| doc.spline(x.0, x.1).is_some()));
         let back = crate::junction::cut_back(doc, assets, &sides, m.need * corner.clamp(0.5, 3.0));
         let known = {
             let of = |x: Side| sides.iter().position(|y| *y == Some(x)).map(|i| (Some(x), back[i])).unwrap_or((None, 0.0));

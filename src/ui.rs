@@ -129,6 +129,8 @@ pub enum Action {
     ExportBuilding { rel: String, uv: bool },
     /// The window of a zone's buildings, its rectangle drawn on the map.
     ZoneBuildings,
+    /// The window of the buildings that fill whole blocks, picked on the map.
+    ZoneBlocks,
     ZoneStreets,
     /// The buildings of Argentina written into the content folder; and put where they
     /// stand.

@@ -163,6 +163,7 @@ pub struct App {
     mapgen: crate::ui_mapgen::MapgenUi,
     /// Buildings for a rectangle marked on the map.
     zone: crate::ui_zone::ZoneUi,
+    blocks: crate::ui_blocks::BlocksUi,
     streets: crate::ui_streets::StreetsUi,
     /// Photos on a building's walls.
     facade: crate::ui_facade::FacadeUi,
@@ -303,6 +304,7 @@ impl App {
             gtfs: Default::default(),
             mapgen: Default::default(),
             zone: Default::default(),
+            blocks: Default::default(),
             streets: Default::default(),
             facade: Default::default(),
             trace: Default::default(),
@@ -708,7 +710,7 @@ impl ApplicationHandler for App {
                             || (pressed && !over_ui && !self.keys.alt && !self.crossing.open && self.cj.begin_node(&self.ed, self.assets.as_mut(), &self.cam, self.view, self.mouse.pos))
                         {
                             // The handle owns this gesture, including release outside the map.
-                        } else if (!pressed && (self.zone.release() || self.streets.area.release())) || (pressed && !over_ui && !self.keys.alt && self.zone_press()) {
+                        } else if (!pressed && (self.zone.release() || self.streets.area.release() || self.blocks.release())) || (pressed && !over_ui && !self.keys.alt && self.zone_press()) {
                             // (the rectangle the buildings go in, drawn or changed)
                         } else if pressed && !over_ui && self.crossing_pick_on_map() {
                             // (an end of the crossing's paths, taken on the map: the drag

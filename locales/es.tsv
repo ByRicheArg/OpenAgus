@@ -4694,6 +4694,26 @@ Make the buildings (one undo step)	Crear los edificios (se deshace en un paso)
 The data has no buildings there.	Los datos no tienen edificios ahí.
 The buildings could not be made:	No se pudieron crear los edificios:
 Buildings put:	Edificios puestos:
+Buildings of a block…	Edificios de una manzana…
+Pick blocks	Elegir manzanas
+Click inside a block to pick it, click it again to leave it out. A block is the ground its streets close in.	Hacé clic adentro de una manzana para elegirla y otra vez para sacarla. Una manzana es el terreno que encierran sus calles.
+Blocks picked:	Manzanas elegidas:
+Pick none	Sacar todas
+Looking for the block…	Buscando la manzana…
+No streets close that block: one is missing, or it is larger than 6 hectares.	Las calles no cierran esa manzana: falta alguna o mide más de 6 hectáreas.
+That is a street or a place off the map: click inside a block.	Eso es una calle o está fuera del mapa: hacé clic adentro de una manzana.
+That piece of ground is too small to build on.	Ese terreno es demasiado chico para construir.
+storeys where the height is not known	pisos donde no se sabe la altura
+From two fewer to one more, each building its own	De dos menos a uno más, distinto en cada edificio
+Replace the buildings made here	Reemplazar los edificios que hizo el programa
+Those Open Agus made in these blocks are taken away. What you put by hand stays, and is built round.	Se sacan los que Open Agus hizo en estas manzanas. Lo que pusiste a mano queda, y se construye alrededor.
+Work out the buildings	Calcular los edificios
+Too much at once: pick up to 1 km² of blocks.	Es demasiado de una vez: elegí hasta 1 km² de manzanas.
+Low buildings behind	Construcciones bajas del fondo
+Blocks with hardly anything built on them, a park perhaps:	Manzanas casi sin nada construido, quizás un parque:
+The map has no place on the Earth yet, so all heights are guessed.	El mapa todavía no tiene un lugar en la Tierra, así que todas las alturas son supuestas.
+Buildings taken away:	Edificios sacados:
+Trees taken away:	Árboles sacados:
 This object has no walls to put photos on	Este objeto no tiene paredes donde poner fotos
 The photo could not be read:	No se pudo leer la foto:
 Photos on its walls…	Fotos en sus paredes…

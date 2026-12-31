@@ -396,6 +396,7 @@ impl App {
             self.signals.paint(&ctx, &self.cam, self.view);
             crate::ui_edit::paint_box(&ctx, &self.ed);
             self.zone.paint(&ctx, &self.ed, &self.cam, self.view);
+            self.blocks.paint(&ctx, &self.ed, &self.cam, self.view);
             self.streets.paint(&ctx, &self.ed, &self.cam, self.view);
             self.facade.paint(&ctx, &self.ed, &self.cam, self.view);
             self.trace.paint(&ctx, &self.ed, self.geo.georef(), &self.cam, self.view);
@@ -442,6 +443,10 @@ impl App {
                     self.geo.open = true;
                 }
                 self.zone.tick(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
+                if self.blocks.window(&ctx, &self.ed, self.geo.georef()) {
+                    self.geo.open = true;
+                }
+                self.blocks.tick(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
                 if self.streets.open {
                     let air = self.geo.from_air(&self.prefs.geo);
                     if self.streets.window(&ctx, &self.ed, self.geo.georef(), air.as_ref().map(|s| s.name.as_str())) {

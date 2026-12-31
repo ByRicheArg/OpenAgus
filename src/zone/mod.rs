@@ -4,7 +4,9 @@
 
 pub mod align;
 pub mod block;
+pub mod fill;
 pub mod heights;
+pub mod lots;
 mod mvt;
 pub mod overture;
 mod pmtiles;

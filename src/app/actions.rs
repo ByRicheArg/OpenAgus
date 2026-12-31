@@ -1610,6 +1610,14 @@ impl App {
             Action::ZoneBuildings => {
                 self.zone.toggle();
                 self.streets.open &= !self.zone.open;
+                if self.zone.open {
+                    self.blocks.close();
+                }
+            }
+            Action::ZoneBlocks => {
+                self.blocks.toggle();
+                self.zone.open &= !self.blocks.open;
+                self.streets.open &= !self.blocks.open;
             }
             a @ (Action::Landmarks { .. } | Action::Texalar) => {
                 let (put, round) = (!matches!(a, Action::Landmarks { put: false }), matches!(a, Action::Texalar));
@@ -1646,6 +1654,9 @@ impl App {
             Action::ZoneStreets => {
                 self.streets.toggle();
                 self.zone.open &= !self.streets.open;
+                if self.streets.open {
+                    self.blocks.close();
+                }
             }
             Action::Facade(sel) => self.photos_on(sel, false),
             Action::FacadePaste(sel) => self.photos_on(sel, true),

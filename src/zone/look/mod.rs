@@ -7,6 +7,7 @@
 
 mod fronts;
 pub mod old;
+pub mod tower;
 
 use std::path::Path;
 

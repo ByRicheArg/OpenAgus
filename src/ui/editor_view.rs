@@ -461,6 +461,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Building, tr("Buildings of a zone…", "Здания участка…"), "", true) {
                     actions.push(Action::ZoneBuildings);
                 }
+                if menu_item(ui, Icon::Building, tr("Buildings of a block…", "Buildings of a block…"), "", true) {
+                    actions.push(Action::ZoneBlocks);
+                }
                 if menu_item(ui, Icon::Signpost, tr("Signs with your text…", "Signs with your text…"), "", true) {
                     actions.push(Action::Signs);
                 }

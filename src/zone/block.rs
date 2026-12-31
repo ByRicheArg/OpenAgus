@@ -13,7 +13,7 @@ pub const REACH: f64 = 300.0;
 
 const MIN_AREA: f64 = 120.0;
 const DP_EPS: f64 = 0.2;
-const SIDE_PROBE: f64 = 0.6;
+const SIDE_PROBES: [f64; 4] = [0.3, 0.6, 1.0, 1.5];
 
 /// What a side of a block looks onto: a street, or a railway or the map's edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,22 +170,93 @@ pub fn find(site: &Site, on_map: &dyn Fn(DVec2) -> bool, p: DVec2) -> Result<Blo
         return Err(Miss::Small);
     }
 
+    let sides = classify_sides(&ring, site, on_map);
+
+    Ok(Block { ring, sides })
+}
+
+/// Classify each side as Street or Blind by probing several points and short outward distances.
+/// Blind requires positive evidence (railway or off-map); gaps inherit from neighbouring sides.
+fn classify_sides(ring: &[DVec2], site: &Site, on_map: &dyn Fn(DVec2) -> bool) -> Vec<Look> {
     let n = ring.len();
-    let sides = (0..n)
+    let mut raw: Vec<Option<Look>> = (0..n)
         .map(|i| {
             let (a, b) = (ring[i], ring[(i + 1) % n]);
+            let len = a.distance(b);
             let d = (b - a).normalize_or_zero();
             let out = DVec2::new(d.y, -d.x);
-            let probe = a.lerp(b, 0.5) + out * SIDE_PROBE;
-            if site.bound(probe) == Some(Way::Cars) {
-                Look::Street
+            let ts: &[f64] = if len >= 4.0 {
+                &[0.25, 0.5, 0.75]
+            } else if len >= 1.5 {
+                &[0.35, 0.5, 0.65]
             } else {
-                Look::Blind
+                &[0.5]
+            };
+            for &dist in &SIDE_PROBES {
+                let (mut cars, mut blind) = (0usize, 0usize);
+                for &t in ts {
+                    let q = a.lerp(b, t) + out * dist;
+                    if !on_map(q) {
+                        blind += 1;
+                    } else {
+                        match site.bound(q) {
+                            Some(Way::Cars) => cars += 1,
+                            Some(Way::Track) => blind += 1,
+                            Some(Way::Foot) | None => {}
+                        }
+                    }
+                }
+                if cars > 0 || blind > 0 {
+                    return Some(if cars >= blind { Look::Street } else { Look::Blind });
+                }
             }
+            None
         })
         .collect();
 
-    Ok(Block { ring, sides })
+    // Resolve sides that landed in a <1 m road/junction gap from their nearest classified neighbours.
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        if let Some(look) = raw[i] {
+            out.push(look);
+            continue;
+        }
+        let mut prev_hit = None;
+        let mut next_hit = None;
+        for step in 1..n {
+            if prev_hit.is_none() {
+                if let Some(look) = raw[(i + n - step) % n] {
+                    prev_hit = Some((step, look));
+                }
+            }
+            if next_hit.is_none() {
+                if let Some(look) = raw[(i + step) % n] {
+                    next_hit = Some((step, look));
+                }
+            }
+            if prev_hit.is_some() && next_hit.is_some() {
+                break;
+            }
+        }
+        let chosen = match (prev_hit, next_hit) {
+            (Some((dp, lp)), Some((dn, ln))) => {
+                if lp == ln {
+                    lp
+                } else if dp < dn {
+                    lp
+                } else if dn < dp {
+                    ln
+                } else {
+                    Look::Street
+                }
+            }
+            (Some((_, l)), None) | (None, Some((_, l))) => l,
+            (None, None) => Look::Blind,
+        };
+        raw[i] = Some(chosen);
+        out.push(chosen);
+    }
+    out
 }
 
 fn marching_squares(
@@ -555,5 +626,21 @@ mod tests {
     fn click_on_street_misses() {
         let site = Site::net(&square_roads(), &[]);
         assert_eq!(find(&site, &|_| true, DVec2::new(0.0, 56.0)), Err(Miss::Street));
+    }
+
+    #[test]
+    fn gap_between_road_and_junction_is_still_street() {
+        let mut roads = square_roads();
+        // Shorten the west street so it meets a junction plate with a 0.7 m gap at y = 13.3..14.0.
+        roads[3] = (DVec2::new(0.0, 113.0), DVec2::new(0.0, 14.0), HALF, Way::Cars);
+        let plate = vec![
+            DVec2::new(-HALF, -HALF),
+            DVec2::new(HALF, -HALF),
+            DVec2::new(HALF, 13.3),
+            DVec2::new(-HALF, 13.3),
+        ];
+        let site = Site::net(&roads, &[plate]);
+        let b = find(&site, &|_| true, DVec2::new(56.0, 56.0)).expect("block closes across gap");
+        assert!(b.sides.iter().all(|&s| s == Look::Street), "gap should stay Street: {:?}", b.sides);
     }
 }

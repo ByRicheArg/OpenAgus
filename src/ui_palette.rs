@@ -272,6 +272,7 @@ fn menus() -> Vec<Command> {
         cmd!(Icon::Signpost, "Depot files (destinations)…", "Файлы депо (конечные)…", "hof destinations ibis routes terminus signs конечные указатели маршруты", "", |_, _, a| a.push(Action::Depots)),
         cmd!(Icon::Road, "Streets of a zone…", "Streets of a zone…", "osm openstreetmap satellite measure width roads calles zona satelital medir", "", |_, _, a| a.push(Action::ZoneStreets)),
         cmd!(Icon::Building, "Buildings of a zone…", "Здания участка…", "houses overture open buildings rectangle selection footprints дома контуры прямоугольник", "", |_, _, a| a.push(Action::ZoneBuildings)),
+        cmd!(Icon::Building, "Buildings of a block…", "Buildings of a block…", "block manzana fill houses towers flats caballito edificios", "", |_, _, a| a.push(Action::ZoneBlocks)),
         cmd!(Icon::Satellite, "Real place: satellite, terrain, OSM…", "Реальное место: спутник, рельеф, OSM…", "imagery aerial photo heights place world спутник снимок высоты место", "I", |_, _, a| a.push(Action::Geo)),
         cmd!(Icon::Public, "Generate the map from OpenStreetMap…", "Сгенерировать карту по OpenStreetMap…", "osm generator real place streets buildings lidar генератор реальное место улицы здания", "", |_, _, a| a.push(Action::MapGen)),
         cmd!(Icon::Bus, "Import GTFS…", "Импорт GTFS…", "gtfs transit feed timetable stops routes trips import zip расписание остановки маршруты рейсы импорт", "", |_, _, a| a.push(Action::Gtfs)),

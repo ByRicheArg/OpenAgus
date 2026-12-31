@@ -3,6 +3,7 @@
 //! (`site`), and houses as a town of the Buenos Aires suburbs has them (`look`).
 
 pub mod align;
+pub mod block;
 pub mod heights;
 mod mvt;
 pub mod overture;

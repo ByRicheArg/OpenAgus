@@ -70,6 +70,10 @@ impl Cover {
     }
 }
 
+/// What runs on a road.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way { Cars, Track, Foot }
+
 /// A stretch of road, straight: from, to, how far it is paved left and right of its line.
 #[derive(Clone, Copy, Debug)]
 struct Stretch {
@@ -77,6 +81,7 @@ struct Stretch {
     b: DVec2,
     left: f64,
     right: f64,
+    way: Way,
 }
 
 impl Stretch {
@@ -130,6 +135,16 @@ fn paved_span(m: &SplineModel) -> Option<(f64, f64)> {
     Some((-(x0 as f64).max(lo - SIDEWALK), (x1 as f64).min(hi + SIDEWALK)))
 }
 
+fn way_of(m: &SplineModel, left: f64, right: f64) -> Way {
+    if m.is_track() {
+        Way::Track
+    } else if m.def.paths.iter().any(|p| p.kind == 0) || (m.def.paths.is_empty() && left + right >= 5.0) {
+        Way::Cars
+    } else {
+        Way::Foot
+    }
+}
+
 pub(super) fn plan_of(pos: DVec3, rot: [f64; 3], p: glam::Vec3) -> DVec3 {
     crate::render::object_matrix(DVec3::ZERO, rot).transform_point3(p).as_dvec3() + pos
 }
@@ -173,12 +188,14 @@ impl Site {
                 continue;
             }
             for sp in t.tile.splines.iter().filter(|s| !s.deleted) {
-                let Some((left, right)) = assets.spline(&sp.file).as_deref().and_then(paved_span) else { continue };
+                let Some(m) = assets.spline(&sp.file) else { continue };
+                let Some((left, right)) = paved_span(&m) else { continue };
+                let way = way_of(&m, left, right);
                 let c = omsi_geometry::SplineCurve::from_map(sp, org);
                 let n = (sp.length / 4.0).ceil().max(1.0) as usize;
                 let pts: Vec<DVec2> = (0..=n).map(|i| c.point_at(sp.length * i as f64 / n as f64).truncate()).collect();
                 for w in pts.windows(2).filter(|w| near(w[0], 60.0)) {
-                    s.add_road(Stretch { a: w[0], b: w[1], left, right });
+                    s.add_road(Stretch { a: w[0], b: w[1], left, right, way });
                 }
             }
             for o in t.tile.objects.iter().filter(|o| !left_out.contains(&o.id)) {
@@ -260,6 +277,24 @@ impl Site {
     /// Is `p` on a road, its sidewalk or a junction.
     pub fn paved(&self, p: DVec2) -> bool {
         self.plates.holds(p) || self.roads_near(p, self.widest).any(|r| r.paved(p))
+    }
+
+    /// What bounds a block at `p`: a street or a junction (Cars), a railway (Track). A footpath does not.
+    pub fn bound(&self, p: DVec2) -> Option<Way> {
+        if self.plates.holds(p) {
+            return Some(Way::Cars);
+        }
+        let mut out = None;
+        for r in self.roads_near(p, self.widest) {
+            if r.paved(p) {
+                match r.way {
+                    Way::Cars => return Some(Way::Cars),
+                    Way::Track => out = Some(Way::Track),
+                    Way::Foot => {}
+                }
+            }
+        }
+        out
     }
 
     pub fn on_junction(&self, p: DVec2) -> bool {
@@ -419,7 +454,24 @@ impl Site {
         let mut s = Site::default();
         for i in -30..30 {
             let x = i as f64 * 4.0;
-            s.add_road(Stretch { a: DVec2::new(x, 0.0), b: DVec2::new(x + 4.0, 0.0), left: half, right: half });
+            s.add_road(Stretch { a: DVec2::new(x, 0.0), b: DVec2::new(x + 4.0, 0.0), left: half, right: half, way: Way::Cars });
+        }
+        s
+    }
+
+    /// Streets (from, to, half their width, what runs there) and junctions' plates, for tests.
+    pub fn net(roads: &[(DVec2, DVec2, f64, Way)], plates: &[Vec<DVec2>]) -> Site {
+        let mut s = Site::default();
+        for &(a, b, half, way) in roads {
+            let n = (a.distance(b) / 4.0).ceil().max(1.0) as usize;
+            for i in 0..n {
+                let p = a.lerp(b, i as f64 / n as f64);
+                let q = a.lerp(b, (i + 1) as f64 / n as f64);
+                s.add_road(Stretch { a: p, b: q, left: half, right: half, way });
+            }
+        }
+        for plate in plates {
+            s.plates.add_ring(&[plate.clone()]);
         }
         s
     }

@@ -236,7 +236,12 @@ impl Editor {
         if held {
             if let Some(c) = self.cursor {
                 let by = c.truncate() - h.from;
-                h.to = (by.length() > MOVE_THRESHOLD).then(|| Bend::of(st, h.s, st.at(h.s).0 + by, h.room)).flatten();
+                let mut to = st.at(h.s).0 + by;
+                // (its end brought to another street: to the middle of that)
+                if !st.closed && (h.s < 4.0 || st.len - h.s < 4.0) && let (Some((k, id, at)), Some(doc)) = (self.road_at(to), self.doc.as_ref()) && !st.pieces.iter().any(|p| p.1 == id) && let Some(o) = doc.spline(k, id) {
+                    to = omsi_geometry::SplineCurve::from_map(o, tile_origin(k)).point_at(at).truncate();
+                }
+                h.to = (by.length() > MOVE_THRESHOLD).then(|| Bend::of(st, h.s, to, h.room)).flatten();
             }
             self.mover.held = Some(h);
             return;
@@ -340,25 +345,24 @@ impl Editor {
             return;
         }
         let now = self.street_lines(assets, at);
-        // (the points of the streets that moved: place, way, how far to its left, turned by)
-        let mut moved: Vec<(DVec2, DVec2, f64, f64, f64)> = Vec::new();
-        for (pts, half) in was {
-            for w in pts.windows(2) {
-                let (p, d) = (w[0], (w[1] - w[0]).normalize_or_zero());
-                let n = d.perp();
-                // (where the line across it here meets the streets as they are now)
-                let hit = now.iter().flat_map(|l| l.0.windows(2)).filter_map(|v| {
+        // (how the street at `p`, running `d`, was moved: to its left, and turned by)
+        let moved = |p: DVec2, d: DVec2| -> Option<(f64, f64)> {
+            let n = d.perp();
+            now.iter().filter_map(|l| {
+                l.0.windows(2).enumerate().filter_map(|(i, v)| {
                     let e = v[1] - v[0];
                     let den = e.dot(d);
-                    let turn = roads::signed_deg(roads::heading_of(e) - roads::heading_of(d));
-                    let turn = if turn.abs() > 90.0 { roads::signed_deg(turn + 180.0) } else { turn };
-                    if den.abs() < 1e-6 || turn.abs() > 50.0 { return None }
+                    if den.abs() < 1e-6 { return None }
                     let t = (p - v[0]).dot(d) / den;
-                    (0.0..=1.0).contains(&t).then(|| ((v[0] + e * t - p).dot(n), turn))
-                }).min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
-                moved.push(match hit { Some((o, t)) => (p, d, o, t, *half), None => (p, d, f64::NAN, 0.0, *half) });
-            }
-        }
+                    if !(-1e-6..=1.0 + 1e-6).contains(&t) { return None }
+                    // (its way there over a few metres: the line is made of short chords)
+                    let (a, b) = (l.0[i.saturating_sub(1)].lerp(l.0[i], t), v[1].lerp(l.0[(i + 2).min(l.0.len() - 1)], t));
+                    let turn = roads::signed_deg(roads::heading_of(b - a) - roads::heading_of(d));
+                    let turn = if turn.abs() > 90.0 { roads::signed_deg(turn + 180.0) } else { turn };
+                    (turn.abs() < 50.0).then(|| ((v[0] + e * t - p).dot(n), turn))
+                }).min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+            }).min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+        };
         let Some(doc) = self.doc.as_ref() else { return };
         let mut go: Vec<(Origin, DVec2, f64, DVec2)> = Vec::new();
         for (k, t) in &doc.tiles {
@@ -368,12 +372,16 @@ impl Editor {
                     continue;
                 }
                 let reach = if crate::building_gen::is_generated(&o.file) { 60.0 } else { 9.0 };
-                let Some((d, m)) = moved.iter().map(|m| ((m.0 - q).length(), m)).min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
-                if d > m.4 + reach || m.2.is_nan() || (m.2.abs() < 0.05 && m.3.abs() < 0.1) || m.2.abs() > 80.0 {
-                    continue;
-                }
+                // (the place on the street it stands by, as that was)
+                let near = was.iter().flat_map(|(pts, half)| pts.windows(2).map(move |w| {
+                    let e = w[1] - w[0];
+                    let p = w[0] + e * ((q - w[0]).dot(e) / e.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                    ((p - q).length(), p, e.normalize_or_zero(), *half)
+                })).min_by(|a, b| a.0.total_cmp(&b.0));
+                let Some((_, p, d, _)) = near.filter(|n| n.0 <= n.3 + reach) else { continue };
+                let Some((off, turn)) = moved(p, d).filter(|m| (m.0.abs() >= 0.05 || m.1.abs() >= 0.1) && m.0.abs() < 80.0) else { continue };
                 if let Some(from) = selection::origin_of(doc, Sel::Object(*k, o.id)) {
-                    go.push((from, m.0, m.3, m.1.perp() * m.2));
+                    go.push((from, p, turn, d.perp() * off));
                 }
             }
         }

@@ -53,7 +53,7 @@ fn street(ed: &Editor, a: &mut Assets, p: (f64, f64)) -> replan::Street {
     st
 }
 
-const HOUSE: &str = "Sceneryobjects\\openMapper_buildings\\casa.sco";
+const HOUSE: &str = "Sceneryobjects\\openMapper\\Buildings\\x\\casa.sco";
 
 fn no_faults(ed: &Editor, a: &mut Assets) {
     let f: Vec<_> = ed.faults_near(a, &[DVec2::new(100.0, 150.0), DVec2::new(200.0, 150.0)], 120.0).into_iter().filter(|f| f.what != Fault::Close).collect();
@@ -69,12 +69,12 @@ fn a_street_bends_where_it_is_pulled_and_the_houses_go_with_it() {
     press(&mut ed, &mut a, (150.0, 150.0), (150.0, 162.0));
     let st = street(&ed, &mut a, (150.0, 162.0));
     assert!((st.at(0.0).0 - DVec2::new(20.0, 150.0)).length().min((st.at(st.len).0 - DVec2::new(20.0, 150.0)).length()) < 0.05);
-    assert!(st.nearest(DVec2::new(150.0, 162.0)).1 < 0.1 && st.nearest(DVec2::new(60.0, 150.0)).1 < 0.05);
+    assert!(st.nearest(DVec2::new(150.0, 162.0)).0 < 0.1 && st.nearest(DVec2::new(60.0, 150.0)).0 < 0.05);
     assert!((at(&ed, by).0 - DVec2::new(150.0, 182.0)).length() < 0.3, "{:?}", at(&ed, by));
     assert!((at(&ed, far).0 - DVec2::new(30.0, 170.0)).length() < 0.01);
     assert!((at(&ed, back).0 - DVec2::new(150.0, 185.0)).length() < 0.01, "not by the street");
     let (p, turned) = at(&ed, lamp);
-    assert!((st.nearest(p).1 - 6.0).abs() < 0.3 && roads::signed_deg(turned).abs() > 2.0, "{p:?} {turned} {}", st.nearest(p).1);
+    assert!((st.nearest(p).0 - 6.0).abs() < 0.3 && roads::signed_deg(turned).abs() > 2.0, "{p:?} {turned} {}", st.nearest(p).0);
     ed.undo();
     assert_eq!(ed.doc.as_ref().unwrap().tiles.values().map(|t| format!("{:?}{:?}", t.tile.objects, t.tile.splines)).collect::<Vec<_>>(), was, "one step takes it all back");
     let _ = std::fs::remove_dir_all(d);
@@ -122,5 +122,71 @@ fn a_whole_street_is_made_straight() {
     let st = street(&ed, &mut a, (150.0, 150.0));
     assert!(st.pts.iter().all(|p| (p.0.y - 150.0).abs() < 0.1), "{:?}", st.pts);
     assert!((at(&ed, house).0.y - 172.0).abs() < 0.5, "{:?}", at(&ed, house));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A street with its houses pulled, before and after (`LOOK_OUT=dir`), on streets of the kind
+/// the street maker lays.
+#[test]
+fn a_street_of_houses_moved_to_look_at() {
+    use crate::zone::{block, fill, lots::Options, site::Site};
+    let (mut ed, mut a, d, _) = super::photo_street_tests::built("movelook", &super::photo_street_tests::blocks(openmapper_roadnet::Region::Argentina), true);
+    let look = std::env::var("LOOK_OUT").ok();
+    let roots = a.roots();
+    let keys: std::collections::HashSet<TileKey> = ed.doc.as_ref().unwrap().tiles.keys().copied().collect();
+    let on_map = |p: DVec2| keys.contains(&tile_of(p));
+    for at in [(255.0, 110.0), (255.0, 205.0)] {
+        let all = Site::read(ed.doc.as_ref().unwrap(), &mut a, DVec2::ZERO, DVec2::new(600.0, 300.0));
+        let blk = block::find(&all, &on_map, DVec2::new(at.0, at.1)).unwrap();
+        let (lo, hi) = blk.bounds();
+        let site = Site::read(ed.doc.as_ref().unwrap(), &mut a, lo, hi);
+        let found = fill::work(None, vec![(blk.clone(), site)], &Options::default(), &Default::default()).unwrap();
+        let files = fill::make_all(&roots, "movelook", &found.plots, &Default::default()).unwrap();
+        assert!(fill::put(&mut ed, &mut a, &roots, &[blk], &found.plots, &files, true).built > 5);
+    }
+    ready(&mut ed, &mut a);
+    // how far each house by the street stands from the street's middle
+    let by_street = |ed: &Editor, a: &mut Assets, p: (f64, f64)| -> std::collections::BTreeMap<i64, f64> {
+        let (k, id, _) = ed.road_at(DVec2::new(p.0, p.1)).unwrap();
+        let st = ed.street_of(a, k, id).unwrap();
+        ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| crate::building_gen::is_generated(&o.file)).map(move |o| (o.id, tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])))).map(|(id, q)| (id, st.nearest(q).0)).collect()
+    };
+    let was = by_street(&ed, &mut a, (255.0, 160.0));
+    let see = |ed: &mut Editor, a: &mut Assets, name: &str| {
+        if let Some(out) = &look {
+            super::look_tests::look(ed, a, &d, &format!("{out}/{name}.png"), DVec3::new(255.0, 160.0, 1.0), 120.0, 20.0, 42.0, 11.0);
+        }
+    };
+    ed.set_mover(true);
+    ed.cursor_in_view = true;
+    see(&mut ed, &mut a, "mover-antes");
+    ed.cursor = Some(DVec3::new(255.0, 160.0, 0.0));
+    assert!(ed.mover_press(&mut a));
+    ed.cursor = Some(DVec3::new(256.0, 171.0, 0.0));
+    ed.tick(&mut a, 0.0, true);
+    see(&mut ed, &mut a, "mover-tirando");
+    ed.tick(&mut a, 0.0, false);
+    ready(&mut ed, &mut a);
+    settle(&mut ed, &mut a);
+    see(&mut ed, &mut a, "mover-despues");
+    let now = by_street(&ed, &mut a, (256.0, 171.0));
+    let f: Vec<_> = ed.faults_near(&mut a, &[DVec2::new(255.0, 160.0)], 100.0).into_iter().filter(|f| f.what != Fault::Close).collect();
+    assert!(f.is_empty(), "{f:?}");
+    let near: Vec<(f64, f64)> = was.iter().filter(|w| *w.1 < 20.0).map(|w| (*w.1, now[w.0])).collect();
+    println!("MOVED {near:.1?}");
+    assert!(near.len() > 5 && near.iter().filter(|n| (n.0 - n.1).abs() > 1.5).count() * 5 <= near.len(), "{near:?}");
+    // (the junction at the left pulled down and right, all four streets coming along)
+    ed.cursor = Some(DVec3::new(200.0, 160.0, 0.0));
+    assert!(ed.mover_press(&mut a));
+    for i in 1..=5 {
+        ed.cursor = Some(DVec3::new(200.0 + 1.6 * i as f64, 160.0 - 1.4 * i as f64, 0.0));
+        ed.tick(&mut a, 0.0, true);
+    }
+    ed.tick(&mut a, 0.0, false);
+    ready(&mut ed, &mut a);
+    settle(&mut ed, &mut a);
+    see(&mut ed, &mut a, "mover-cruce");
+    let f: Vec<_> = ed.faults_near(&mut a, &[DVec2::new(208.0, 153.0)], 60.0).into_iter().filter(|f| f.what != Fault::Close).collect();
+    assert!(f.is_empty(), "{f:?}");
     let _ = std::fs::remove_dir_all(d);
 }

@@ -123,3 +123,18 @@ fn two_junctions_close_together_are_laid_as_asked() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// Two junctions 20 m apart, and two roads laid over others without a junction.
+pub(crate) fn troubled(tag: &str) -> (Editor, Assets, std::path::PathBuf) {
+    let (mut ed, mut a, d) = stagger(tag, 20.0);
+    ed.auto_junctions = false;
+    let rel = ed.road_type.clone().unwrap();
+    for x in [60.0, 240.0] {
+        let segs = crate::osm::segments(&[DVec2::new(x, 60.0), DVec2::new(x, 240.0)], crate::osm::Class::Street);
+        ed.build_road(&mut a, &rel, &segs, 0.0, 0.0, Anchor { pos: segs[0].start.extend(0.0), heading: segs[0].heading, ..Default::default() }, None, 4.0);
+        ed.finish_step();
+    }
+    ed.auto_junctions = true;
+    ready(&mut ed, &mut a);
+    (ed, a, d)
+}

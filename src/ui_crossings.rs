@@ -317,3 +317,52 @@ fn look_at(ed: &Editor, assets: &mut Assets, k: TileKey) -> Option<Vec<Found>> {
     let places: Vec<DVec2> = (0..n).flat_map(|i| (0..n).map(move |j| tile_origin(k) + DVec2::new(i as f64 + 0.5, j as f64 + 0.5) * step)).collect();
     Some(ed.look_over(assets, &places, step * 0.75))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::Tool;
+
+    /// The windows, over a map with roads that cross and are not joined and two junctions close
+    /// together (`LOOK_OUT=dir`); and that the list finds them and puts them right.
+    #[test]
+    fn the_list_finds_what_is_wrong_and_puts_it_right() {
+        let look = std::env::var("LOOK_OUT").ok();
+        if look.is_some() { crate::i18n::set(crate::i18n::from_code("es")) }
+        let (mut ed, mut a, d) = crate::editor::rehearse_tests::troubled("crossingslist");
+        let (ctx, mut ui) = (egui::Context::default(), CrossingsUi { map: ed.doc.as_ref().map(|d| d.dir.clone()), ..Default::default() });
+        ui.toggle(&ed);
+        for _ in 0..500 {
+            ui.tick(&ctx, &mut ed, Some(&mut a));
+            if ui.todo.is_empty() { break }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let n = |ui: &CrossingsUi, f: Fault| ui.list.iter().filter(|x| x.what == f).count();
+        assert_eq!((n(&ui, Fault::Missing), n(&ui, Fault::Close)), (2, 1), "{:?}", ui.list);
+        let mut cam = Camera::default();
+        cam.jump_to(DVec3::new(150.0, 150.0, 0.0), 190.0);
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 620.0));
+        if let Some(out) = &look {
+            crate::editor::look_tests::look_ui(&format!("{out}/revisar.png"), 1100, 620, |ctx| { ui.paint(ctx, &ed, &cam, view); ui.window(ctx, &mut ed, view) });
+        }
+        ui.choose(ui.list.iter().find(|f| f.what == Fault::Close).unwrap().at.truncate());
+        ui.open = false;
+        ui.tick(&ctx, &mut ed, Some(&mut a));
+        assert!(ui.choice.as_ref().unwrap().ways.as_ref().unwrap().len() > 1);
+        if let Some(out) = &look {
+            crate::editor::look_tests::look_ui(&format!("{out}/muy-juntos.png"), 1100, 620, |ctx| ui.window(ctx, &mut ed, view));
+        }
+        ui.cancel(&mut ed);
+        ui.open = true;
+        ui.mend = ui.list.iter().filter(|f| f.what == Fault::Missing).map(|f| f.at.truncate()).collect();
+        for _ in 0..10 { ui.tick(&ctx, &mut ed, Some(&mut a)) }
+        assert_eq!((ui.done, n(&ui, Fault::Missing)), ((2, 0), 0), "{:?}", ui.list);
+        if let Some(out) = &look {
+            ui.open = false;
+            ed.set_tool(Tool::Select);
+            ed.set_mover(true);
+            crate::editor::look_tests::look_ui(&format!("{out}/mover-barra.png"), 1100, 200, |ctx| ui.window(ctx, &mut ed, view));
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

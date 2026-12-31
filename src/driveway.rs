@@ -135,7 +135,9 @@ pub fn gates(src: &Source) -> Vec<(DVec2, DVec2, f64)> {
             // (only what shows a picture of openMapper's: a wall given a photo since has no
             // gate known)
             let tex = src.model.materials.get(f.material as usize).and_then(|m| m.texture.as_deref()).unwrap_or_default();
-            if normal.z.abs() > 0.1 || f.uvs.len() < 3 {
+            // (a gate is at the ground: not a coping, a sign)
+            let low = f.verts.iter().map(|v| part.mesh.positions[*v as usize].z).fold(f32::MAX, f32::min);
+            if normal.z.abs() > 0.1 || f.uvs.len() < 3 || low > 0.6 {
                 continue;
             }
             let mid = f.uvs.iter().copied().sum::<Vec2>() / f.uvs.len() as f32;

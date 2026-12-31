@@ -17,6 +17,11 @@ pub(super) struct Bad {
 }
 
 pub(super) fn drive(ed: &Editor, a: &mut Assets, content: &std::path::Path) -> (f64, Vec<Bad>) {
+    drive_by(ed, a, content, 0.09)
+}
+
+/// The same, a step being what is higher than `step` (m).
+pub(super) fn drive_by(ed: &Editor, a: &mut Assets, content: &std::path::Path, step: f64) -> (f64, Vec<Bad>) {
     let doc = ed.doc.as_ref().unwrap();
     let size = tile_size();
     // one ground for the whole map, tile by tile as the game has it
@@ -85,7 +90,7 @@ pub(super) fn drive(ed: &Editor, a: &mut Assets, content: &std::path::Path) -> (
                 let z = probe(p, w[i].z + 0.7).filter(|z| *z > w[i].z - 0.35);
                 match (z, last) {
                     (None, _) => bad.push(Bad { at: p, fall: true, by: probe(p, w[i].z + 8.0).map_or(-99.0, |z| z - w[i].z), middle: x == 0.0, on: on.clone() }),
-                    (Some(z), Some(l)) if (z - l).abs() > 0.09 => bad.push(Bad { at: p, fall: false, by: z - l, middle: x == 0.0, on: on.clone() }),
+                    (Some(z), Some(l)) if (z - l).abs() > step => bad.push(Bad { at: p, fall: false, by: z - l, middle: x == 0.0, on: on.clone() }),
                     _ => {}
                 }
                 last = z;

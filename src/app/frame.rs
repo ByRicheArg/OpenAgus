@@ -438,6 +438,7 @@ impl App {
                 if std::mem::take(&mut self.mapgen.manual) {
                     self.osm.open = true;
                 }
+                self.zone.know(&self.lib);
                 if self.zone.window(&ctx, &self.ed, self.geo.georef()) {
                     self.geo.open = true;
                 }

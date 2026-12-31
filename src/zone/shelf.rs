@@ -247,14 +247,14 @@ impl Item {
 
     /// Where it goes to stand with the middle of its front at `at`, looking the way `out` does:
     /// its origin and its heading.
-    fn stand(&self, at: DVec2, out: DVec2) -> (DVec2, f64) {
+    pub(super) fn stand(&self, at: DVec2, out: DVec2) -> (DVec2, f64) {
         let turn = out.to_angle() - self.front.to_angle();
         let mid = at - out * (self.deep * 0.5);
         (mid - DVec2::from_angle(turn).rotate(self.mid), (-turn.to_degrees()).rem_euclid(360.0))
     }
 
     /// The ground it then takes.
-    fn ground(&self, at: DVec2, out: DVec2) -> Vec<DVec2> {
+    pub(super) fn ground(&self, at: DVec2, out: DVec2) -> Vec<DVec2> {
         let along = out.perp() * (self.wide * 0.5);
         let back = at - out * self.deep;
         vec![back - along, at - along, at + along, back + along]

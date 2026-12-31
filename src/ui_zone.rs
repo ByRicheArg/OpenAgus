@@ -19,7 +19,7 @@ use crate::icons::{self, Icon};
 use crate::install::Roots;
 use crate::theme::pal;
 use crate::ui_area::Area;
-use crate::zone::plan::{self, Found, Lot, Options, Progress, Zone};
+use crate::zone::plan::{self, Corners, Found, Lot, Options, Progress, Zone};
 use crate::zone::shelf::{self, Front, Shelf};
 use crate::zone::{self, site::Site};
 
@@ -32,7 +32,7 @@ enum Job {
 
 enum Next {
     /// (with the objects of the user's folder, if they are to be the buildings)
-    Look(Vec<String>),
+    Look(Vec<String>, Vec<String>),
     Put(Vec<Lot>, Vec<Option<String>>),
     LineUp,
 }
@@ -59,9 +59,21 @@ pub struct ZoneUi {
     gates: bool,
     /// The buildings there already brought up to their streets.
     line_up: bool,
+    /// The filling stations among the installation's objects, and out of how many they were looked for.
+    pumps: (usize, Vec<String>),
 }
 
 impl ZoneUi {
+    /// The user's models of filling stations, looked for once for each catalogue.
+    pub fn know(&mut self, lib: &crate::library::Library) {
+        if self.open && self.pumps.0 != lib.assets.len() {
+            let mut all: Vec<String> = lib.assets.iter().filter(|a| a.category == crate::library::Category::Objects && zone::fuel::is_station(&a.rel)).map(|a| a.rel.clone()).collect();
+            all.sort_by_key(|f| (!f.to_lowercase().contains("estacion"), f.len()));
+            all.truncate(16);
+            self.pumps = (lib.assets.len(), all);
+        }
+    }
+
     /// The bar's button: the window, with the rectangle to draw when there is none.
     pub fn toggle(&mut self) {
         self.open = !self.open;
@@ -165,13 +177,29 @@ impl ZoneUi {
                     ui.label(tr("leave out smaller ones", "меньшие пропустить"));
                     ui.add(egui::DragValue::new(&mut o.smallest).range(5.0..=200.0).speed(0.5).max_decimals(0).suffix(" m²"));
                 });
-                ui.horizontal(|ui| {
+                crate::ui::check(ui, &mut o.rows, tr("Whole blocks, wall to wall along the footway", "Whole blocks, wall to wall along the footway")).on_hover_text(tr("The fronts follow the footway's line on your map, bends and corners included, and the middle of the block stays empty. How tall each one is, what it is for and which plots have nothing on them comes from the real buildings there. Off: each roof of the data where it lies", "The fronts follow the footway's line on your map, bends and corners included, and the middle of the block stays empty. How tall each one is, what it is for and which plots have nothing on them comes from the real buildings there. Off: each roof of the data where it lies"));
+                if o.rows {
+                    ui.indent("rows", |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(tr("Corners", "Corners"));
+                            for (c, n) in [(Corners::Mixed, tr("mixed", "mixed")), (Corners::Cut, tr("cut off", "cut off")), (Corners::Square, tr("square", "square"))] {
+                                ui.selectable_value(&mut o.corners, c, n);
+                            }
+                        });
+                        ui.add(egui::Slider::new(&mut o.deep, 6.0..=20.0).fixed_decimals(0).suffix(" m").text(tr("how deep the houses are", "how deep the houses are")));
+                        ui.add(egui::Slider::new(&mut o.gardens, 0..=100).suffix(" %").text(tr("houses with a garden before them, away from the centre", "houses with a garden before them, away from the centre")));
+                        crate::ui::check(ui, &mut o.tall_behind, tr("Keep the tall buildings behind the row", "Keep the tall buildings behind the row")).on_hover_text(tr("Those of four storeys and more, that are seen over the houses", "Those of four storeys and more, that are seen over the houses"));
+                        crate::ui::check(ui, &mut o.stations, tr("Filling stations where they really are", "Filling stations where they really are")).on_hover_text(tr("OpenStreetMap says where each is and its brand; the ones you have installed (YPF, Shell, Axion...) are put there", "OpenStreetMap says where each is and its brand; the ones you have installed (YPF, Shell, Axion...) are put there"));
+                        crate::ui::check(ui, &mut o.anew, tr("Make those already made here anew", "Make those already made here anew")).on_hover_text(tr("The buildings Open Agus made in the zone go and new ones come, all in one undo step: for after a street was moved or widened. What you put by hand stays", "The buildings Open Agus made in the zone go and new ones come, all in one undo step: for after a street was moved or widened. What you put by hand stays"));
+                    });
+                }
+                if !o.rows { ui.horizontal(|ui| {
                     crate::ui::check(ui, &mut o.to_street, tr("Up against the street", "Up against the street")).on_hover_text(tr("Each building is turned square to its street, its front put on the footway's line, and those side by side wall to wall. One behind another is only turned", "Each building is turned square to its street, its front put on the footway's line, and those side by side wall to wall. One behind another is only turned"));
                     ui.add_enabled_ui(o.to_street, |ui| {
                         ui.label(tr("up to", "up to"));
                         ui.add(egui::DragValue::new(&mut o.reach).range(2.0..=30.0).speed(0.2).max_decimals(0).suffix(" m")).on_hover_text(tr("One further than this from the street stays where it is, as a school or a factory in its grounds", "One further than this from the street stays where it is, as a school or a factory in its grounds"));
                     });
-                });
+                }); }
                 ui.horizontal(|ui| {
                     ui.label(tr("Variation ", "Вариант "));
                     ui.add(egui::DragValue::new(&mut o.seed));
@@ -227,7 +255,19 @@ impl ZoneUi {
                     row(tr("To be put", "Будет поставлено"), f.lots.len(), true);
                     row(tr("Left out: something stands there already", "Пропущено: там уже что-то стоит"), f.taken, false);
                     row(tr("Left out: in a street", "Пропущено: на дороге"), f.road, false);
-                    if let Some(n) = f.shelf {
+                    if f.stations > 0 {
+                        row(tr("Filling stations", "Filling stations"), f.stations, false);
+                    }
+                    if f.no_station > 0 {
+                        row(tr("Filling stations there is no room for", "Filling stations there is no room for"), f.no_station, false);
+                    }
+                    if f.open > 0 {
+                        row(tr("Left open: yards, squares, car parks", "Left open: yards, squares, car parks"), f.open, false);
+                    }
+                    if let Some(n) = f.shelf.filter(|_| self.opt.rows) {
+                        row(tr("Buildings in the folder", "Buildings in the folder"), n, false);
+                        row(tr("Of them put", "Of them put"), f.lots.iter().filter(|l| l.object.is_some()).count(), false);
+                    } else if let Some(n) = f.shelf {
                         row(tr("Left out: nothing in the folder is of that size", "Left out: nothing in the folder is of that size"), f.empty, false);
                         row(tr("Buildings in the folder", "Buildings in the folder"), n, false);
                     }
@@ -243,6 +283,13 @@ impl ZoneUi {
                 }
                 if ui.add_enabled(!f.lots.is_empty(), egui::Button::new(RichText::new(tr("Make the buildings (one undo step)", "Построить здания (один шаг отмены)")).strong())).clicked() {
                     self.make = true;
+                }
+            }
+            if let (Some(z), Some(g)) = (self.area.zone, place) {
+                if ui.button(icons::labelled(Icon::Satellite, tr("See the place in Google Earth", "See the place in Google Earth"))).on_hover_text(tr("Opens in your browser, to compare", "Opens in your browser, to compare")).clicked() {
+                    let (lo, hi) = z.bounds();
+                    let (la, lo2) = g.lat_lon((lo + hi) * 0.5);
+                    ctx.open_url(egui::OpenUrl::new_tab(format!("https://earth.google.com/web/@{la:.6},{lo2:.6},20a,{:.0}d,35y,0h,55t,0r", (hi - lo).max_element().clamp(120.0, 1500.0) * 1.3)));
                 }
             }
             if ui.add_enabled(self.area.zone.is_some(), egui::Button::new(icons::labelled(Icon::Building, tr("Bring those already here up to the street", "Bring those already here up to the street")))).on_hover_text(tr("The buildings Open Agus made that stand in the zone: none is added or taken away. Other objects are left alone. One undo step", "The buildings Open Agus made that stand in the zone: none is added or taken away. Other objects are left alone. One undo step")).clicked() {
@@ -270,6 +317,22 @@ impl ZoneUi {
         place_window
     }
 
+    /// The folders chosen (kept as one text, a bar between them: no path has one).
+    fn folders(&self) -> Vec<String> {
+        self.folder.iter().flat_map(|f| f.split('|')).filter(|f| !f.is_empty()).map(str::to_string).collect()
+    }
+
+    /// The objects of all of them.
+    fn files(&self, roots: &Roots) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for f in self.folders().iter().flat_map(|f| shelf::files(roots, Path::new(f))) {
+            if !out.contains(&f) {
+                out.push(f);
+            }
+        }
+        out
+    }
+
     /// Where the buildings come from: made with real fronts, or a folder of the user's objects.
     fn sources(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
@@ -284,7 +347,32 @@ impl ZoneUi {
         });
         let Some(f) = &self.folder else { return };
         let n = self.held.as_ref().filter(|h| h.0 == *f).map_or(0, |h| h.1);
-        ui.label(RichText::new(format!("{f}  ·  {n} .sco")).color(pal().text_dim));
+        let all: Vec<String> = f.split('|').map(str::to_string).collect();
+        let mut off = None;
+        for (i, f) in all.iter().enumerate() {
+            ui.horizontal(|ui| {
+                if ui.small_button("×").on_hover_text(tr("Take this folder off", "Take this folder off")).clicked() {
+                    off = Some(i);
+                }
+                let short = f.rfind("Sceneryobjects").map_or(f.as_str(), |k| f[k + 14..].trim_start_matches(['\\', '/']));
+                ui.label(RichText::new(short).color(pal().text_dim)).on_hover_text(f);
+            });
+        }
+        ui.horizontal(|ui| {
+            if ui.button(tr("Add another folder…", "Add another folder…")).clicked() {
+                self.choose = true;
+            }
+            ui.label(RichText::new(format!("{n} .sco")).color(pal().text_dim));
+        });
+        if self.opt.rows {
+            ui.add(egui::Slider::new(&mut self.opt.own, 0..=100).suffix(" %").text(tr("plots with one of my objects", "plots with one of my objects"))).on_hover_text(tr("The rest, and wherever none of yours goes, gets a house made to measure. Banks, schools, stations and other places of their own are left for you to put", "The rest, and wherever none of yours goes, gets a house made to measure. Banks, schools, stations and other places of their own are left for you to put"));
+        }
+        if let Some(i) = off {
+            let left: Vec<String> = all.iter().enumerate().filter(|x| x.0 != i).map(|x| x.1.clone()).collect();
+            self.folder = (!left.is_empty()).then(|| left.join("|"));
+            self.found = None;
+            return;
+        }
         ui.horizontal(|ui| {
             ui.label(tr("Their front", "Their front")).on_hover_text(tr("Found by itself. If they come out with their back to the street, choose the side here and look again", "Found by itself. If they come out with their back to the street, choose the side here and look again"));
             let name = |f: Front| match f {
@@ -308,9 +396,14 @@ impl ZoneUi {
         match shelf::named(roots, dir).map(|_| shelf::files(roots, dir)) {
             Some(files) if files.is_empty() => self.status = Some((tr("There are no objects (.sco) in that folder", "There are no objects (.sco) in that folder").into(), true)),
             Some(files) => {
+                let _ = files;
                 let dir = dir.to_string_lossy().to_string();
-                self.held = Some((dir.clone(), files.len()));
-                self.folder = Some(dir);
+                let mut all = self.folders();
+                if !all.contains(&dir) {
+                    all.push(dir);
+                }
+                self.folder = Some(all.join("|"));
+                self.held = None;
                 self.status = None;
             }
             None => self.status = Some((tr("The folder has to be one inside OMSI's Sceneryobjects: the map could not find the objects otherwise", "The folder has to be one inside OMSI's Sceneryobjects: the map could not find the objects otherwise").to_string() + "\n" + &roots.omsi.join("Sceneryobjects").to_string_lossy(), true)),
@@ -324,12 +417,12 @@ impl ZoneUi {
     }
 
     /// Look the zone up, the map known.
-    fn begin(&mut self, ctx: &egui::Context, g: Georef, z: Zone, site: Site, shelf: Option<(plan::Models, Front)>) {
+    fn begin(&mut self, ctx: &egui::Context, g: Georef, z: Zone, site: Site, shelf: Option<(plan::Models, Front)>, pumps: plan::Models) {
         let (tx, rx) = channel();
         let p = Arc::new(Progress::default());
         let (o, q, c) = (self.opt.clone(), p.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(plan::work(&g, z, site, &o, shelf, &q));
+            let _ = tx.send(plan::work(&g, z, site, &o, shelf, &pumps, &q));
             c.request_repaint();
         });
         self.job = Some(Job::Look(p, rx));
@@ -344,13 +437,13 @@ impl ZoneUi {
             self.folder = shelf::found_again(roots, f).map(|p| p.to_string_lossy().to_string());
         }
         if std::mem::take(&mut self.choose) {
-            let start = self.folder.as_ref().map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(|| roots.omsi.join("Sceneryobjects"));
+            let start = self.folders().last().and_then(|f| Path::new(f).parent().map(Path::to_path_buf)).filter(|p| p.is_dir()).unwrap_or_else(|| roots.omsi.join("Sceneryobjects"));
             if let Some(d) = rfd::FileDialog::new().set_title(tr("A folder of objects for the buildings", "A folder of objects for the buildings")).set_directory(start).pick_folder() {
                 self.take_folder(roots, &d);
             }
         }
         if self.folder.is_some() && self.held.as_ref().map(|h| &h.0) != self.folder.as_ref() {
-            self.held = self.folder.clone().map(|f| { let n = shelf::files(roots, Path::new(&f)).len(); (f, n) });
+            self.held = self.folder.clone().map(|f| (f, self.files(roots).len()));
         }
         if std::mem::take(&mut self.gates) {
             let n = ed.driveways_at_gates(assets, roots, None);
@@ -364,18 +457,18 @@ impl ZoneUi {
         if std::mem::take(&mut self.look) {
             self.status = None;
             // (looked at again: more may have been put into it since)
-            let files = self.folder.as_ref().map(|f| shelf::files(roots, Path::new(f))).unwrap_or_default();
+            let files = self.files(roots);
             if let Some(f) = self.folder.clone() {
                 self.held = Some((f, files.len()));
             }
             if self.folder.is_some() && files.is_empty() {
                 self.status = Some((tr("There are no objects (.sco) in that folder", "There are no objects (.sco) in that folder").into(), true));
             } else {
-                self.job = Some(Job::Read(0, Next::Look(files)));
+                self.job = Some(Job::Read(0, Next::Look(files, if self.opt.stations && self.opt.rows { self.pumps.1.clone() } else { Vec::new() })));
             }
         }
         if std::mem::take(&mut self.make) {
-            if let Some(f) = self.found.take_if(|f| f.shelf.is_some()) {
+            if let Some(f) = self.found.take_if(|f| f.lots.iter().all(|l| l.object.is_some())) {
                 // (objects there already: nothing is to be made)
                 let files = f.lots.iter().map(|l| l.object.as_ref().map(|o| o.file.clone())).collect();
                 self.job = Some(Job::Read(0, Next::Put(f.lots, files)));
@@ -420,8 +513,8 @@ impl ZoneUi {
                 let (lo, hi) = z.bounds();
                 assets.poll();
                 *left = Site::unread(doc, assets, lo, hi);
-                if let Next::Look(files) = next {
-                    *left += Shelf::unread(assets, files);
+                if let Next::Look(files, pumps) = next {
+                    *left += Shelf::unread(assets, files) + Shelf::unread(assets, pumps);
                 }
                 if *left == 0 && line_up {
                     self.job = None;
@@ -430,16 +523,24 @@ impl ZoneUi {
                     self.status = Some((text.clone(), false));
                     ed.toast(text);
                 } else if *left == 0 {
-                    let mut site = Site::read(doc, assets, lo, hi);
+                    // (blocks built anew: those made here before are as good as gone)
+                    let anew = self.opt.rows && self.opt.anew;
+                    let mut site = if anew { zone::site_anew(ed, assets, &z).unwrap_or_default() } else { Site::read(doc, assets, lo, hi) };
                     if let Some(Job::Read(_, next)) = self.job.take() {
                         match (next, place) {
-                            (Next::Look(files), Some(g)) => {
+                            (Next::Look(files, pumps), Some(g)) => {
                                 let shelf = (!files.is_empty()).then(|| (Shelf::models(assets, &files), self.front));
-                                self.begin(ctx, g, z, site, shelf);
+                                let pumps = Shelf::models(assets, &pumps);
+                                self.begin(ctx, g, z, site, shelf, pumps);
                             }
-                            (Next::Look(_), None) | (Next::LineUp, _) => {}
+                            (Next::Look(..), None) | (Next::LineUp, _) => {}
                             (Next::Put(lots, files), _) => {
+                                let mark = ed.history.mark();
+                                let gone = if anew { zone::clear(ed, roots, &z) } else { 0 };
                                 let n = zone::put(ed, &mut site, &lots, &files);
+                                if gone > 0 {
+                                    ed.history.merge_since(mark, tr("Buildings of a zone…", "Здания участка…").trim_end_matches('…'));
+                                }
                                 let text = format!("{} {n}", tr("Buildings put:", "Зданий поставлено:"));
                                 self.status = Some((text.clone(), false));
                                 ed.toast(text);
@@ -460,7 +561,7 @@ impl ZoneUi {
 impl ZoneUi {
     /// The window as it is once a zone was looked up, to look at.
     pub fn sample() -> ZoneUi {
-        let found = Found { lots: vec![Lot { at: DVec2::ZERO, house: zone::look::House { rings: vec![vec![DVec2::ZERO, DVec2::X, DVec2::Y]], sides: vec![], kind: zone::look::Kind::House, floors: 1, height: 3.0, seed: 1 }, object: None }; 214], taken: 17, road: 3, small: 9, empty: 0, shelf: None, known: 12, estimated: 197, guessed: 5, no_heights: None };
+        let found = Found { lots: vec![Lot { at: DVec2::ZERO, house: zone::look::House { rings: vec![vec![DVec2::ZERO, DVec2::X, DVec2::Y]], sides: vec![], kind: zone::look::Kind::House, floors: 1, height: 3.0, seed: 1 }, object: None }; 214], open: 0, taken: 17, road: 3, small: 9, empty: 0, shelf: None, known: 12, estimated: 197, guessed: 5, stations: 0, no_station: 0, no_heights: None };
         ZoneUi { open: true, area: Area { zone: Some(Zone::new(DVec2::ZERO, DVec2::new(312.0, 188.0), DVec2::X)), ..Default::default() }, found: Some(found), ..Default::default() }
     }
 }

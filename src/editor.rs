@@ -2135,6 +2135,8 @@ mod stop_tests;
 #[cfg(test)]
 mod sign_tests;
 #[cfg(test)]
+mod rows_tests;
+#[cfg(test)]
 mod level_crossing_tests;
 pub mod lane_buttons;
 pub mod road_swap;

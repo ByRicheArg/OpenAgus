@@ -260,6 +260,34 @@ impl Editor {
         self.retype_roads(assets, roots, tr("Look of the bus lanes", "Look of the bus lanes"), types, work, span, None, &rules);
     }
 
+    /// The corridors of a map opened that an earlier version laid otherwise, made as they are
+    /// now, their junctions with them, in one undo step. Whether there were any.
+    pub fn busways_again(&mut self, assets: &mut Assets, roots: &crate::install::Roots) -> bool {
+        let Some(doc) = self.doc.as_ref() else { return false };
+        let mut work: Vec<Work> = Vec::new();
+        let mut rules: std::collections::HashMap<i64, Vec<omsi_map::MapRule>> = Default::default();
+        let mut known: std::collections::HashMap<String, Option<(busway::Type, busway::Type)>> = Default::default();
+        for (k, t) in &doc.tiles {
+            for s in t.tile.splines.iter().filter(|s| !s.deleted && busway::is_busway(&s.file)) {
+                let new = known.entry(s.file.to_lowercase()).or_insert_with(|| {
+                    let m = busway::made(roots, &s.file).filter(|m| !matches!(m.part, Part::Bulge { .. }))?;
+                    let t = busway::make(roots, &m.of, &m.look, m.left_hand, m.part).ok()?;
+                    (!t.rel.eq_ignore_ascii_case(&s.file)).then(|| (t.clone(), t))
+                });
+                let Some((was, new)) = new else { continue };
+                rules.insert(s.id, new.rules(&s.rules, Some(&was.frame)));
+                work.push((*k, s.id, s.mirror, new.rel.clone(), Vec::new()));
+            }
+        }
+        if work.is_empty() {
+            return false;
+        }
+        let types = known.iter().filter_map(|(f, t)| Some((f.clone(), t.as_ref()?.1.rel.clone()))).collect();
+        self.retype_roads(assets, roots, tr("Bus corridor", "Bus corridor"), types, work, Span::Road, None, &rules);
+        self.select(None);
+        true
+    }
+
     /// What stands on a boulevard's green strip taken away: the corridor takes its place.
     fn clear_strip(&mut self, strips: &[(TileKey, i64, f64, f64)]) {
         let Some(doc) = self.doc.as_mut() else { return };

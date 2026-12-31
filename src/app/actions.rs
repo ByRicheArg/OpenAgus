@@ -150,6 +150,9 @@ impl App {
             self.ed.makers_again(a);
             self.ed.fills_again(a);
             self.ed.round_ends(a);
+            if let Some(r) = self.roots.as_ref() {
+                self.ed.busways_again(a, r);
+            }
         }
         if mended > 0 {
             self.ed.toast(tr("Junctions mended so that buses roll on them: {}", "Junctions mended so that buses roll on them: {}").replace("{}", &mended.to_string()));

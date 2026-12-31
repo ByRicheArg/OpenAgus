@@ -73,11 +73,36 @@ pub struct Options {
     /// from it than this (m).
     pub to_street: bool,
     pub reach: f64,
+    /// Blocks built from the footway's line ([`super::rows`]) instead of the footprints as
+    /// they lie; those made here before in the zone are made anew.
+    pub rows: bool,
+    pub anew: bool,
+    /// How deep a house of a row is (m).
+    pub deep: f64,
+    /// How many of a hundred houses have a garden before them.
+    pub gardens: u32,
+    pub corners: Corners,
+    /// Blocks of flats that stand behind the row are kept.
+    pub tall_behind: bool,
+    /// How many of a hundred plots get an object of the user's folders.
+    pub own: u32,
+    /// Filling stations where OpenStreetMap has them, of the user's own models.
+    pub stations: bool,
+}
+
+/// The corner of a block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Corners {
+    #[default]
+    Mixed,
+    /// The point cut off, as Buenos Aires asks for.
+    Cut,
+    Square,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { shops: 12, two_floors: 25, heights: true, smallest: 15.0, seed: 1, to_street: true, reach: 12.0 }
+        Options { shops: 12, two_floors: 25, heights: true, smallest: 15.0, seed: 1, to_street: true, reach: 12.0, rows: true, anew: true, deep: 11.0, gardens: 20, corners: Corners::Mixed, tall_behind: true, own: 70, stations: true }
     }
 }
 
@@ -115,6 +140,11 @@ pub struct Found {
     /// Places nothing of the user's folder is of a size for, and how many buildings it has.
     pub empty: usize,
     pub shelf: Option<usize>,
+    /// Stretches of a row left open: nothing is built there.
+    pub open: usize,
+    /// Filling stations put where they are; those there was no room or no model for.
+    pub stations: usize,
+    pub no_station: usize,
     /// How many heights were measured or tagged, estimated by Google, guessed by kind.
     pub known: usize,
     pub estimated: usize,
@@ -146,7 +176,7 @@ pub struct Progress {
 pub type Models = Vec<(String, Arc<crate::assets::ObjectModel>)>;
 
 /// Download what is needed and lay the zone out (on a thread of its own).
-pub fn work(g: &Georef, zone: Zone, site: Site, opt: &Options, shelf: Option<(Models, Front)>, p: &Arc<Progress>) -> Result<Found, String> {
+pub fn work(g: &Georef, zone: Zone, site: Site, opt: &Options, shelf: Option<(Models, Front)>, pumps: &Models, p: &Arc<Progress>) -> Result<Found, String> {
     let bbox = zone.lat_lon_box(g);
     let prints = super::overture::buildings(bbox, &p.stop)?;
     p.step.store(1, Ordering::Relaxed);
@@ -166,6 +196,17 @@ pub fn work(g: &Georef, zone: Zone, site: Site, opt: &Options, shelf: Option<(Mo
     p.step.store(2, Ordering::Relaxed);
     if p.stop.load(Ordering::Relaxed) {
         return Err(String::new());
+    }
+    if opt.rows && site.has_roads() {
+        let s = shelf.map(|(models, front)| Shelf::read(&models, front, &p.stop));
+        let mut f = super::rows::lay_out(ground, &zone, &site, opt, s.as_ref());
+        f.shelf = s.map(|s| s.items.len());
+        f.no_heights = why;
+        if opt.stations && !pumps.is_empty() {
+            // (not to be had: the houses are there all the same)
+            if let Err(e) = super::fuel::put_in(&mut f, g, &zone, &site, pumps, &p.stop) { log::warn!("filling stations: {e}") }
+        }
+        return Ok(f);
     }
     let mut f = lay_out(ground, site.clone(), opt);
     if let Some((models, front)) = shelf {
@@ -207,14 +248,14 @@ fn on_map(g: &Georef, zone: &Zone, prints: &[Footprint]) -> Vec<Ground> {
 
 /// Buildings' outlines found by where they are.
 #[derive(Default)]
-struct Near {
+pub(super) struct Near {
     cells: HashMap<(i64, i64), Vec<usize>>,
 }
 
 const CELL: f64 = 25.0;
 
 impl Near {
-    fn add(&mut self, i: usize, r: &[DVec2]) {
+    pub(super) fn add(&mut self, i: usize, r: &[DVec2]) {
         let (lo, hi) = r.iter().fold((DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)), |(a, b), p| (a.min(*p), b.max(*p)));
         for x in (lo.x / CELL).floor() as i64..=(hi.x / CELL).floor() as i64 {
             for y in (lo.y / CELL).floor() as i64..=(hi.y / CELL).floor() as i64 {
@@ -223,7 +264,7 @@ impl Near {
         }
     }
 
-    fn at(&self, p: DVec2) -> &[usize] {
+    pub(super) fn at(&self, p: DVec2) -> &[usize] {
         self.cells.get(&((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64)).map(Vec::as_slice).unwrap_or(&[])
     }
 }
@@ -353,7 +394,7 @@ fn crowded(looks: &[(Side, f64, f64)]) -> bool {
 }
 
 /// Its storeys and its height to the roof.
-fn storeys(g: &Ground, area: f64, front: bool, two: bool, vary: f64) -> (u32, f64) {
+pub(super) fn storeys(g: &Ground, area: f64, front: bool, two: bool, vary: f64) -> (u32, f64) {
     if let Some(h) = g.height {
         let n = g.floors.unwrap_or(if h < 4.8 { 1 } else { (h / 3.0).round() as u32 }).clamp(1, 40);
         return (n, (h - 0.45).max(n as f64 * 2.6));
@@ -371,7 +412,7 @@ fn storeys(g: &Ground, area: f64, front: bool, two: bool, vary: f64) -> (u32, f6
     (n, if !front && area < 40.0 { 2.6 } else { n as f64 * 2.95 + 0.1 + 0.4 * vary })
 }
 
-fn kind_of(g: &Ground, area: f64, floors: u32, front: f64, shop: bool) -> Kind {
+pub(super) fn kind_of(g: &Ground, area: f64, floors: u32, front: f64, shop: bool) -> Kind {
     let (c, s) = (g.class.as_str(), g.subtype.as_str());
     if matches!(c, "industrial" | "warehouse" | "hangar" | "factory" | "manufacture" | "barn" | "garages") || s == "industrial" {
         return Kind::Shed;

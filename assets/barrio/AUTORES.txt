@@ -82,3 +82,27 @@ barrio_v5g.dds, barrio_v5g_noche.dds: CC BY-SA 4.0
   Just a Man: https://commons.wikimedia.org/wiki/File:Gomería_sobre_Av._Juan_Bautista_Alberdi_en_Caballito.jpg
   Just a Man: https://commons.wikimedia.org/wiki/File:Local_de_venta_de_baterías_en_Avenida_Warnes.jpg
   Just a Man: https://commons.wikimedia.org/wiki/File:Pinturería_San_Antonio.jpg
+
+barrio_paredes_v1.dds (paredes medianeras, techos y tanques / walls, roofs and tanks): CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/)
+  Bastian Greshake Tzovaras, Panoramax Argentina:
+    Lujan, https://panoramax.libre.net.ar/sequence/419fb726-943c-4f28-8160-733cf65b984e
+  y fotos de Poly Haven (https://polyhaven.com), dominio publico / and photographs from Poly Haven, CC0:
+    concrete_wall_006, concrete_wall_008, brick_wall_006, red_brick_plaster_patch_02, damaged_plaster,
+    white_rough_plaster, clay_roof_tiles_03, corrugated_iron_02, brushed_concrete_2,
+    square_concrete_pavers, concrete_floor_worn_001
+
+barrio_v6h.dds, barrio_v6h_noche.dds (comercios, fabricas y depositos / shops, factories and warehouses):
+CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), de estas fotos / from these photographs:
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Fábrica_de_Grimoldi_en_Castelar_-_(1).jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Fábrica_de_Grimoldi_en_Castelar_-_(2).jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Fábrica_y_sede_de_Nick_Competición_en_Castelar.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Fiscales_San_Martín,_depósito_fiscal_en_Villa_Maipú.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:ArmaFerro_S.A._en_Ciudadela,_Provincia_de_Buenos_Aires_-_(2).jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Gomería_Nemáticos_Corral_en_Castelar.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Neumáticos_Rosmi_en_Ituzaingó.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Taller_Inyección_Juan_Carlos_en_Monte_Castro.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Ceba_Neumáticos_Fate_en_Monte_Castro_-_(1).jpg
+  Sergio Moises Panei Pitrau, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Golpón_de_fábrica_abandonada_en_Florencio_Varela,_provincia_de_Buenos_Aires,_Argentina.jpg
+  Carlosdisogra, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Viejo_almacén,_Barrio_Alberdi,_Córdoba,_Argentina.jpg
+  Horacio Cambeiro, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Panadería_centenaria_Posceres_en_Posadas_Misiones_Argentina.jpg

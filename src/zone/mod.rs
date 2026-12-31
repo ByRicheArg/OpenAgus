@@ -3,6 +3,7 @@
 //! (`site`), and houses as a town of the Buenos Aires suburbs has them (`look`).
 
 pub mod align;
+pub mod fuel;
 pub mod heights;
 mod mvt;
 pub mod overture;
@@ -11,6 +12,7 @@ pub mod shelf;
 pub mod site;
 pub mod look;
 pub mod plan;
+pub mod rows;
 
 use std::collections::HashSet;
 
@@ -39,6 +41,12 @@ pub fn make_all(roots: &Roots, map: &str, lots: &[Lot], p: &Progress) -> anyhow:
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(h) = houses.get(i) else { break };
+                    // (an object of the user's: it is there)
+                    if let Some(o) = &lots[i].object {
+                        *out[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(o.file.clone());
+                        p.done.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
                     if p.stop.load(Ordering::Relaxed) {
                         break;
                     }
@@ -101,6 +109,34 @@ pub fn put(ed: &mut Editor, site: &mut site::Site, lots: &[Lot], files: &[Option
 fn made_in(ed: &Editor, z: &plan::Zone) -> HashSet<i64> {
     let Some(doc) = ed.doc.as_ref() else { return HashSet::new() };
     doc.tiles.iter().flat_map(|(k, t)| { let org = tile_origin(*k); t.tile.objects.iter().filter(move |o| z.holds(org + DVec2::new(o.pos[0], o.pos[1])) && crate::building_gen::is_generated(&o.file)) }).map(|o| o.id).collect()
+}
+
+/// The buildings openMapper made in the zone taken away, their garage entrances with them (a
+/// step of its own). How many.
+pub fn clear(ed: &mut Editor, roots: &Roots, z: &plan::Zone) -> usize {
+    let mine = made_in(ed, z);
+    if mine.is_empty() {
+        return 0;
+    }
+    ed.take_driveways_of(roots, &mine.iter().copied().collect::<Vec<_>>());
+    ed.history.begin(tr("Buildings of a zone taken away", "Buildings of a zone taken away"));
+    let Some(doc) = ed.doc.as_mut() else { return 0 };
+    let tiles: Vec<_> = doc.tiles.iter().filter(|(_, t)| t.tile.objects.iter().any(|o| mine.contains(&o.id))).map(|(k, _)| *k).collect();
+    for k in tiles {
+        ed.history.touch_tile(doc, k);
+        if let Some(t) = doc.tiles.get_mut(&k) {
+            t.tile.objects.retain(|o| !mine.contains(&o.id));
+            t.touch_content();
+        }
+    }
+    ed.history.commit();
+    mine.len()
+}
+
+/// The map without the buildings openMapper made in the zone, as they are made anew.
+pub fn site_anew(ed: &Editor, assets: &mut Assets, z: &plan::Zone) -> Option<site::Site> {
+    let (lo, hi) = z.bounds();
+    Some(site::Site::read_without(ed.doc.as_ref()?, assets, lo, hi, &made_in(ed, z)))
 }
 
 /// The buildings in the zone that openMapper made turned square to their streets and brought
@@ -170,7 +206,7 @@ mod tests {
         for (name, la, lo) in [("Morón", -34.6530, -58.6190), ("Rafael Castillo", -34.7160, -58.6180), ("Laferrere", -34.7470, -58.5920)] {
             let g = crate::geo::Georef::Local { at: DVec2::ZERO, lat: la, lon: lo, rot: 0.0 };
             let z = plan::Zone::new(DVec2::splat(-200.0), DVec2::splat(200.0), DVec2::X);
-            let f = plan::work(&g, z, Default::default(), &Default::default(), None, &Default::default()).unwrap();
+            let f = plan::work(&g, z, Default::default(), &Default::default(), None, &Default::default(), &Default::default()).unwrap();
             println!("SHOW {name}: {} buildings, heights known {} estimated {} guessed {}, {:?}", f.lots.len(), f.known, f.estimated, f.guessed, f.no_heights);
             assert!(f.lots.len() > 100 && f.no_heights.is_none());
         }

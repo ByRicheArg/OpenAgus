@@ -7002,3 +7002,27 @@ Make a sign with your text	Hacer un cartel con tu texto
 Argentine signs: over the road, gantries, routes, services, roadworks, and the plates with street names at the corners	Carteles argentinos: sobre la calle, pórticos, rutas, servicios, obras y las chapas con el nombre de la calle en las esquinas
 Change the sign's text	Cambiar el texto del cartel
 Signs with your text…	Carteles con tu texto…
+Whole blocks, wall to wall along the footway	Cuadras enteras, casas pegadas siguiendo la vereda
+The fronts follow the footway's line on your map, bends and corners included, and the middle of the block stays empty. How tall each one is, what it is for and which plots have nothing on them comes from the real buildings there. Off: each roof of the data where it lies	Los frentes siguen la línea de la vereda de tu mapa, con sus curvas y esquinas, y el fondo de la manzana queda vacío. La altura, el uso y los lotes vacíos salen de los edificios reales de ahí. Apagado: cada techo de los datos donde está
+mixed	mezcladas
+cut off	con ochava
+square	en punta
+how deep the houses are	de profundidad de las casas
+houses with a garden before them, away from the centre	de casas con jardín adelante, lejos del centro
+Keep the tall buildings behind the row	Dejar los edificios altos de atrás
+Those of four storeys and more, that are seen over the houses	Los de cuatro pisos o más, que se ven por encima de las casas
+Make those already made here anew	Rehacer los que ya hizo OpenAgus
+The buildings Open Agus made in the zone go and new ones come, all in one undo step: for after a street was moved or widened. What you put by hand stays	Los edificios que hizo OpenAgus en la zona se van y vienen otros, todo en un solo paso de deshacer: para después de mover o ensanchar una calle. Lo que pusiste a mano queda
+Left open: yards, squares, car parks	Abierto: patios, plazas, estacionamientos
+Of them put	De ellos, puestos
+See the place in Google Earth	Ver el lugar en Google Earth
+Opens in your browser, to compare	Se abre en tu navegador, para comparar
+Take this folder off	Quitar esta carpeta
+Add another folder…	Sumar otra carpeta…
+plots with one of my objects	de lotes con un objeto mío
+The rest, and wherever none of yours goes, gets a house made to measure. Banks, schools, stations and other places of their own are left for you to put	El resto, y donde ninguno de los tuyos entra, lleva una casa hecha a medida. Los bancos, escuelas, estaciones y otros lugares únicos quedan para que los pongas tú
+Buildings of a zone taken away	Edificios de una zona quitados
+Filling stations where they really are	Estaciones de servicio en su lugar real
+OpenStreetMap says where each is and its brand; the ones you have installed (YPF, Shell, Axion...) are put there	OpenStreetMap dice dónde está cada una y de qué marca es; ahí se ponen las que tienes instaladas (YPF, Shell, Axion...)
+Filling stations	Estaciones de servicio
+Filling stations there is no room for	Estaciones de servicio sin lugar o sin modelo

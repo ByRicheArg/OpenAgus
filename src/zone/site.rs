@@ -104,6 +104,9 @@ pub struct Site {
     roads: Vec<Stretch>,
     road_cells: HashMap<(i64, i64), Vec<u32>>,
     widest: f64,
+    /// Where a road bends: the point, its ways before and after, how far it is paved left and
+    /// right. Two straight stretches leave a wedge open at the outside of a bend.
+    bends: HashMap<(i64, i64), Vec<(DVec2, DVec2, DVec2, f64, f64)>>,
 }
 
 /// Why a footprint is left out.
@@ -177,6 +180,9 @@ impl Site {
                 let c = omsi_geometry::SplineCurve::from_map(sp, org);
                 let n = (sp.length / 4.0).ceil().max(1.0) as usize;
                 let pts: Vec<DVec2> = (0..=n).map(|i| c.point_at(sp.length * i as f64 / n as f64).truncate()).collect();
+                for w in pts.windows(3).filter(|w| near(w[1], 60.0)) {
+                    s.add_bend(w[0], w[1], w[2], left, right);
+                }
                 for w in pts.windows(2).filter(|w| near(w[0], 60.0)) {
                     s.add_road(Stretch { a: w[0], b: w[1], left, right });
                 }
@@ -205,6 +211,33 @@ impl Site {
                 self.road_cells.entry(c).or_default().push(i);
             }
         }
+    }
+
+    fn add_bend(&mut self, a: DVec2, at: DVec2, b: DVec2, left: f64, right: f64) {
+        let (d0, d1) = ((at - a).normalize_or_zero(), (b - at).normalize_or_zero());
+        if d0.perp_dot(d1).abs() < 0.004 {
+            return;
+        }
+        let (r, c) = (left.max(right), cell(at));
+        let n = (r / CELL).ceil() as i64;
+        for x in c.0 - n..=c.0 + n {
+            for y in c.1 - n..=c.1 + n {
+                self.bends.entry((x, y)).or_default().push((at, d0, d1, left, right));
+            }
+        }
+    }
+
+    /// Paved, the outsides of the bends as well: what a footway's edge is read from.
+    pub fn covered(&self, p: DVec2) -> bool {
+        self.paved(p)
+            || self.bends.get(&cell(p)).is_some_and(|v| {
+                v.iter().any(|(at, d0, d1, left, right)| {
+                    let q = p - *at;
+                    // (past the end of the one, not yet beside the other)
+                    let edge = if d0.perp_dot(q) > 0.0 { *left } else { *right };
+                    d0.dot(q) >= -1e-3 && d1.dot(q) <= 1e-3 && q.length() < edge
+                })
+            })
     }
 
     fn add_object(&mut self, m: &ObjectModel, junction: bool, at: DVec2, rot: [f64; 3]) {

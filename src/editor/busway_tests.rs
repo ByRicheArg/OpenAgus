@@ -381,3 +381,49 @@ fn corridor_pictures_to_look_at() {
     for (n, t, w) in [("cruce", true, false), ("sigue", true, true)] { busway::crossing_picture(t, w).save(format!("{out}/tex_{n}.png")).unwrap() }
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// A roadway higher at its middle than at its lanes (as most of the game's own are): the bus
+/// lanes come onto the junction level with it, their blocks with them.
+#[test]
+fn a_corridor_meets_a_junction_level_on_a_crowned_road() {
+    let (mut ed, mut a, d) = super::line236_tests::begin("bwcrown");
+    let (plain, av) = (ed.road_type.clone().unwrap(), super::median_tests::avenue(&d, &mut a, 0.0, false));
+    let file = omsi_cfg::resolve_path(&d.join("content"), &av);
+    let mut s = crate::sli::Sli::from_bytes(&std::fs::read(&file).unwrap());
+    let mut raised = 0;
+    for p in &mut s.profiles {
+        if p.pts.len() == 2 && p.pts[0].x < -2.0 && p.pts[1].x > 2.0 {
+            let (l, r) = (p.pts[0].clone(), p.pts[1].clone());
+            let mid = crate::sli::Pnt { x: 0.0, h: l.h + 0.14, u: (l.u + r.u) / 2.0, v: l.v };
+            p.pts.insert(1, mid);
+            raised += 1;
+        }
+    }
+    assert!(raised > 0, "{}", s.to_text());
+    let own = av.replace("Avenue", "Crown");
+    std::fs::write(d.join("content").join(own.replace('\\', "/")), s.to_bytes()).unwrap();
+    assert!(a.spline_wait(&own, 5000).is_some());
+    for (wide, p) in X {
+        ed.road_type = Some(if *wide { own.clone() } else { plain.clone() });
+        super::line236_tests::draw(&mut ed, &mut a, &p.map(|p| DVec2::new(p.0, p.1)));
+    }
+    settle(&mut ed, &mut a);
+    corridor(&mut ed, &mut a, &d, 80.0, true);
+    let (far, bad) = super::tour_tests::drive_by(&ed, &mut a, &d.join("content"), 0.025);
+    let near: Vec<_> = bad.iter().filter(|b| (b.at.y - 150.0).abs() < 6.0 && b.middle).collect::<Vec<_>>();
+    assert!(far > 1000.0 && near.is_empty(), "a step where the buses come onto it: {:?}", near.iter().map(|b| (b.at, b.by)).collect::<Vec<_>>());
+    // one an earlier version laid with the crown under it: mended when its map is opened, once
+    let r = roots(&d);
+    let old: Vec<(TileKey, i64, String)> = ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.splines.iter().filter(|s| busway::is_busway(&s.file)).map(|s| (*k, s.id, s.file.clone()))).collect();
+    for (k, id, f) in &old {
+        let was = f.replace("_bw", "_old_bw");
+        let text = std::fs::read(omsi_cfg::resolve_path(&r.content, f)).unwrap();
+        std::fs::write(r.content.join(was.replace('\\', "/")), text).unwrap();
+        ed.doc.as_mut().unwrap().tiles.get_mut(k).unwrap().tile.splines.iter_mut().find(|s| s.id == *id).unwrap().file = was;
+    }
+    assert!(ed.busways_again(&mut a, &r));
+    settle(&mut ed, &mut a);
+    assert_eq!(files(&ed).iter().filter(|f| f.contains("_old_")).count(), 0);
+    assert!(!ed.busways_again(&mut a, &r), "once");
+    let _ = std::fs::remove_dir_all(d);
+}

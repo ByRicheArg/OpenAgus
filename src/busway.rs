@@ -467,8 +467,49 @@ fn half(s: &Sli, sg: f64, b: f64, e: f64, k: f64, fit: bool, take: bool, least: 
     (paths, e + (now - b) * scale)
 }
 
+/// The road with its roadway level from kerb to kerb, at the height it has beside them: most of
+/// the game's own are higher in the middle, and bus lanes laid up there would come onto a
+/// junction's level plate over a step. What is painted on it stays as high over it.
+fn levelled(s: &Sli) -> Option<Sli> {
+    let lanes: Vec<(f64, f64)> = s.paths.iter().filter(|p| p.kind == 0).map(|p| (p.x, p.h)).collect();
+    // (what the cars drive on: over a lane's middle, about as high as the lane)
+    let on: Vec<Vec<(f64, f64)>> = s.profiles.iter().filter(|p| p.pts.len() >= 2 && p.pts.windows(2).all(|w| (w[1].x - w[0].x).abs() < EPS || (w[1].h - w[0].h).abs() < 0.12 * (w[1].x - w[0].x).abs())).map(|p| p.pts.iter().map(|q| (q.x, q.h)).collect::<Vec<_>>()).filter(|p| {
+        let (a, b) = p.iter().fold((f64::MAX, f64::MIN), |e, q| (e.0.min(q.0), e.1.max(q.0)));
+        lanes.iter().any(|(x, h)| *x > a && *x < b && at_x(p, *x).is_some_and(|z| (z - h).abs() < 0.3))
+    }).collect();
+    let (k0, k1) = on.iter().flatten().fold((f64::MAX, f64::MIN), |e, q| (e.0.min(q.0), e.1.max(q.0)));
+    let top = |x: f64| on.iter().filter_map(|p| at_x(p, x)).min_by(f64::total_cmp);
+    let (l, r) = (top(k0 + 0.02)?, top(k1 - 0.02)?);
+    // (one that leans to a side, or is level already, stays as it is)
+    if (l - r).abs() > 0.03 {
+        return None;
+    }
+    let to = l.min(r);
+    let least = 0.015;
+    let high = on.iter().flatten().map(|q| q.1 - to).fold(0.0, f64::max);
+    if high < least || high > 0.4 {
+        return None;
+    }
+    let down = |x: f64, h: f64| match top(x.clamp(k0, k1)) { Some(z) if x > k0 - EPS && x < k1 + EPS && h > z - 0.02 => h - (z - to), _ => h };
+    let mut out = s.clone();
+    for p in &mut out.profiles { for q in &mut p.pts { q.h = down(q.x, q.h) } }
+    for h in &mut out.heights { (h.h0, h.h1) = (down(h.x0, h.h0), down(h.x1, h.h1)) }
+    for p in out.paths.iter_mut().filter(|p| p.kind == 0) { p.h = down(p.x, p.h).min(p.h) }
+    Some(out)
+}
+
+/// How high a profile's line lies at `x`.
+fn at_x(p: &[(f64, f64)], x: f64) -> Option<f64> {
+    p.windows(2).find_map(|w| {
+        let (a, b) = (w[0], w[1]);
+        ((a.0 - b.0).abs() > EPS && a.0.min(b.0) - EPS <= x && x <= a.0.max(b.0) + EPS).then(|| a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0))
+    })
+}
+
 /// The type of a stretch of corridor, and where its parts are. The bus lanes' paths come last.
 pub fn section(s: &Sli, look: &Look, left_hand: bool, part: Part) -> Result<(Sli, Frame), String> {
+    let level = levelled(s);
+    let s = level.as_ref().unwrap_or(s);
     let (a, b, l, r) = middle(s, left_hand)?;
     let (kerb_w, lane_w) = (look.kerb.clamp(0.3, 2.0), look.lane.clamp(3.0, 4.5));
     let (pl, pr, pm, pass) = match part { Part::Whole | Part::Bulge { .. } => (0.0, 0.0, 0.0, false), Part::Station { left, right, middle, pass } => (left, right, middle, pass) };

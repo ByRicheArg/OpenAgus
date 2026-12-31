@@ -4,6 +4,24 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.16 - 2026-12-31
+
+### Nuevo: cuadras enteras con frentes reales
+- **«Edificios de una zona» arma las casas pegadas, siguiendo la vereda:** esquinas con ochava o en punta, techos de teja, chapa o losa, tanques, medianeras y patios.
+- **Los frentes son 387 fotos reales** de casas, edificios, comercios, talleres, fábricas y depósitos de Argentina. Son de Wikimedia Commons, cada una con su autor en `AUTORES.txt`.
+- **Terrenos baldíos y edificios en obra:** con paredón, chapas o alambrado, portón y pasto alto. Vos elegís cuántos.
+- **Estaciones de servicio:** donde el mapa real tiene una, pone un modelo que ya tengas instalado, si es posible de la misma marca. Si no tenés ninguno, te avisa y deja el lugar libre.
+
+### Nuevo: vos elegís qué va en cada lugar
+- **Pintás el mapa con un pincel, o una cuadra de un clic:** casas bajas, casas de dos plantas, comercios, fábricas y depósitos, edificios, baldíos o nada. Queda guardado con el mapa.
+- **Clic derecho en un edificio → «Cambiar el edificio por».** Lo que cambiás a mano se respeta si volvés a armar la zona.
+
+### Nuevo: a lo largo de una línea de colectivo
+- **Las calles y los edificios de una zona se pueden armar siguiendo el track GPS de una línea:** elegís la línea, qué tramo y hasta qué distancia a cada lado. Si faltan cuadros del mapa, los suma.
+
+### Arreglado
+- **El Metrobus ya no queda más alto que el cruce.** Los que ya están puestos se arreglan solos al abrir el mapa.
+
 ## 0.9.15 - 2026-12-29
 
 ### Nuevo: carteles argentinos con tu texto

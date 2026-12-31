@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.16 - 2026-12-31
+
+- Whole blocks of buildings along the footways, with 387 photographs of real Argentine fronts (Wikimedia Commons, credited), empty plots, works, and filling stations from the models installed.
+- What goes where can be painted on the map; one building can be changed by hand and stays so.
+- Streets and buildings can be made along a bus line's GPS track, a stretch at a time.
+- Fixed: a busway stood 12 cm above the junctions it crosses.
+
 ## 0.9.15 - 2026-12-29
 
 - Argentine road signs with one's own words (Map > Signs): eleven models, seen before they are put, written on again once they stand.

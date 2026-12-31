@@ -31,7 +31,7 @@ pensadas para los mapas argentinos.
 - **Puentes, bajo niveles y túneles**: subís o bajás la calle mientras la dibujás.
 - **Metrobus y paradas**: paradores, dársenas y refugios.
 - **Pasos a nivel**: barreras, luces y campana.
-- **Edificios de una zona**: con fotos reales de frentes, o con tu propia carpeta de objetos.
+- **Edificios de una zona**: con fotos reales de frentes, o con tu propia carpeta de objetos. También por manzana: las elegís con un clic y se llenan de edificios pegados, con balcones y la altura real donde se conoce.
 - **Líneas de colectivo**: los recorridos de Buenos Aires para seguirlos en el mapa.
 - **Reemplazar calles, cambiar el sentido, postes de luz y cables**: con un clic.
 

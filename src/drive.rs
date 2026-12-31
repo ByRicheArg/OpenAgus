@@ -377,7 +377,8 @@ pub fn args(req: &Request, doc: &Document, target: glam::DVec2, yaw: f64, view: 
             a.push("--on-foot".into());
         }
         match req.spawn {
-            Spawn::Camera => a.extend(["--spawn".into(), format!("{:.2},{:.2},{:.1}", target.x, target.y, yaw.rem_euclid(360.0))]),
+            // (with "=": a value that begins with a minus, west of the origin, is else taken for an option)
+            Spawn::Camera => a.push(format!("--spawn={:.2},{:.2},{:.1}", target.x, target.y, yaw.rem_euclid(360.0))),
             Spawn::Start(i) => a.extend(["--entry".into(), i.to_string()]),
             Spawn::Stop(id) => {
                 if let Some((k, o)) = crate::selection::object_by_id(doc, id) {
@@ -393,7 +394,7 @@ pub fn args(req: &Request, doc: &Document, target: glam::DVec2, yaw: f64, view: 
                     let h = heading.to_radians();
                     let right = glam::DVec2::new(h.cos(), -h.sin());
                     let at = at + right * side * 3.0;
-                    a.extend(["--spawn".into(), format!("{:.2},{:.2},{:.1}", at.x, at.y, heading.rem_euclid(360.0))]);
+                    a.push(format!("--spawn={:.2},{:.2},{:.1}", at.x, at.y, heading.rem_euclid(360.0)));
                 }
             }
             Spawn::View => {}
@@ -411,4 +412,21 @@ pub fn args(req: &Request, doc: &Document, target: glam::DVec2, yaw: f64, view: 
         a.push("--passengers".into());
     }
     a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// West or south of the map's origin the place begins with a minus: it must not read as an
+    /// option of its own.
+    #[test]
+    fn a_place_west_of_the_origin_is_no_option() {
+        let r = crate::install::Roots { omsi: "/nowhere".into(), content: "/nowhere".into() };
+        let doc = Document::new_map(&r, "West", "West", 1);
+        let req = Request { spawn: Spawn::Camera, settings: Default::default() };
+        let a = args(&req, &doc, glam::DVec2::new(-12.5, -3.0), -90.0, Vec::new());
+        assert!(a.contains(&"--spawn=-12.50,-3.00,270.0".to_string()), "{a:?}");
+        assert!(a.iter().all(|x| !x.starts_with("-1")), "{a:?}");
+    }
 }

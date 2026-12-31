@@ -1032,7 +1032,7 @@ impl App {
     /// openOMSI's arguments for a free camera where the view is.
     pub(super) fn view_args(&self) -> Option<Vec<String>> {
         let eye = self.cam.wanted_eye();
-        Some(vec!["--view".into(), "free".into(), "--cam".into(), format!("{:.2},{:.2},{:.2},{:.1},{:.1}", eye.x, eye.y, eye.z, self.cam.yaw, -self.cam.pitch)])
+        Some(vec!["--view".into(), "free".into(), format!("--cam={:.2},{:.2},{:.2},{:.1},{:.1}", eye.x, eye.y, eye.z, self.cam.yaw, -self.cam.pitch)])
     }
 
 /// openOMSI's program: found by itself (one installed since the start too), else asked for.
@@ -1610,9 +1610,28 @@ impl App {
                     None => {}
                 }
             }
+            Action::EraseKinds => {
+                self.erase.toggle(&self.ed);
+                if self.erase.open {
+                    (self.zone.open, self.streets.open) = (false, false);
+                    self.blocks.close();
+                }
+            }
             Action::ZoneBuildings => {
-                self.zone.toggle();
+                self.erase.close();
+                // (one window, whichever way it is on)
+                if self.blocks.open {
+                    self.blocks.close();
+                } else {
+                    self.zone.toggle();
+                }
                 self.streets.open &= !self.zone.open;
+            }
+            Action::ZoneBlocks => {
+                self.erase.close();
+                self.blocks.toggle();
+                self.zone.open &= !self.blocks.open;
+                self.streets.open &= !self.blocks.open;
             }
             a @ (Action::Landmarks { .. } | Action::Texalar) => {
                 let (put, round) = (!matches!(a, Action::Landmarks { put: false }), matches!(a, Action::Texalar));
@@ -1647,8 +1666,12 @@ impl App {
                 }
             }
             Action::ZoneStreets => {
+                self.erase.close();
                 self.streets.toggle();
                 self.zone.open &= !self.streets.open;
+                if self.streets.open {
+                    self.blocks.close();
+                }
             }
             Action::ChangeBuilding(id, to) => {
                 let (Some(a), Some(roots)) = (self.assets.as_mut(), self.roots.as_ref()) else { return };

@@ -41,6 +41,8 @@ enum Next {
 #[derive(Default)]
 pub struct ZoneUi {
     pub open: bool,
+    /// Whole blocks were asked for instead (the app opens them in this window's place).
+    pub swap: bool,
     pub area: Area,
     /// The map the rectangle is on.
     map: Option<PathBuf>,
@@ -77,6 +79,19 @@ pub struct ZoneUi {
     sided: Option<DVec2>,
     /// The filling stations among the installation's objects, and out of how many they were looked for.
     pumps: (usize, Vec<String>),
+}
+
+/// The two ways to say where buildings go, at the top of the window: a zone or a line, or whole
+/// blocks. Whether the other one was asked for.
+pub fn how(ui: &mut egui::Ui, blocks: bool, busy: bool) -> bool {
+    let mut other = false;
+    ui.add_enabled_ui(!busy, |ui| ui.horizontal(|ui| {
+        let zone = ui.selectable_label(!blocks, tr("A zone or a line", "A zone or a line")).on_hover_text(tr("Houses, shops, factories and flats as the neighbourhood has them", "Houses, shops, factories and flats as the neighbourhood has them"));
+        let whole = ui.selectable_label(blocks, tr("Whole blocks of flats", "Whole blocks of flats")).on_hover_text(tr("Blocks picked with a click and filled with flats wall to wall, with balconies", "Blocks picked with a click and filled with flats wall to wall, with balconies"));
+        other = if blocks { zone.clicked() } else { whole.clicked() };
+    }));
+    ui.separator();
+    other
 }
 
 impl ZoneUi {
@@ -202,6 +217,7 @@ impl ZoneUi {
         let mut open = true;
         let mut place_window = false;
         egui::Window::new(icons::labelled(Icon::Building, tr("Buildings of a zone…", "Здания участка…").trim_end_matches('…'))).id(egui::Id::new("building zone window")).open(&mut open).default_width(400.0).resizable(true).vscroll(true).show(ctx, |ui| {
+            self.swap |= how(ui, false, self.job.is_some());
             if place.is_none() {
                 ui.label(tr("The map has no place on the Earth yet. Find it first in the real place window; then the buildings of that place can be put on it.", "У карты ещё нет места на Земле. Сначала найдите его в окне реального места, и тогда на карту можно будет поставить здания этого места."));
                 if ui.button(icons::labelled(Icon::Satellite, tr("Real place: satellite, terrain, OSM…", "Реальное место: спутник, рельеф, OSM…"))).clicked() {

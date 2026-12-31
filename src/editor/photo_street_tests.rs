@@ -46,7 +46,7 @@ pub(crate) fn blocks(region: rn::Region) -> rn::Input {
     rn::Input { ways, clip: rn::geom::Bbox { min: DVec2::ZERO, max: DVec2::new(600., 300.) }, region, ..Default::default() }
 }
 
-pub(super) fn built(tag: &str, input: &rn::Input, photos: bool) -> (Editor, Assets, std::path::PathBuf, DesignReport) {
+pub(crate) fn built(tag: &str, input: &rn::Input, photos: bool) -> (Editor, Assets, std::path::PathBuf, DesignReport) {
     let (mut ed, mut a, d) = super::aim_tests::net(tag, &[]);
     let pic = |n: &str, c: [u8; 3], cell: u32| {
         let p = d.join(n);

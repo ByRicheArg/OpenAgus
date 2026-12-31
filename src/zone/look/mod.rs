@@ -10,6 +10,7 @@ pub mod old;
 mod places;
 mod plot;
 mod rich;
+pub mod tower;
 
 use std::path::Path;
 

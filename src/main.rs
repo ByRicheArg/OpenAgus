@@ -93,6 +93,8 @@ mod zone;
 mod facade;
 mod ui_facade;
 mod ui_area;
+mod ui_blocks;
+mod ui_erase;
 mod ui_guides;
 mod ui_streets;
 mod ui_zone;

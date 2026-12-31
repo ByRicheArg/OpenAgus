@@ -642,6 +642,9 @@ pub fn group_properties(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, paren
             if ui.button(icons::labelled(Icon::Delete, tr("Delete", "Удалить"))).clicked() {
                 ed.delete_selected();
             }
+            if ui.button(icons::labelled(Icon::Delete, tr("Delete by kind…", "Delete by kind…"))).on_hover_text(tr("Only the buildings, the streets, the trees… of what is selected", "Only the buildings, the streets, the trees… of what is selected")).clicked() {
+                actions.push(crate::ui::Action::EraseKinds);
+            }
             if ui.button(icons::labelled(Icon::Deselect, tr("Deselect", "Снять выделение"))).clicked() {
                 ed.select(None);
             }

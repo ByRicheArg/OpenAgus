@@ -91,6 +91,7 @@ pub enum Do {
     Paste,
     Duplicate,
     Delete,
+    EraseKinds,
     SelectAll,
     Deselect,
     GoTo,
@@ -200,7 +201,7 @@ impl Do {
             Do::Cut | Do::SplitHere => Icon::Cut,
             Do::Paste => Icon::Paste,
             Do::Duplicate => Icon::Duplicate,
-            Do::Delete | Do::TileRemove(_) => Icon::Delete,
+            Do::Delete | Do::EraseKinds | Do::TileRemove(_) => Icon::Delete,
             Do::SelectAll | Do::AlikeTile | Do::AlikeMap | Do::WholeRoad | Do::SameHeading => Icon::SelectAll,
             Do::Deselect => Icon::Deselect,
             Do::GoTo => Icon::Focus,
@@ -270,6 +271,7 @@ impl Do {
             Do::Paste => tr("Paste here", "Вставить сюда").into(),
             Do::Duplicate => tr("Duplicate", "Дублировать").into(),
             Do::Delete => tr("Delete", "Удалить").into(),
+            Do::EraseKinds => tr("Delete by kind…", "Delete by kind…").into(),
             Do::SelectAll => tr("Select all", "Выделить всё").into(),
             Do::Deselect => tr("Deselect", "Снять выделение").into(),
             Do::GoTo => tr("Go to", "Перейти").into(),
@@ -387,6 +389,7 @@ impl Do {
             Do::Paste => tr("What was copied, put where the click was", "Скопированное ставится туда, где был клик"),
             Do::Duplicate => tr("A copy of the selection beside it", "Копия выделенного рядом с ним"),
             Do::Delete => tr("The selection taken off the map (Undo brings it back)", "Выделенное убирается с карты (отмена вернёт)"),
+            Do::EraseKinds => tr("Buildings, streets, trees or everything, of a zone or of what is selected", "Buildings, streets, trees or everything, of a zone or of what is selected"),
             Do::SelectAll => tr("Everything on the map", "Всё на карте"),
             Do::Deselect => tr("Nothing selected", "Ничего не выделено"),
             Do::GoTo => tr("The view moves to the selection", "Вид переходит к выделенному"),
@@ -784,6 +787,7 @@ pub fn items(t: &Target, f: &Facts) -> Vec<Item> {
             v.push(Item::Sep);
             v.push(ok(Do::GoTo));
             v.push(ok(Do::Delete));
+            v.push(ok(Do::EraseKinds));
             v.push(ok(Do::Deselect));
         }
         Target::Ground(g, k) => {
@@ -809,6 +813,7 @@ pub fn items(t: &Target, f: &Facts) -> Vec<Item> {
             marks_block(&mut v, f);
             v.push(Item::Sep);
             v.push(ok(Do::SelectAll));
+            v.push(ok(Do::EraseKinds));
         }
         Target::Beyond(_) => {
             v.push(on(Do::AddTile, f.tile_here.err().filter(|e| !e.is_empty())));

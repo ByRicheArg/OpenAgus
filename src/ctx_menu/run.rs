@@ -57,6 +57,7 @@ pub fn run(d: &Do, t: Target, at: Option<DVec3>, r: &mut Run) {
         Do::Paste => r.actions.push(Action::PasteAt(at)),
         Do::Duplicate => r.actions.push(Action::Duplicate),
         Do::Delete => ed.delete_selected(),
+        Do::EraseKinds => r.actions.push(Action::EraseKinds),
         Do::SelectAll => r.actions.push(Action::SelectAll),
         Do::Deselect => ed.select(None),
         Do::GoTo => r.actions.push(Action::FocusSelection),

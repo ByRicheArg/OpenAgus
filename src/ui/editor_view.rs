@@ -227,6 +227,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Delete, tr("Delete", "Удалить"), &key(Cmd::Delete), ed.selected.is_some()) {
                     ed.delete_selected();
                 }
+                if menu_item(ui, Icon::Delete, tr("Delete by kind…", "Delete by kind…"), "", true) {
+                    actions.push(Action::EraseKinds);
+                }
                 if menu_item(ui, Icon::Deselect, tr("Deselect", "Снять выделение"), "Esc", ed.selected.is_some()) {
                     ed.select(None);
                 }

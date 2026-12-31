@@ -185,6 +185,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2833,6 +2842,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "omsi-sim"
+version = "0.1.0"
+source = "git+https://github.com/openOMSI-org/openOMSI?rev=a2828c998a059afabee706729935992b2f7fc031#a2828c998a059afabee706729935992b2f7fc031"
+dependencies = [
+ "anyhow",
+ "arc-swap",
+ "glam",
+ "hashbrown 0.17.1",
+ "log",
+ "omsi-cfg",
+ "omsi-content",
+ "omsi-geometry",
+ "omsi-map",
+ "omsi-model",
+ "omsi-o3d",
+ "omsi-scenery",
+ "omsi-script",
+ "omsi-timetable",
+ "omsi-transit",
+ "omsi-trolley",
+ "omsi-vehicle",
+ "omsi-world",
+ "parking_lot 0.13.0",
+ "rayon",
+]
+
+[[package]]
 name = "omsi-texture"
 version = "0.1.0"
 source = "git+https://github.com/openOMSI-org/openOMSI?rev=a2828c998a059afabee706729935992b2f7fc031#a2828c998a059afabee706729935992b2f7fc031"
@@ -2864,6 +2900,27 @@ source = "git+https://github.com/openOMSI-org/openOMSI?rev=a2828c998a059afabee70
 dependencies = [
  "log",
  "omsi-cfg",
+]
+
+[[package]]
+name = "omsi-trolley"
+version = "0.1.0"
+source = "git+https://github.com/openOMSI-org/openOMSI?rev=a2828c998a059afabee706729935992b2f7fc031#a2828c998a059afabee706729935992b2f7fc031"
+dependencies = [
+ "glam",
+ "hashbrown 0.17.1",
+ "log",
+ "omsi-cfg",
+]
+
+[[package]]
+name = "omsi-vehicle"
+version = "0.1.0"
+source = "git+https://github.com/openOMSI-org/openOMSI?rev=a2828c998a059afabee706729935992b2f7fc031#a2828c998a059afabee706729935992b2f7fc031"
+dependencies = [
+ "log",
+ "omsi-cfg",
+ "omsi-trolley",
 ]
 
 [[package]]
@@ -2946,6 +3003,7 @@ dependencies = [
  "getrandom 0.4.3",
  "glam",
  "gltf",
+ "hashbrown 0.17.1",
  "image",
  "laz",
  "libc",
@@ -2961,8 +3019,10 @@ dependencies = [
  "omsi-o3d",
  "omsi-scenery",
  "omsi-script",
+ "omsi-sim",
  "omsi-texture",
  "omsi-timetable",
+ "omsi-vehicle",
  "omsi-world",
  "oop-format",
  "oopc",
@@ -3662,7 +3722,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

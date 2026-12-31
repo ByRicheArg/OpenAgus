@@ -1611,6 +1611,7 @@ impl App {
                 }
             }
             Action::LookOver => self.crossings.toggle(&self.ed),
+            Action::TryAi => self.ai.toggle(&self.ed, self.roots.as_ref(), self.cam.target),
             Action::MoveStreets => { let on = !self.ed.mover.on; self.ed.set_mover(on); }
             Action::LayJunctions(at) => self.crossings.choose(at),
             Action::EraseKinds => {

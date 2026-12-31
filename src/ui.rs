@@ -138,6 +138,8 @@ pub enum Action {
     /// together, for those here.
     LookOver,
     MoveStreets,
+    /// Cars, buses and people of the AI in the view, or away again.
+    TryAi,
     LayJunctions(glam::DVec2),
     /// The buildings of Argentina written into the content folder; and put where they
     /// stand.

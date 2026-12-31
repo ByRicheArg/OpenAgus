@@ -468,6 +468,8 @@ impl App {
                     self.cam.target = p;
                     self.cam.distance = self.cam.distance.min(120.0);
                 }
+                self.ai.window(&ctx, &self.ed, self.view);
+                self.ai.tick(&ctx, &self.ed, dt as f32, &mut self.cam);
                 self.erase.window(&ctx, &self.ed);
                 self.erase.tick(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), &self.lib);
                 if self.streets.open {
@@ -693,6 +695,8 @@ impl App {
                 let mut extras = self.ed.extras(&self.cam, assets);
                 self.tt.overlay(&self.ed, &self.cam, &mut extras);
                 self.cj.overlay(&self.cam, &mut extras);
+                self.ai.show(&self.cam, &mut extras);
+                if let Some(t) = self.ai.clock() { g.renderer.time = t }
                 extras.signal_preview = self.crossing.preview();
                 g.renderer.profile.add("extras", crate::render::profile::ms(t_x));
                 let t_geo = Instant::now();

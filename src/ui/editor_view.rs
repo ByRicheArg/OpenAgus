@@ -517,6 +517,10 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 }
                 ui.separator();
                 menu_caption(ui, tr("Drive it", "Проехать"));
+                if menu_item(ui, Icon::Car, tr("Try the AI", "Try the AI"), "", true) {
+                    actions.push(Action::TryAi);
+                    ui.close();
+                }
                 if menu_item(ui, Icon::Play, tr("Test drive in openOMSI", "Тест-драйв в openOMSI"), &key(Cmd::TestDrive), true) {
                     actions.push(Action::Play);
                 }

@@ -89,6 +89,7 @@ pub fn default_items() -> Vec<Item> {
     v.push(Item::Command { id: SWAP.to_string(), text: true });
     v.push(Item::Command { id: ZONE.to_string(), text: true });
     v.push(Item::Spacer);
+    v.push(Item::Command { id: TRY_AI.to_string(), text: true });
     v.push(Item::Command { id: TEST_DRIVE.to_string(), text: true });
     v
 }
@@ -96,6 +97,9 @@ pub fn default_items() -> Vec<Item> {
 /// The buildings of a zone marked on the map: named on the bar, as nobody would look for it
 /// behind an icon.
 pub const ZONE: &str = "Buildings of a zone…";
+
+/// The AI tried in the view, beside the button that opens the game.
+pub const TRY_AI: &str = "Try the AI";
 
 /// Roads replaced with a click, named too.
 pub const SWAP: &str = "Replace roads";

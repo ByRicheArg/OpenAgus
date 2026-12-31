@@ -7,7 +7,7 @@ impl App {
 
     pub(super) fn key(&mut self, code: Option<KeyCode>, logical: &Key, pressed: bool, el: &ActiveEventLoop) {
         let map = Keymap::of(&self.prefs.keys, Preset::of(&self.prefs.keys_set, self.prefs.omsi_controls));
-        if pressed && code == Some(KeyCode::Escape) && (self.cj.cancel_node() || self.zone.cancel() || self.streets.cancel() || self.blocks.cancel() || self.erase.cancel() || self.crossings.cancel(&mut self.ed)) {
+        if pressed && code == Some(KeyCode::Escape) && (self.cj.cancel_node() || self.zone.cancel() || self.streets.cancel() || self.blocks.cancel() || self.erase.cancel() || self.crossings.cancel(&mut self.ed) || self.ai.cancel()) {
             return;
         }
         if let Some(code) = code {

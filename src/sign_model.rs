@@ -284,17 +284,17 @@ fn wide(street: bool, s: &str, cap: f32) -> f32 {
 }
 
 /// A picture drawn in metres (y down from its top).
-struct Paper {
+pub(crate) struct Paper {
     pm: Pixmap,
     to: Transform,
 }
 
 impl Paper {
-    fn new(size: (u32, u32), of: Vec2) -> Paper {
+    pub(crate) fn new(size: (u32, u32), of: Vec2) -> Paper {
         Paper { pm: Pixmap::new(size.0.max(1), size.1.max(1)).expect("a size over 0"), to: Transform::from_scale(size.0 as f32 / of.x, size.1 as f32 / of.y) }
     }
 
-    fn path(&mut self, p: &tiny_skia::Path, at: Transform, c: [u8; 3]) {
+    pub(crate) fn path(&mut self, p: &tiny_skia::Path, at: Transform, c: [u8; 3]) {
         let mut paint = Paint::default();
         paint.set_color(Color::from_rgba8(c[0], c[1], c[2], 255));
         paint.anti_alias = true;
@@ -309,7 +309,7 @@ impl Paper {
     }
 
     /// A box with round corners.
-    fn slab(&mut self, lo: Vec2, hi: Vec2, r: f32, c: [u8; 3]) {
+    pub(crate) fn slab(&mut self, lo: Vec2, hi: Vec2, r: f32, c: [u8; 3]) {
         let r = r.min((hi.x - lo.x) / 2.0).min((hi.y - lo.y) / 2.0).max(0.0);
         let k = r * 0.4477;
         let mut b = PathBuilder::new();
@@ -328,7 +328,7 @@ impl Paper {
 
     /// A text with its baseline at `at`; `side` 0 begins there, 0.5 its middle, 1 its end.
     /// Made narrower where it would be wider than `room`.
-    fn text(&mut self, street: bool, s: &str, at: Vec2, cap: f32, side: f32, room: f32, c: [u8; 3]) {
+    pub(crate) fn text(&mut self, street: bool, s: &str, at: Vec2, cap: f32, side: f32, room: f32, c: [u8; 3]) {
         let Some((p, w)) = crate::osm_map::text_path(font(street), s, 1.0) else { return };
         let k = cap / CAPITAL;
         let squeeze = if w * k > room { room / (w * k) } else { 1.0 };
@@ -364,7 +364,7 @@ impl Paper {
     }
 
     /// Weathered a little: the sheet not quite one colour, and dust along its lower edge.
-    fn weather(&mut self, seed: u32) {
+    pub(crate) fn weather(&mut self, seed: u32) {
         let (w, h) = (self.pm.width(), self.pm.height());
         let n = |x: i32, y: i32| { let a = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263) ^ seed.wrapping_mul(2_147_483_647); let a = (a ^ (a >> 13)).wrapping_mul(1_274_126_177); ((a ^ (a >> 16)) & 0xffff) as f32 / 65535.0 - 0.5 };
         let soft = |x: f32, y: f32| { let (i, j) = (x.floor(), y.floor()); let (fx, fy) = (x - i, y - j); let (i, j) = (i as i32, j as i32); let l = |a: f32, b: f32, t: f32| a + (b - a) * t * t * (3.0 - 2.0 * t); l(l(n(i, j), n(i + 1, j), fx), l(n(i, j + 1), n(i + 1, j + 1), fx), fy) };
@@ -378,7 +378,7 @@ impl Paper {
         }
     }
 
-    fn done(self) -> image::RgbaImage {
+    pub(crate) fn done(self) -> image::RgbaImage {
         let (w, h) = (self.pm.width(), self.pm.height());
         let mut d = self.pm.take();
         for p in d.chunks_exact_mut(4) {

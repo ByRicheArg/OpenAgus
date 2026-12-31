@@ -4,6 +4,10 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.19 - 2026-12-31
+
+- Parked buses: a rectangle marked on the map is filled with light copies of the buses chosen, side by side, slanted or in a line, seen before they are put; or one by one.
+
 ## 0.9.18 - 2026-12-31
 
 - Buses of the AI: the real lines that run through the map, put on it with their track, their stops and their departures. The Ugarte Europeo IV OH1618 by El Rishe comes with the program for them, in eight paints; any installed bus can be used, as a light copy of its outside or whole.

@@ -34,6 +34,7 @@ pensadas para los mapas argentinos.
 - **Edificios de una zona**: con fotos reales de frentes, o con tu propia carpeta de objetos. También por manzana: las elegís con un clic y se llenan de edificios pegados, con balcones y la altura real donde se conoce.
 - **Líneas de colectivo**: los recorridos de Buenos Aires para seguirlos en el mapa.
 - **Colectivos de la IA**: las líneas reales que pasan por tu mapa, con sus paradas y horarios. Trae el Ugarte Europeo IV en versión liviana, o usa los colectivos que tengas instalados.
+- **Colectivos estacionados**: llenás un garaje o una terminal marcando un rectángulo.
 - **Probar la IA**: autos, colectivos y gente andando dentro del editor.
 - **Tutorial**: 17 lecciones con práctica, en el programa y [acá](docs/TUTORIAL_ES.md).
 - **Reemplazar calles, cambiar el sentido, postes de luz y cables**: con un clic.

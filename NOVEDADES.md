@@ -4,6 +4,17 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.19 - 2026-12-31
+
+### Nuevo: colectivos estacionados para garajes y terminales
+- **Mapa → «Colectivos estacionados…»:** marcás un rectángulo en el mapa y lo llena de colectivos. Los ves dibujados, y cuántos entran, antes de ponerlos.
+- **Elegís qué colectivos y con qué skin.** Podés mezclar varios: el Ugarte que viene con el programa o cualquiera que tengas instalado.
+- **Elegís cómo se acomodan:** uno al lado del otro, a 60°, a 45° o en fila, para qué lado miran, cuánto espacio dejan y qué tan lleno está el lugar.
+- **Se apoyan en el piso** que haya abajo, sea la tierra o un playón.
+- **También de a uno,** con un clic, como cualquier otro objeto.
+- **Son livianos:** el mismo modelo por fuera, con vidrios negros y sin interior. De lejos usan uno más simple.
+- Todo se deshace de una vez.
+
 ## 0.9.18 - 2026-12-31
 
 ### Nuevo: colectivos de la IA con líneas reales

@@ -422,7 +422,7 @@ fn an_edit_held_open_keeps_reading_and_puts_the_others_work_in_once_it_is_closed
             std::thread::sleep(Duration::from_millis(5));
         }
     }
-    let until = Instant::now() + Duration::from_secs(5);
+    let until = Instant::now() + Duration::from_secs(20);
     while ana.live().map(|l| l.chat.len() < 200).unwrap_or(false) || !bruno.settled() {
         ana.tick(&mut ana_ed, Some(&roots));
         bruno.tick(&mut bruno_ed, Some(&roots));

@@ -306,3 +306,26 @@ fn a_building_is_changed_and_stays_so() {
     assert_eq!((gone, all(&ed).len()), (before.len() - 1, 1), "the one changed is left");
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// A bus line that leaves the map: the tiles under the stretch chosen are added, in one undo
+/// step, and the blocks along it alone are built.
+#[test]
+fn a_stretch_of_a_line_gets_its_tiles_and_its_blocks() {
+    let (mut ed, mut a, d, _) = town("rowsline");
+    let had = ed.doc.as_ref().unwrap().tiles.len();
+    let mut l = crate::ui_area::AlongLine::default();
+    l.tracks = vec![("236".into(), vec![DVec2::new(100.0, 170.0), DVec2::new(1900.0, 170.0)])];
+    let need = l.missing(&ed).len();
+    assert!(need > 0);
+    assert_eq!(l.add_tiles(&mut ed), need);
+    assert!(l.missing(&ed).is_empty() && ed.doc.as_ref().unwrap().tiles.len() == had + need);
+    ed.undo();
+    assert_eq!(ed.doc.as_ref().unwrap().tiles.len(), had);
+    l.tracks[0].1 = vec![DVec2::new(100.0, 170.0), DVec2::new(300.0, 170.0)];
+    let z = l.zone().unwrap();
+    let (lo, hi) = z.bounds();
+    let site = Site::read(ed.doc.as_ref().unwrap(), &mut a, lo, hi);
+    let f = rows::lay_out(roofs(), &z, &site, &Default::default(), None);
+    assert!(f.lots.len() > 20 && f.lots.iter().filter(|l| l.house.sides.first() == Some(&Side::Front)).all(|l| z.holds((l.rings()[0][0] + l.rings()[0][1]) * 0.5)), "{}", f.lots.len());
+    let _ = std::fs::remove_dir_all(d);
+}

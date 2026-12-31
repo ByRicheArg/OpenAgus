@@ -78,12 +78,18 @@ impl Area {
         if let Some(l) = self.zone.as_ref().and_then(|z| z.line.as_ref()) {
             // (its two edges, and the line itself)
             let mut side: [Vec<Option<egui::Pos2>>; 3] = Default::default();
-            for w in l.pts.windows(2) {
+            for (j, w) in l.pts.windows(2).enumerate() {
+                let near = &l.pts[j.saturating_sub(60)..(j + 62).min(l.pts.len())];
                 let d = (w[1] - w[0]).normalize_or_zero();
                 let n = (w[0].distance(w[1]) / 25.0).ceil().clamp(1.0, 40.0) as usize;
                 for i in 0..=n {
                     let p = w[0].lerp(w[1], i as f64 / n as f64);
-                    for (k, off) in [0.0, l.reach, -l.reach].into_iter().enumerate() { side[k].push(at(p + d.perp() * off)) }
+                    for (k, off) in [0.0, l.reach, -l.reach].into_iter().enumerate() {
+                        // (an edge within the strip, where the line turns, is no edge)
+                        let q = p + d.perp() * off;
+                        let inner = k > 0 && near.windows(2).any(|s| crate::roads::dist_to_segment(q, s[0], s[1]) < l.reach - 0.5);
+                        if !inner { side[k].push(at(q)) }
+                    }
                 }
             }
             for (k, s) in side.iter().enumerate() {

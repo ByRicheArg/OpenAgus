@@ -71,6 +71,8 @@ pub struct ZoneUi {
     broad: f64,
     side: bool,
     down: bool,
+    /// Where the brush last was in the stroke being made.
+    last: Option<DVec2>,
     /// Where a side was clicked (the app has the assets).
     sided: Option<DVec2>,
     /// The filling stations among the installation's objects, and out of how many they were looked for.
@@ -107,7 +109,7 @@ impl ZoneUi {
             return false;
         }
         if self.brush.is_some() {
-            self.down = true;
+            (self.down, self.last) = (true, None);
             if let Some(p) = p.map(|p| p.truncate()) {
                 if self.side { self.sided = Some(p) } else { self.stroke(p) }
             }
@@ -138,7 +140,12 @@ impl ZoneUi {
 
     fn stroke(&mut self, p: DVec2) {
         if let Some(what) = self.brush {
-            if self.uses.paint(p, self.broad.max(6.0) * 0.5, what) { self.found = None }
+            // (a quick hand leaves no gaps)
+            let (r, from) = (self.broad.max(6.0) * 0.5, self.last.replace(p).unwrap_or(p));
+            let n = (from.distance(p) / (r * 0.5)).ceil().clamp(1.0, 400.0) as usize;
+            for i in 1..=n {
+                if self.uses.paint(from.lerp(p, i as f64 / n as f64), r, what) { self.found = None }
+            }
         }
     }
 
@@ -194,7 +201,7 @@ impl ZoneUi {
         }
         let mut open = true;
         let mut place_window = false;
-        egui::Window::new(icons::labelled(Icon::Building, tr("Buildings of a zone…", "Здания участка…").trim_end_matches('…'))).id(egui::Id::new("building zone window")).open(&mut open).default_width(360.0).resizable(true).show(ctx, |ui| {
+        egui::Window::new(icons::labelled(Icon::Building, tr("Buildings of a zone…", "Здания участка…").trim_end_matches('…'))).id(egui::Id::new("building zone window")).open(&mut open).default_width(400.0).resizable(true).vscroll(true).show(ctx, |ui| {
             if place.is_none() {
                 ui.label(tr("The map has no place on the Earth yet. Find it first in the real place window; then the buildings of that place can be put on it.", "У карты ещё нет места на Земле. Сначала найдите его в окне реального места, и тогда на карту можно будет поставить здания этого места."));
                 if ui.button(icons::labelled(Icon::Satellite, tr("Real place: satellite, terrain, OSM…", "Реальное место: спутник, рельеф, OSM…"))).clicked() {
@@ -722,6 +729,28 @@ mod tests {
         z.release();
         assert_eq!(z.area.zone.as_ref().unwrap().size, DVec2::new(50.0, 80.0));
         assert_eq!(z.area.zone.as_ref().unwrap().at, DVec2::new(10.0, 10.0));
+    }
+
+    /// What is painted, over the view; and a click that takes the brush's place.
+    #[test]
+    fn the_brush_paints_and_is_put_away() {
+        let mut z = ZoneUi { open: true, broad: 24.0, brush: Some(Some(Use::Shops)), ..Default::default() };
+        assert!(z.press(p(50.0, 50.0), DVec2::X, |_| false));
+        z.moved(p(90.0, 50.0));
+        assert!(z.release() && z.area.zone.is_none());
+        assert!((50..=90).all(|x| z.uses.at(DVec2::new(x as f64, 50.0)) == Some(Use::Shops)) && z.opt.uses.at(DVec2::new(50.0, 50.0)) == Some(Use::Shops));
+        assert!(z.cancel() && z.brush.is_none(), "Esc puts it away");
+        assert!(!z.press(p(50.0, 50.0), DVec2::X, |_| false));
+        let Ok(out) = std::env::var("LOOK_OUT") else { return };
+        for (k, u) in Use::ALL.into_iter().enumerate() { z.uses.fill(&[DVec2::new(20.0 + 40.0 * k as f64, 90.0), DVec2::new(56.0 + 40.0 * k as f64, 90.0), DVec2::new(56.0 + 40.0 * k as f64, 120.0), DVec2::new(20.0 + 40.0 * k as f64, 120.0)], Some(u)); }
+        z.area.zone = Some(Zone::along(vec![DVec2::new(0.0, 60.0), DVec2::new(200.0, 60.0), DVec2::new(260.0, 20.0)], 35.0));
+        let r = crate::install::Roots { omsi: "/nowhere".into(), content: "/nowhere".into() };
+        let mut ed = Editor::default();
+        ed.doc = Some(crate::doc::Document::new_map(&r, "Painted", "Painted", 1));
+        let mut cam = crate::camera::Camera::default();
+        cam.jump_to(DVec3::new(150.0, 80.0, 0.0), 260.0);
+        cam.pitch = 55.0;
+        crate::editor::look_tests::look_ui(&format!("{out}/zone_painted.png"), 1000, 640, |ctx| z.paint(ctx, &ed, &cam, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 640.0))));
     }
 
     /// The window, to look at (`LOOK_OUT=dir`).

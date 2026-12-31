@@ -29,21 +29,26 @@ pub enum Go {
     LookAt(DVec2),
     /// Open the guide by itself for new maps (or not).
     Auto(bool),
+    /// Anything else of the application's.
+    Act(crate::ui::Action),
 }
 
 /// What the map has, looked at again when it changes.
 #[derive(Default, Clone)]
-struct State {
-    tiles: bool,
-    road: bool,
-    stops: usize,
+pub struct State {
+    pub tiles: bool,
+    pub road: bool,
+    /// How many roads, junctions and stops.
+    pub roads: usize,
+    pub junctions: usize,
+    pub stops: usize,
     /// A stop that stands off every road (to fly to).
     stop_off_road: Option<DVec2>,
     stop_on_road: bool,
-    start: bool,
-    routed: bool,
-    tour: bool,
-    depot: bool,
+    pub start: bool,
+    pub routed: bool,
+    pub tour: bool,
+    pub depot: bool,
 }
 
 #[derive(Default)]
@@ -85,6 +90,7 @@ impl Guide {
             for sp in t.tile.splines.iter().filter(|x| !x.deleted) {
                 if lib.find(&sp.file).map(|a| a.category == Category::Roads).unwrap_or(false) {
                     s.road = true;
+                    s.roads += 1;
                     let c = SplineCurve::from_map(sp, org);
                     let n = (sp.length / 4.0).ceil().max(1.0) as usize;
                     road_pts.extend((0..=n).map(|i| c.point_at(sp.length * i as f64 / n as f64).truncate()));
@@ -93,6 +99,7 @@ impl Guide {
         }
         for (k, t) in &doc.tiles {
             for o in &t.tile.objects {
+                if lib.find(&o.file).is_some_and(|a| a.category == Category::Junctions) { s.junctions += 1 }
                 if !lib.find(&o.file).map(|a| a.is_bus_stop).unwrap_or(o.flag == 7) {
                     continue;
                 }
@@ -112,6 +119,12 @@ impl Guide {
         s.tour = !tours.is_empty();
         s.depot = tours.iter().any(|t| doc.traffic.depots().any(|d| d.name.trim().eq_ignore_ascii_case(t.ai_group.trim())));
         self.state = s;
+    }
+
+    /// What the map has now.
+    pub fn state(&mut self, doc: &Document, lib: &Library) -> &State {
+        self.look(doc, lib);
+        &self.state
     }
 
     /// `checked`: the map check ran and left no error unfixed.
@@ -180,6 +193,7 @@ impl Guide {
                 if !s.road {
                     ui.label(RichText::new(tr("A real place? Map > Real place: find it, load the satellite and the terrain, then Generate the map from OpenStreetMap (+ LiDAR) builds its roads, buildings, trees, water and stops.", "Реальное место? «Карта > Реальное место»: найдите его, загрузите спутник и рельеф, затем «Сгенерировать карту по OpenStreetMap (+ LiDAR)» построит дороги, здания, деревья, воду и остановки.")).small().color(pal().text_dim));
                 }
+                if ui.button(icons::labelled(Icon::School, tr("The whole tutorial", "The whole tutorial"))).clicked() { go.push(Go::Act(crate::ui::Action::Lessons)) }
                 ui.separator();
                 let auto = !prefs.guide_off;
                 let mut a = auto;

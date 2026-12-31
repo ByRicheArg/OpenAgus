@@ -28,8 +28,9 @@ pub fn write(content: &Path, paint: Option<usize>) -> anyhow::Result<String> {
     for i in 0..z.len() {
         let mut f = z.by_index(i)?;
         let name = f.name()?.to_string();
-        // (another paint's pictures)
-        if f.is_dir() || name.starts_with("texture/") && !name.contains("_XXX") && !name.contains(&own) { continue }
+        // (each lies in a folder with the numbers of the paints it is for)
+        let Some((of, name)) = name.split_once('/') else { continue };
+        if f.is_dir() || !of.split('-').any(|c| c == code) { continue }
         let mut data = Vec::new();
         f.read_to_end(&mut data)?;
         let mut from = 0;

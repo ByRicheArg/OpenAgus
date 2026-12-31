@@ -2192,6 +2192,7 @@ impl App {
             Action::Trace => self.trace.open = !self.trace.open,
             Action::GameCheck => self.game_check(),
             Action::Guide => self.guide.open = !self.guide.open,
+            Action::Lessons => self.lessons.open = !self.lessons.open,
             Action::Signs => self.signs.open = !self.signs.open,
             Action::EditSign(sel) => self.edit_sign(sel),
             Action::ConnectClaude => self.live.open = !self.live.open,

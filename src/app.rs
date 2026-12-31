@@ -179,6 +179,7 @@ pub struct App {
     gamecheck: crate::gamecheck::GameCheck,
     /// Getting started.
     guide: crate::ui_guide::Guide,
+    lessons: crate::ui_lessons::LessonsUi,
     /// Claude beside the person (File > Connect with Claude).
     live: crate::live::Live,
     signs: crate::ui_sign::SignUi,
@@ -319,6 +320,7 @@ impl App {
             importer: Default::default(),
             gamecheck: Default::default(),
             guide: Default::default(),
+            lessons: Default::default(),
             live: Default::default(),
             signs: Default::default(),
             collab: Default::default(),

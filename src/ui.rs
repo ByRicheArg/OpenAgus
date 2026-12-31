@@ -42,6 +42,8 @@ pub(crate) fn long_label(ui: &mut egui::Ui, text: &str, style: egui::TextStyle, 
 
 /// What the interface asks the application to do.
 pub enum Action {
+    /// The complete tutorial.
+    Lessons,
     BindKey(crate::controls::Cmd, Option<crate::controls::Chord>),
     ResetKeys,
     NewMap { folder: String, friendly: String, size: i32, options: crate::ui_newmap::NewMapOptions },

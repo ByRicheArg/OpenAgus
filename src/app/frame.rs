@@ -512,6 +512,11 @@ impl App {
                     actions.push(Action::LookAt(p));
                 }
                 guide = self.guide.window(&ctx, &self.ed, &self.lib, &self.prefs, self.game.is_some(), self.ui.check.errors_left() == Some(0));
+                if self.lessons.open && let Some(doc) = self.ed.doc.as_ref() {
+                    let known = crate::ui_lessons::Known { placed: self.geo.georef().is_some(), saved: !doc.fresh && !doc.is_dirty(), checked: self.ui.check.errors_left() == Some(0), tried: self.ai.clock().is_some(), driven: self.guide.driven };
+                    let state = self.guide.state(doc, &self.lib).clone();
+                    guide.extend(self.lessons.window(&ctx, &self.ed, &state, &known, &mut self.prefs));
+                }
             }
             let selected_spline_rel = match self.ed.selected {
                 Some(crate::doc::Sel::Spline(k, id)) => self.ed.doc.as_ref().and_then(|d| d.spline(k, id)).map(|s| s.file.clone()),
@@ -989,6 +994,7 @@ impl App {
                 }
                 Go::Play => actions.push(Action::Play),
                 Go::LookAt(p) => actions.push(Action::LookAt(p)),
+                Go::Act(a) => actions.push(a),
                 Go::Auto(on) => {
                     self.prefs.guide_off = !on;
                     self.prefs.save();

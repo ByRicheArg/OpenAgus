@@ -563,6 +563,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 }
             });
             ui.menu_button(tr("Help", "Справка"), |ui| {
+                if menu_item(ui, Icon::School, tr("Tutorial", "Tutorial"), "", true) {
+                    actions.push(Action::Lessons);
+                }
                 if menu_item(ui, Icon::School, tr("Getting started", "С чего начать"), "", true) {
                     actions.push(Action::Guide);
                 }

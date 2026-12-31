@@ -133,10 +133,10 @@ impl AmbienceUi {
                 }
             });
             if self.bus.as_ref().is_some_and(|b| b.0 == crate::ugarte::REL) {
-                ui.label(RichText::new(tr("Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126), Juan Abramowitz (105).", "Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126), Juan Abramowitz (105).")).small().color(pal().text_dim));
+                ui.label(RichText::new(tr("Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126 and Empresa Línea 216), Juan Abramowitz (105).", "Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126 and Empresa Línea 216), Juan Abramowitz (105).")).small().color(pal().text_dim));
             }
             ui.horizontal(|ui| {
-                ui.radio_value(&mut self.whole, false, tr("Light", "Light")).on_hover_text(tr("Its model as it is seen from outside, with black windows and without its inside, its scripts or its sounds. The bus installed is not touched.", "Its model as it is seen from outside, with black windows and without its inside, its scripts or its sounds. The bus installed is not touched."));
+                ui.radio_value(&mut self.whole, false, tr("Light copy", "Light copy")).on_hover_text(tr("Its model as it is seen from outside, with black windows and without its inside, its scripts or its sounds. The bus installed is not touched.", "Its model as it is seen from outside, with black windows and without its inside, its scripts or its sounds. The bus installed is not touched."));
                 ui.radio_value(&mut self.whole, true, tr("Whole, as it is installed", "Whole, as it is installed")).on_hover_text(tr("With its inside, its lights and its sounds: every bus of the AI costs what the one you drive does", "With its inside, its lights and its sounds: every bus of the AI costs what the one you drive does"));
             });
             ui.label(RichText::new(tr("Each line takes the paint that has its number, if the bus has one.", "Each line takes the paint that has its number, if the bus has one.")).small().color(pal().text_dim));

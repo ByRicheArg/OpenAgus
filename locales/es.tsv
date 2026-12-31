@@ -7163,3 +7163,159 @@ That bend is tight for a bus: its radius is	Esa curva es cerrada para un colecti
 Straighten a street	Enderezar una calle
 Junctions laid another way	Cruces hechos de otra forma
 The town hall and its square, the cathedral, the station, the university, the hospital, the cemetery, the football ground, the depots of line 216 and the rest, each where it stands: the map needs its place on the Earth, and those off its tiles are left out. The ground under them is levelled and generated buildings in the way are taken off. One undo takes it all back	La municipalidad y su plaza, la catedral, la estación, la universidad, el hospital, el cementerio, la cancha, los depósitos de la línea 216 y el resto, cada uno donde está: el mapa necesita su lugar en la Tierra, y los que quedan fuera de sus tiles no se ponen. Se nivela el terreno debajo y se sacan los edificios generados que estorban. Un deshacer lo quita todo
+There are no streets with lanes here: go to the part of the map you want to try	Aquí no hay calles con carriles: ve a la parte del mapa que quieras probar
+hardly any of it is on the map	casi nada de su recorrido está en el mapa
+the map has not two of its stops	el mapa no tiene dos de sus paradas
+its streets are not joined, or not all of them are on the map	sus calles no están unidas, o no están todas en el mapa
+Buses of the AI	Colectivos de la IA
+1. Streets and junctions	1. Calles y cruces
+The map and its real place	El mapa y su lugar real
+A map is made of squares of 300 metres, the tiles. You add them where you need them: a line of 10 km does not need the whole district, only what is seen from the bus.	Un mapa está hecho de cuadrados de 300 metros, los tiles. Los agregas donde hacen falta: una línea de 10 km no necesita todo el partido, solo lo que se ve desde el colectivo.
+If you tell it where on the Earth your map is, everything else can be laid over the truth: the satellite picture, the streets' names, the bus lines, the stops and the buildings. Do it first: moving a map later is a lot of work.	Si le dices en qué lugar de la Tierra está tu mapa, todo lo demás se puede apoyar en lo real: la foto satelital, los nombres de las calles, las líneas, las paradas y los edificios. Hazlo primero: mover un mapa después es mucho trabajo.
+Save often. Ctrl+Z undoes any step, also the big ones that make a whole zone.	Guarda seguido. Ctrl+Z deshace cualquier paso, también los grandes que arman una zona entera.
+Open Map > Real place, look for your town and set the place of the map.	Abre Mapa > Lugar real, busca tu localidad y fija el lugar del mapa.
+There, load the satellite picture: it is what you will trace.	Ahí mismo, carga la foto satelital: es lo que vas a calcar.
+Save the map with Ctrl+S.	Guarda el mapa con Ctrl+S.
+A street and its parts	La calle y sus partes
+A street has its carriageway with the lanes, the kerb and the footway on each side. The lanes are what the AI drives on: their number and their direction matter more than their paint.	Una calle tiene la calzada con los carriles, el cordón y la vereda de cada lado. Por los carriles anda la IA: cuántos son y para qué lado van importa más que la pintura.
+Choose the type before you draw: a town street of 7 to 9 metres, an avenue, a dirt road. You can change it later with a right click on the street.	Elige el tipo antes de dibujar: una calle de barrio de 7 a 9 metros, una avenida, una de tierra. Después lo puedes cambiar con clic derecho en la calle.
+Draw from one end to the other with few clicks. A bus of 12 metres does not take a curve of less than some 12 metres of radius. Move streets marks in red the one that is too tight.	Dibuja de una punta a la otra con pocos clics. Un colectivo de 12 metros no entra en una curva de menos de unos 12 metros de radio. «Mover calles» marca en rojo la que está muy cerrada.
+With the Roads tool, choose a type on the left, click where the street begins and then where it ends. Esc stops.	Con la herramienta Carreteras, elige un tipo a la izquierda, haz clic donde empieza la calle y después donde termina. Esc corta.
+Go on from a white dot, the end of the street, and make a curve.	Sigue desde un punto blanco, la punta de la calle, y haz una curva.
+You do not place a junction: it is made when a street crosses another or ends in it. Before the click you see it in green if it comes out well and in red if it does not, with a mark where it fails.	El cruce no se pone: se arma solo cuando una calle cruza a otra o termina en ella. Antes del clic lo ves en verde si sale bien y en rojo si no, con una marca donde falla.
+It comes out badly when the angle is very sharp or another junction is too near. With two that are very near you are shown the ways to do them and you choose one.	Sale mal cuando el ángulo es muy cerrado o hay otro cruce demasiado cerca. Con dos muy juntos, te muestra las formas de hacerlos y eliges una.
+Inside the junction there are invisible lanes that join one street to the other. If one is missing, the AI never turns there.	Dentro del cruce hay carriles invisibles que unen una calle con la otra. Si falta uno, la IA nunca dobla ahí.
+Draw a street that crosses another one, and look at the colour before you click.	Dibuja una calle que cruce a otra y mira el color antes de hacer clic.
+Select the junction and give it traffic lights, or change its crossings, in the properties on the right.	Selecciona el cruce y ponle semáforos, o cámbiale las sendas peatonales, en las propiedades de la derecha.
+Open Map > Look over the junctions: it lists those that came out badly and puts them right.	Abre Mapa > Revisar cruces: te lista los que quedaron mal y los arregla.
+Moving and correcting	Mover y corregir
+With Move streets you hold a street and pull: it bends there. If you take a junction, it goes whole with all its streets, and the houses at the side go with them.	Con «Mover calles» mantienes una calle y tiras: se curva ahí. Si agarras un cruce, va entero con todas sus calles, y las casas del costado van con ellas.
+A right click on a street has almost everything else: straighten it, change its type, put a speed bump, cut it or turn it round.	El clic derecho en una calle tiene casi todo lo demás: enderezarla, cambiarle el tipo, poner un lomo de burro, cortarla o darla vuelta.
+Correct the streets before you put houses. It works afterwards too, but there is more to look over.	Corrige las calles antes de poner casas. Después también se puede, pero hay más para revisar.
+Turn on Move streets and pull a street or a junction.	Prende «Mover calles» y tira de una calle o de un cruce.
+Right click on a street > Shape > Straighten the whole street.	Clic derecho en una calle > Forma > Enderezar toda la calle.
+A whole zone, or along a line	Una zona entera, o a lo largo de una línea
+Streets of a zone draws the real streets of the part you mark, with their width and their direction, from OpenStreetMap. It needs the map to have its real place, and Internet.	«Calles de una zona» dibuja las calles reales de la parte que marques, con su ancho y su sentido, desde OpenStreetMap. Hace falta que el mapa tenga su lugar real, e Internet.
+For a bus map it is better along a line: you choose the line, which part of it and up to what distance on each side. The tiles that are missing are added.	Para un mapa de colectivos conviene a lo largo de una línea: eliges la línea, qué tramo y hasta qué distancia de cada lado. Los tiles que faltan se agregan.
+OpenStreetMap has mistakes. Go over the zone afterwards with the satellite picture: directions, avenues with a median and odd corners are what fails most.	OpenStreetMap tiene errores. Después repasa la zona con la foto satelital: los sentidos, las avenidas con boulevard y las esquinas raras son lo que más falla.
+Open Map > Streets of a zone, mark a few blocks and make them.	Abre Mapa > Calles de una zona, marca unas cuadras y ármalas.
+Look over the junctions of that zone.	Revisa los cruces de esa zona.
+2. Buildings	2. Edificios
+How a block is made	Cómo se arma una cuadra
+In our towns the houses stand one against the other, on the line where the footway ends. That is why what is seen from the bus is a wall of fronts, not loose houses.	En nuestros barrios las casas van pegadas una a la otra, sobre la línea donde termina la vereda. Por eso lo que se ve desde el colectivo es una pared de frentes, no casas sueltas.
+Buildings of a zone does it for you: it follows the footway, puts the corners with their cut or their point, and uses photographs of real fronts of Argentina.	«Edificios de una zona» lo hace por ti: sigue la vereda, arma las esquinas con su ochava o en punta, y usa fotos de frentes reales de Argentina.
+Do it when the streets are ready. If you make the zone again, what you changed by hand is kept.	Hazlo cuando las calles estén listas. Si vuelves a armar la zona, lo que cambiaste a mano se respeta.
+Open Map > Buildings of a zone, mark a block or two and make them.	Abre Mapa > Edificios de una zona, marca una o dos manzanas y ármalas.
+You choose what goes where	Tú eliges qué va en cada lugar
+In the same window you paint the map with a brush, or a whole block with one click: low houses, houses of two floors, shops, factories, flats, empty plots or nothing.	En la misma ventana pintas el mapa con un pincel, o una cuadra entera de un clic: casas bajas, casas de dos plantas, comercios, fábricas, edificios, baldíos o nada.
+A rule that nearly always works: shops on the avenues and near the station, low houses inside, factories and depots by the railway and the big roads. An empty plot now and then makes it real.	Una regla que casi siempre sirve: comercios en las avenidas y cerca de la estación, casas bajas adentro, fábricas y depósitos junto a la vía y las rutas. Un baldío cada tanto lo hace real.
+Paint an avenue with shops and the inside with houses, and make the zone again.	Pinta una avenida con comercios y el interior con casas, y vuelve a armar la zona.
+Right click on a building > Change the building for, and choose another.	Clic derecho en un edificio > Cambiar el edificio por, y elige otro.
+Signs, trees and everything else	Carteles, árboles y todo lo demás
+The Objects tool has everything you have installed. A click places it, R turns it.	La herramienta Objetos tiene todo lo que tienes instalado. Un clic lo pone, R lo gira.
+What makes a corner be recognised is not much: the sign with the names of the streets, the pole, a tree, the kiosk. Put your time into the stops and the corners where the bus waits.	Lo que hace que se reconozca una esquina no es tanto: el cartel con los nombres, el poste, un árbol, el kiosco. Dedícale tiempo a las paradas y a las esquinas donde el colectivo espera.
+Signs with your text makes the road signs of Argentina, and the signs of all the corners of a zone with their real streets and numbers.	«Carteles con tu texto» arma los carteles viales argentinos, y los de todas las esquinas de una zona con sus calles y alturas reales.
+Place an object: a tree, a bench, whatever you like.	Pon un objeto: un árbol, un banco, lo que quieras.
+Open Map > Signs with your text and put a sign.	Abre Mapa > Carteles con tu texto y pon un cartel.
+3. Stops, lines and timetables	3. Paradas, líneas y horarios
+The stops	Las paradas
+A stop goes at the kerb, on the side of the doors: the right one here. One for each direction. The bus serves it if it is within 15 metres of its lane.	La parada va junto al cordón, del lado de las puertas: aquí, el derecho. Una para cada sentido. El colectivo para si está a menos de 15 metros de su carril.
+The name is what the timetable and the screens use. Write it as people say it: Rivadavia and Nazca, Morón Station.	El nombre es el que usan el horario y las pantallas. Escríbelo como lo dice la gente: Rivadavia y Nazca, Estación Morón.
+GPS tracks to trace has the real lines of Buenos Aires with their stops, and puts them all at the side of the street with one button.	«Tracks GPS para calcar» tiene las líneas reales de Buenos Aires con sus paradas, y las pone todas al costado de la calle con un botón.
+With Game logic > Bus stops, put two stops on the same street, some blocks apart, and give them a name.	Con Lógica de juego > Paradas, pon dos paradas en la misma calle, a unas cuadras una de otra, y ponles nombre.
+Open Map > GPS tracks to trace and look at the track of a line you know.	Abre Mapa > Tracks GPS para calcar y mira el recorrido de una línea que conozcas.
+Where one starts	De dónde se sale
+A start point is where your bus appears when you enter the map. Put one at each end of the line and one in the depot, on the lane and facing the way it drives.	El punto de inicio es donde aparece tu colectivo al entrar al mapa. Pon uno en cada cabecera y otro en la terminal, sobre el carril y mirando para donde se maneja.
+With Game logic > Start points, put one before the first stop.	Con Lógica de juego > Puntos de inicio, pon uno antes de la primera parada.
+The line and its trips	La línea y sus viajes
+It is a chain. The line is the 236. A trip is one way of it with its stops in order: Morón to Laferrere. The way back is another trip.	Es una cadena. La línea es la 236. Un viaje es un sentido con sus paradas en orden: Morón a Laferrere. La vuelta es otro viaje.
+You click the stops in order and the way is found along the streets. If it says there is none, a street between two stops is not joined, or its direction is the other one.	Haces clic en las paradas en orden y el camino se busca solo por las calles. Si dice que no hay, alguna calle entre dos paradas no está unida o va para el otro lado.
+The destination on the bus's sign comes from the depot file (.hof). It is made in Transit > Depot files, and goes in each bus's folder.	El destino del cartel del colectivo sale del archivo de cochera (.hof). Se hace en Transporte público > Archivos de cochera, y va en la carpeta de cada colectivo.
+In Transit > Lines and timetable make a line and a trip, and click its stops.	En Transporte público > Líneas y horario crea una línea y un viaje, y haz clic en sus paradas.
+The timetable	El horario
+A tour is the day of one bus: it goes, rests, comes back. If a line has a departure every 10 minutes and the round takes an hour and a half, it needs 9 or 10 buses, and that many tours.	Un recorrido es el día de un coche: va, descansa, vuelve. Si la línea sale cada 10 minutos y la vuelta redonda dura una hora y media, hacen falta 9 o 10 coches, y esa cantidad de recorridos.
+In Tours and times you can put the real timetable, for 377 lines, or one bus every so many minutes. It works out how many buses are needed.	En «Recorridos y horas» puedes poner el horario real, de 377 líneas, o un coche cada tantos minutos. Calcula solo cuántos coches hacen falta.
+The tours you do not drive are driven by the AI, with buses from the depot. Without a depot the line is empty.	Los recorridos que no manejas tú los hace la IA, con colectivos de la cochera. Sin cochera, la línea queda vacía.
+In Tours and times put the real timetable or the one made for you.	En «Recorridos y horas» pon el horario real o el que se arma solo.
+Give the tours a depot with buses.	Dales a los recorridos una cochera con colectivos.
+Other lines go by too	También pasan otras líneas
+In a real avenue six or seven lines go by. Buses of the AI puts them for you: the lines that run through your map, with their stops and their real departures.	Por una avenida real pasan seis o siete líneas. «Colectivos de la IA» las pone por ti: las que pasan por tu mapa, con sus paradas y sus salidas reales.
+Every bus that is driven costs the computer a lot: the inside, the sounds, the scripts. That is why they go as a light copy: the same model outside, with black windows and nothing inside. Yours, the one you drive, stays whole.	Cada colectivo manejable le cuesta mucho a la computadora: el interior, los sonidos, los scripts. Por eso van en versión liviana: el mismo modelo por fuera, con vidrios negros y sin nada adentro. El tuyo, el que manejas, sigue completo.
+Open Map > Buses of the AI, choose a line and put it on the map.	Abre Mapa > Colectivos de la IA, elige una línea y ponla en el mapa.
+4. Checking, trying and publishing	4. Revisar, probar y publicar
+Checking the map	Revisar el mapa
+Check map looks for what goes wrong in the game: files that are missing, stops nobody reaches, trips without a way, junctions with a gap. Nearly all of it is put right with one click.	«Comprobar mapa» busca lo que va a fallar en el juego: archivos que faltan, paradas a las que nadie llega, viajes sin camino, cruces con un hueco. Casi todo se arregla con un clic.
+Do it before each test drive. What is red breaks something; what is yellow is worth a look.	Hazlo antes de cada prueba. Lo rojo rompe algo; lo amarillo conviene mirarlo.
+Run Map > Check map and leave no error.	Pasa Mapa > Comprobar mapa y no dejes ningún error.
+Trying the AI without leaving	Probar la IA sin salir
+The button beside the one that opens openOMSI makes cars, buses and people move here, on your streets. In a minute you see what in the game would take you half an hour: a car that stops for nothing, a turn nobody takes, a bus that leaves its lane.	El botón que está al lado del que abre openOMSI hace andar autos, colectivos y gente aquí mismo, por tus calles. En un minuto ves lo que en el juego te llevaría media hora: un auto que frena por nada, un giro que nadie toma, un colectivo que se sale del carril.
+If one stays still for long, the window says where. It is nearly always a junction with a lane that is not joined or two streets that give way to each other.	Si alguno se queda quieto mucho tiempo, la ventana te dice dónde. Casi siempre es un cruce con un carril sin unir, o dos calles que se ceden el paso entre ellas.
+Go to a junction and try the AI for a minute.	Ve a un cruce y prueba la IA un minuto.
+Driving it	Manejarlo
+Drive the whole line, both ways, before you publish. From the bus you see what from above you do not: a kerb that sticks out, a tree on the lane, a stop that cannot be reached.	Maneja la línea entera, ida y vuelta, antes de publicar. Desde el colectivo ves lo que desde arriba no: un cordón que sobresale, un árbol en el carril, una parada a la que no se llega.
+If it goes slowly, look at what you put many of: buildings with big textures and trees weigh most. In View > Tiles loaded at once you choose how much of the map the editor holds.	Si anda lento, mira qué pusiste en cantidad: lo que más pesa son los edificios con texturas grandes y los árboles. En Ver > Tiles cargados a la vez eliges cuánto mapa tiene abierto el editor.
+Start openOMSI with F5 and drive your line.	Abre openOMSI con F5 y maneja tu línea.
+Publishing it	Publicarlo
+File > Export map for sharing makes one package with the map and what it uses. Its readme file lists what comes from mods and what is needed of OMSI 2.	Archivo > Exportar mapa para compartir arma un paquete con el mapa y lo que usa. Su archivo «readme» lista lo que viene de mods y lo que hace falta de OMSI 2.
+What another person made is theirs: ask, or say where it is downloaded instead of putting it in. And write who made each thing: people who are named help again.	Lo que hizo otra persona es suyo: pide permiso, o pon de dónde se baja en vez de incluirlo. Y escribe quién hizo cada cosa: a quien lo nombran, vuelve a ayudar.
+Try the package in a clean installation, or ask a friend to, before you give it to everybody. In the text say the version, what it needs and what is not finished.	Prueba el paquete en una instalación limpia, o pídeselo a un amigo, antes de dárselo a todos. En el texto pon la versión, qué necesita y qué falta terminar.
+Export your map.	Exporta tu mapa.
+Try the package where your files are not.	Prueba el paquete donde no estén tus archivos.
+Tutorial of Open Agus	Tutorial de Open Agus
+The same that opens in Help > Tutorial, where each step is ticked by itself when you do it.	Es el mismo que se abre en Ayuda > Tutorial, donde cada paso se tilda solo cuando lo haces.
+Now you	Ahora tú
+Not found:	No se encontró:
+nothing of it could be read (its models may be locked)	no se pudo leer nada de él (puede que sus modelos estén bloqueados)
+nothing of it is seen from outside	no se ve nada de él desde afuera
+Buses of the AI…	Colectivos de la IA…
+Try the AI	Probar la IA
+Tutorial	Tutorial
+Reading the vehicles…	Leyendo los vehículos…
+Cars:	Autos:
+Buses:	Colectivos:
+People:	Personas:
+Go on	Seguir
+Cars and people	Autos y gente
+People on foot	Gente a pie
+The map has no lines yet: no buses. Put real ones with Map > Buses of the AI	El mapa todavía no tiene líneas: no hay colectivos. Pon los reales con Mapa > Colectivos de la IA
+The buses of the map's lines are not installed	Los colectivos de las líneas del mapa no están instalados
+Go along with one	Seguir a uno
+Nobody is stuck.	Nadie está trabado.
+Stuck:	Trabados:
+Vehicles of the map's lists that are not installed:	Vehículos de las listas del mapa que no están instalados:
+Nothing of this is saved in the map. After changing streets, start again.	Nada de esto se guarda en el mapa. Después de cambiar calles, empieza de nuevo.
+Start again	Empezar de nuevo
+Its own paint	Su pintura de fábrica
+The map needs its place on the Earth: set it in Map > Real place	El mapa necesita su lugar en la Tierra: ponlo en Mapa > Lugar real
+Real lines that run through your map: their track, their stops and their departures. The buses are the one that comes with Open Agus or any that you have installed.	Líneas reales que pasan por tu mapa: su recorrido, sus paradas y sus salidas. Los colectivos son el que viene con Open Agus o cualquiera que tengas instalado.
+1. The bus	1. El colectivo
+Choose a bus	Elige un colectivo
+Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126 and Empresa Línea 216), Juan Abramowitz (105).	Colectivo hecho por El Rishe (Riche). Skins: Lucas Aranda (110 y 582), Santino Giupponi (126 y Empresa Línea 216), Juan Abramowitz (105).
+Light copy	Versión liviana
+Its model as it is seen from outside, with black windows and without its inside, its scripts or its sounds. The bus installed is not touched.	El modelo tal como se ve por fuera, con vidrios negros y sin interior, scripts ni sonidos. El colectivo instalado no se toca.
+Whole, as it is installed	Completo, como está instalado
+With its inside, its lights and its sounds: every bus of the AI costs what the one you drive does	Con su interior, sus luces y sus sonidos: cada colectivo de la IA cuesta lo mismo que el que manejas
+Each line takes the paint that has its number, if the bus has one.	Cada línea toma la skin que tiene su número, si el colectivo la trae.
+2. The lines	2. Las líneas
+Number or company	Número o empresa
+None of the lines known runs through this map	Ninguna de las líneas conocidas pasa por este mapa
+The bus chosen above	El colectivo elegido arriba
+on the map already	ya está en el mapa
+Put the stops the map lacks	Poner las paradas que le faltan al mapa
+Where the real departures are not known, every	Donde no se conoce el horario real, cada
+Making the light copies of the buses…	Armando las copias livianas de los colectivos…
+Put them on the map	Ponerlos en el mapa
+ways:	sentidos:
+stops put:	paradas puestas:
+Not put:	Sin poner:
+The whole tutorial	El tutorial completo
+It is ticked by itself when you do it. You can tick it by hand too.	Se tilda solo cuando lo haces. También puedes tildarlo a mano.
+Previous	Anterior
+Carriageway	Calzada
+Lanes that join them	Carriles que las unen
+The line where the footway ends: all the fronts stand on it	La línea donde termina la vereda: ahí van todos los frentes
+Stop: at the kerb, on the side of the doors	Parada: junto al cordón, del lado de las puertas
+The other direction has its own	El otro sentido tiene la suya
+The one you drive: whole	El que manejas: completo
+The AI's: light	El de la IA: liviano
+The footway	Vereda

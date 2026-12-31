@@ -45,6 +45,7 @@ mod lidar;
 #[cfg(test)]
 mod light_bus;
 mod light_copy;
+mod lessons;
 mod ugarte;
 mod light_people;
 mod level_crossing;
@@ -212,6 +213,7 @@ mod sample;
 mod signal_kit;
 mod signal_maker;
 mod ui_guide;
+mod ui_lessons;
 mod ui_calendar;
 mod ui_collab;
 mod ui_chrono;

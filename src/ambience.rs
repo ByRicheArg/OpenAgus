@@ -239,7 +239,9 @@ mod tests {
         crate::editor::line236_tests::draw(&mut ed, &mut a, &pts);
         for _ in 0..200 { ed.tick(&mut a, 0.0, false); a.poll(); }
         let was = (ed.doc.as_ref().unwrap().timetable.lines.len(), crate::stops::all(ed.doc.as_ref().unwrap()).len());
-        let made = put(&mut ed, &mut a, &g, &Ask { ways: vec![w], bus: [(name(w), ("Vehicles\\x\\x.bus".to_string(), String::new()))].into(), stops: true, every: 12.0 });
+        // (the bus that comes with the program, in the line's own paint)
+        let bus = crate::ugarte::write(&a.roots().content, Some(5)).unwrap();
+        let made = put(&mut ed, &mut a, &g, &Ask { ways: vec![w], bus: [(name(w), (bus, String::new()))].into(), stops: true, every: 12.0 });
         println!("AMB {made:?}");
         assert_eq!(made.ways, 1, "{made:?}");
         let doc = ed.doc.as_ref().unwrap();
@@ -262,6 +264,26 @@ mod tests {
         }
         println!("AMB buses {most}, the furthest went {far:.0} m");
         assert!(most > 0 && far > 80.0);
+        assert!(r.vehicles().iter().all(|v| v.1.contains("UgarteIV_236")), "{:?}", r.vehicles());
+        if let Ok(out) = std::env::var("LOOK_OUT") {
+            r.want = 14;
+            for _ in 0..600 { r.tick(0.05, at); }
+            let mut to = None;
+            for (_, file, p, rot) in r.vehicles() {
+                if file.contains("UgarteIV") && to.is_none_or(|t: (glam::DVec3, f64)| (p - at).length() < (t.0 - at).length()) { to = Some((p, rot[0])) }
+                let k = crate::doc::tile_of(p.truncate());
+                let q = p - crate::doc::tile_origin(k).extend(0.0);
+                let doc = ed.doc.as_mut().unwrap();
+                let id = doc.new_id();
+                if let Some(t) = doc.tiles.get_mut(&k) { t.tile.objects.push(omsi_map::MapObject { file, id, pos: [q.x, q.y, q.z], rot, ..Default::default() }); t.touch_content(); }
+            }
+            let (p, h) = to.expect("a bus");
+            ed.set_tool(crate::editor::Tool::Select);
+            ed.select(None);
+            for (n, turn, far, pitch) in [("a", 150.0, 17.0, 12.0), ("b", 215.0, 17.0, 12.0), ("c", 20.0, 22.0, 18.0)] {
+                crate::editor::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/linea-{n}.png"), p + glam::DVec3::Z * 1.4, far, h + turn, pitch, 11.0);
+            }
+        }
         while ed.doc.as_ref().unwrap().timetable.lines.len() > was.0 { ed.undo() }
         assert_eq!(crate::stops::all(ed.doc.as_ref().unwrap()).len(), was.1, "one undo");
         let _ = std::fs::remove_dir_all(d);

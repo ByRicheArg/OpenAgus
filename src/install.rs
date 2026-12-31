@@ -67,6 +67,9 @@ pub struct Prefs {
     /// The Getting started guide does not open by itself for a new map.
     #[serde(default)]
     pub guide_off: bool,
+    /// The steps of the tutorial that were done.
+    #[serde(default)]
+    pub lessons: Vec<String>,
     /// Catalogue entries marked with a star (relative paths).
     #[serde(default)]
     pub favourites: Vec<String>,

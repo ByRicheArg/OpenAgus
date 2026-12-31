@@ -325,6 +325,7 @@ fn menus() -> Vec<Command> {
         cmd!(Icon::Camera, "Save a picture of the view", "Сохранить картинку вида", "screenshot скриншот", "F12", |_, _, a| a.push(Action::ViewPicture)),
         cmd!(Icon::Import, "Import the map's thumbnail", "Импорт картинки карты", "picture.jpg thumbnail превью", "", |_, _, a| a.push(Action::ImportMapPicture)),
         // Help
+        cmd!(Icon::School, "Tutorial", "Tutorial", "learn lessons course theory practice help aprender curso ayuda", "", |_, _, a| a.push(Action::Lessons)),
         cmd!(Icon::School, "Getting started", "С чего начать", "guide tutorial help учебник помощь", "", |_, _, a| a.push(Action::Guide)),
         cmd!(Icon::Keyboard, "Controls", "Управление", "keys mouse shortcuts клавиши мышь", "", |st, _, _| {
             st.help_open = true;

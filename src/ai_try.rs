@@ -554,6 +554,7 @@ fn tests_own(content: &std::path::Path, omsi: &std::path::Path, lines: &[String]
         out.extend(cars().iter().filter_map(|l| own(l, false)).filter(|v| seen.insert(v.0.clone())));
     }
     if !out.iter().any(|v| v.3.is_some()) {
-        out.extend(lines.iter().filter_map(|l| own(&Livery { line: l.chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(), ..Default::default() }, true)));
+        let names: Vec<String> = crate::ugarte::SKINS.iter().map(|s| s.1.to_string()).collect();
+        out.extend(lines.iter().filter_map(|l| { let f = crate::ugarte::write(content, crate::light_copy::paint_of(&names, l)).ok()?; Some((f.clone(), Arc::new(VehicleType::load_ai(omsi, &omsi_cfg::resolve_path(content, &f)).ok()?), 1.0, Some(String::new()))) }));
     }
 }

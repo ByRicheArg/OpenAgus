@@ -816,6 +816,7 @@ fn settings(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library,
             switch_row(ui, &mut ed.snap_roads, tr("Join other roads", "Join other roads"));
             if switch_row(ui, &mut ed.draw_guides, tr("White guides while drawing", "White guides while drawing")).changed() | switch_row(ui, &mut ed.snap_lines, tr("Line up with other roads", "Line up with other roads")).changed() { ed.replan = true }
             switch_row(ui, &mut ed.auto_junctions, tr("Make junctions where roads meet", "Делать перекрёстки, где дороги встречаются"));
+            switch_row(ui, &mut ed.show_ahead, tr("See the junction before the click", "See the junction before the click"));
             switch_row(ui, &mut ed.follow_ground, tr("Shape the ground under the road", "Подгонять землю под дорогу"));
             switch_row(ui, &mut ed.keep_drawing, tr("Go on from the end of the last one", "Go on from the end of the last one"));
             if tab != Tab::Bridges && switch_row(ui, &mut ed.parallel, tr("Parallel: a second road beside it", "Параллельно: вторая дорога рядом")).changed() { ed.replan = true }

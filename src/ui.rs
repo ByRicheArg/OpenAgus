@@ -134,6 +134,11 @@ pub enum Action {
     ZoneStreets,
     /// The window that deletes buildings, streets, trees... by kind.
     EraseKinds,
+    /// The window that looks the junctions over; the one with the ways to lay two close
+    /// together, for those here.
+    LookOver,
+    MoveStreets,
+    LayJunctions(glam::DVec2),
     /// The buildings of Argentina written into the content folder; and put where they
     /// stand.
     Landmarks { put: bool },

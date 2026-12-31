@@ -399,6 +399,7 @@ impl App {
             self.blocks.paint(&ctx, &self.ed, &self.cam, self.view);
             self.streets.paint(&ctx, &self.ed, &self.cam, self.view);
             self.erase.paint(&ctx, &self.ed, &self.cam, self.view);
+            self.crossings.paint(&ctx, &self.ed, &self.cam, self.view);
             self.facade.paint(&ctx, &self.ed, &self.cam, self.view);
             self.trace.paint(&ctx, &self.ed, self.geo.georef(), &self.cam, self.view);
             crate::ui_guides::paint(&ctx, &self.ed, &self.cam, self.view);
@@ -461,6 +462,12 @@ impl App {
                     self.blocks.toggle();
                 }
                 self.blocks.tick(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
+                self.crossings.window(&ctx, &mut self.ed, self.view);
+                self.crossings.tick(&ctx, &mut self.ed, self.assets.as_mut());
+                if let Some(p) = self.crossings.go_to.take() {
+                    self.cam.target = p;
+                    self.cam.distance = self.cam.distance.min(120.0);
+                }
                 self.erase.window(&ctx, &self.ed);
                 self.erase.tick(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), &self.lib);
                 if self.streets.open {

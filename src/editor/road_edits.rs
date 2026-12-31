@@ -722,6 +722,7 @@ impl Editor {
             } else if self.auto_junctions && !self.drawing_paths() && self.joins(assets) {
                 let start_mid = start.mid.map(|m| (m, start.pos));
                 let end_mid = end.and_then(|e| e.mid.map(|m| (m, e.pos)));
+                self.close_offer = self.close_ahead(assets);
                 self.adopt_beside(assets, made);
                 self.note_extras(assets);
                 let plates = self.own_plates();

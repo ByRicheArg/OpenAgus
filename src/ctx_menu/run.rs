@@ -57,6 +57,14 @@ pub fn run(d: &Do, t: Target, at: Option<DVec3>, r: &mut Run) {
         Do::Paste => r.actions.push(Action::PasteAt(at)),
         Do::Duplicate => r.actions.push(Action::Duplicate),
         Do::Delete => ed.delete_selected(),
+        Do::LookOver => r.actions.push(Action::LookOver),
+        Do::LayHere => if let Some(g) = at { r.actions.push(Action::LayJunctions(g.truncate())) },
+        Do::MoveStreets => if !ed.mover.on { r.actions.push(Action::MoveStreets) },
+        Do::StraightStreet => {
+            if let (Some(a), Some(Sel::Spline(k, id))) = (r.assets.as_deref_mut(), ed.selected) {
+                if !ed.straighten_street(a, k, id) { ed.error(tr("This street cannot be made straight", "This street cannot be made straight")) }
+            }
+        }
         Do::EraseKinds => r.actions.push(Action::EraseKinds),
         Do::SelectAll => r.actions.push(Action::SelectAll),
         Do::Deselect => ed.select(None),

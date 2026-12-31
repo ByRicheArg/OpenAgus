@@ -65,7 +65,12 @@ impl Editor {
         }
         match self.acts_as() {
             Tool::Select => {
-                if self.drag == Drag::None {
+                if self.mover.on {
+                    self.hover = None;
+                    self.hover_handle = None;
+                    self.hover_handle_of = None;
+                    self.hover_stack.clear();
+                } else if self.drag == Drag::None {
                     let found = self.handle_at_ray(assets, o, d);
                     self.hover_handle = found.map(|f| f.1);
                     self.hover_handle_of = found.map(|f| f.0);
@@ -165,6 +170,8 @@ impl Editor {
             self.plan_road(assets);
         }
         self.replan = false;
+        self.look_ahead(assets);
+        self.mover_tick(assets, held);
         if !held {
             match std::mem::replace(&mut self.drag, Drag::None) {
                 Drag::None => {}

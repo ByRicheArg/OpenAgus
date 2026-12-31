@@ -461,6 +461,12 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Road, tr("Streets of a zone…", "Streets of a zone…"), "", true) {
                     actions.push(Action::ZoneStreets);
                 }
+                if menu_item(ui, Icon::Move, tr("Move streets", "Move streets"), "", true) {
+                    actions.push(Action::MoveStreets);
+                }
+                if menu_item(ui, Icon::Junction, tr("Look over the junctions…", "Look over the junctions…"), "", true) {
+                    actions.push(Action::LookOver);
+                }
                 if menu_item(ui, Icon::Building, tr("Buildings of a zone…", "Здания участка…"), "", true) {
                     actions.push(Action::ZoneBuildings);
                 }

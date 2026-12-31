@@ -77,6 +77,10 @@ fn a_street_across_a_split_leaves_it_whole() {
                     // (the arm that leaves is one-way: no lane comes in from its end)
                     let wrong = r.loose > 0 || r.broken > 1 || r.over > 2.0 || r.gone > 4.0 || r.astray > 6.0 || r.spill > 20.0 || r.parts > 1;
                     println!("SPLIT {name}{}: {} plates ({} merged, {} broken), {} loose, {:.0} gone, {:.0} astray, {:.0} spill, {:.0} over, {} parts", if wrong { " WRONG" } else { "" }, r.plates, r.merged, r.broken, r.loose, r.gone, r.astray, r.spill, r.over, r.parts);
+                    // (and what looks junctions over finds nothing to say)
+                    let said: Vec<_> = ed.faults_near(&mut a, &[DVec2::new(200.0, 150.0), DVec2::new(250.0, 150.0)], 80.0).into_iter().filter(|f| f.what != Fault::Close).collect();
+                    if !said.is_empty() { println!("SAID {name}: {said:?}"); }
+                    let wrong = wrong || !said.is_empty();
                     if wrong { bad.push(name.clone()) }
                     if let (Ok(out), false) = (std::env::var("LOOK_OUT"), only.is_empty()) {
                         super::aim_tests::ready(&mut ed, &mut a);

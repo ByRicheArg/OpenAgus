@@ -770,6 +770,21 @@ pub struct Editor {
     pub road_type: Option<String>,
     road_start: Option<(Anchor, bool)>,
     road_plan: Option<(Vec<Seg>, f64, f64, Option<Anchor>)>,
+    /// How junctions close together are laid (while one is laid another way than usual).
+    /// "Move streets".
+    pub mover: Mover,
+    spread: Spread,
+    /// The lesser of two junctions there is moved off before they are made (place, reach).
+    move_first: Option<(DVec2, f64)>,
+    /// What the click that ends the road being drawn would make, and for which road.
+    ahead: Ahead,
+    /// Shown so, instead of circles alone (`Settings`).
+    pub show_ahead: bool,
+    /// A way to lay some junctions, shown over the map before it is chosen.
+    pub shown_junctions: Option<Rehearsal>,
+    /// Junctions close together were just made here: the ways to lay them may be offered.
+    pub close_offer: Option<DVec2>,
+    pub offer_close: bool,
     pub follow_ground: bool,
     /// The terrain brush keeps the ground from coming up through a road (off: it edits the
     /// ground under and beside roads as anywhere else).
@@ -1115,6 +1130,14 @@ impl Default for Editor {
             road_type: None,
             road_start: None,
             road_plan: None,
+            mover: Mover::default(),
+            spread: Spread::Auto,
+            move_first: None,
+            ahead: Default::default(),
+            show_ahead: true,
+            shown_junctions: None,
+            close_offer: None,
+            offer_close: true,
             follow_ground: true,
             keep_ground_under_roads: true,
             auto_junctions: true,
@@ -1667,6 +1690,7 @@ impl Editor {
     pub fn set_tool(&mut self, t: Tool) {
         if self.tool != t {
             self.cancel();
+            self.mover.on = false;
             // (replacing is over with the tool: roads are drawn when it is taken up again)
             if self.road_mode == RoadMode::Replace {
                 self.road_mode = RoadMode::Auto;
@@ -2155,6 +2179,11 @@ pub mod multi_tool;
 mod ring;
 mod road_edits;
 pub(crate) mod nodes;
+mod mover;
+mod rehearse;
+pub use mover::Mover;
+pub use rehearse::{Fault, Found, Lay, Rehearsal, Spread};
+use rehearse::Ahead;
 mod replan;
 pub mod guides;
 mod road_links;
@@ -2189,6 +2218,10 @@ mod aim_tests;
 mod together_tests;
 #[cfg(test)]
 mod split_tests;
+#[cfg(test)]
+mod rehearse_tests;
+#[cfg(test)]
+mod mover_tests;
 #[cfg(test)]
 mod tight_tests;
 #[cfg(test)]

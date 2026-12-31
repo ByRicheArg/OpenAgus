@@ -22,6 +22,7 @@ pub(crate) fn is_on(id: &str, st: &UiState, ed: &Editor) -> Option<bool> {
     let xform = |x: Xform| Some(ed.tool == Tool::Select && ed.xform == x);
     match id {
         "Select" => xform(Xform::Select),
+        "Move streets" => Some(ed.mover.on),
         "Move handles" => xform(Xform::Move),
         "Rotate handles" => xform(Xform::Rotate),
         "Scale handles" => xform(Xform::Scale),

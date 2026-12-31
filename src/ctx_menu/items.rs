@@ -92,6 +92,12 @@ pub enum Do {
     Duplicate,
     Delete,
     EraseKinds,
+    /// The window that looks over the junctions.
+    LookOver,
+    /// The way two junctions beside each other are laid.
+    LayHere,
+    MoveStreets,
+    StraightStreet,
     SelectAll,
     Deselect,
     GoTo,
@@ -201,6 +207,9 @@ impl Do {
             Do::Cut | Do::SplitHere => Icon::Cut,
             Do::Paste => Icon::Paste,
             Do::Duplicate => Icon::Duplicate,
+            Do::LookOver | Do::LayHere => Icon::Junction,
+            Do::MoveStreets => Icon::Move,
+            Do::StraightStreet => Icon::Straighten,
             Do::Delete | Do::EraseKinds | Do::TileRemove(_) => Icon::Delete,
             Do::SelectAll | Do::AlikeTile | Do::AlikeMap | Do::WholeRoad | Do::SameHeading => Icon::SelectAll,
             Do::Deselect => Icon::Deselect,
@@ -271,6 +280,10 @@ impl Do {
             Do::Paste => tr("Paste here", "Вставить сюда").into(),
             Do::Duplicate => tr("Duplicate", "Дублировать").into(),
             Do::Delete => tr("Delete", "Удалить").into(),
+            Do::LookOver => tr("Look over the junctions…", "Look over the junctions…").into(),
+            Do::LayHere => tr("Another way to lay this junction…", "Another way to lay this junction…").into(),
+            Do::MoveStreets => tr("Move streets", "Move streets").into(),
+            Do::StraightStreet => tr("The whole street straight", "The whole street straight").into(),
             Do::EraseKinds => tr("Delete by kind…", "Delete by kind…").into(),
             Do::SelectAll => tr("Select all", "Выделить всё").into(),
             Do::Deselect => tr("Deselect", "Снять выделение").into(),
@@ -389,6 +402,10 @@ impl Do {
             Do::Paste => tr("What was copied, put where the click was", "Скопированное ставится туда, где был клик"),
             Do::Duplicate => tr("A copy of the selection beside it", "Копия выделенного рядом с ним"),
             Do::Delete => tr("The selection taken off the map (Undo brings it back)", "Выделенное убирается с карты (отмена вернёт)"),
+            Do::LookOver => tr("Junctions that did not come out well are found, shown and put right", "Junctions that did not come out well are found, shown and put right"),
+            Do::LayHere => tr("One big one, two beside each other, or one moved off: seen before it is done", "One big one, two beside each other, or one moved off: seen before it is done"),
+            Do::MoveStreets => tr("Pull a street or a junction anywhere: it bends smoothly and what stands along it goes with it", "Pull a street or a junction anywhere: it bends smoothly and what stands along it goes with it"),
+            Do::StraightStreet => tr("From one junction to the next, the houses along it moved with it", "From one junction to the next, the houses along it moved with it"),
             Do::EraseKinds => tr("Buildings, streets, trees or everything, of a zone or of what is selected", "Buildings, streets, trees or everything, of a zone or of what is selected"),
             Do::SelectAll => tr("Everything on the map", "Всё на карте"),
             Do::Deselect => tr("Nothing selected", "Ничего не выделено"),
@@ -694,6 +711,7 @@ pub fn items(t: &Target, f: &Facts) -> Vec<Item> {
                         v.push(on(Do::MedianThrough(k, id), if f.assets { None } else { Some(tr("The models are not loaded yet", "Модели ещё не загружены")) }));
                     }
                     v.push(on(Do::JunctionsAgain, if f.assets { None } else { Some(tr("The models are not loaded yet", "Модели ещё не загружены")) }));
+                    v.push(on(Do::LayHere, if f.assets { None } else { Some(tr("The models are not loaded yet", "Модели ещё не загружены")) }));
                 }
             }
             if let Some(file) = &f.file {
@@ -741,13 +759,15 @@ pub fn items(t: &Target, f: &Facts) -> Vec<Item> {
                 tr("Shape", "Форма"),
                 Icon::Straighten,
                 tr("Straighten it, even its slope, lay it on the ground", "Выпрямить, выровнять уклон, положить на землю"),
-                vec![on(Do::Straighten, unless(!f.straight, tr("It is straight already", "Он уже прямой"))), ok(Do::EvenSlope), ok(Do::LayOnGround), ok(Do::CompleteTo), ok(Do::PolygonFromSplines), ok(Do::AiPathsObject)],
+                vec![ok(Do::StraightStreet), on(Do::Straighten, unless(!f.straight, tr("It is straight already", "Он уже прямой"))), ok(Do::EvenSlope), ok(Do::LayOnGround), ok(Do::CompleteTo), ok(Do::PolygonFromSplines), ok(Do::AiPathsObject)],
             ));
             v.push(Item::Sub(tr("Height and grade", "Высота и уклон"), Icon::Slope, tr("Heights, gradients, cant and headings at its two ends", "Высоты, уклоны, вираж и направления на двух концах"), vec![Item::Panel(Panel::Ends(k, id))]));
             v.push(Item::Sub(tr("Objects along it", "Объекты вдоль неё"), Icon::Fence, tr("Rows of lamps, posts or trees along the road", "Ряды фонарей, столбов или деревьев вдоль дороги"), vec![Item::Panel(Panel::Rows)]));
             let needs = if !f.assets { Some(tr("The models are not loaded yet", "Модели ещё не загружены")) } else { None };
+            v.push(ok(Do::MoveStreets));
             v.push(on(Do::JunctionHere, needs));
             v.push(on(Do::JunctionsAgain, needs));
+            v.push(on(Do::LayHere, needs));
             v.push(on(Do::BayHere, needs.or(unless(f.road_here, tr("Right-click on the road where the bay is to be", "Кликните правой кнопкой по дороге там, где нужен карман")))));
             if let Some(file) = &f.file {
                 v.push(ok(Do::SplineEditor(file.clone())));
@@ -813,6 +833,8 @@ pub fn items(t: &Target, f: &Facts) -> Vec<Item> {
             marks_block(&mut v, f);
             v.push(Item::Sep);
             v.push(ok(Do::SelectAll));
+            v.push(ok(Do::MoveStreets));
+            v.push(ok(Do::LookOver));
             v.push(ok(Do::EraseKinds));
         }
         Target::Beyond(_) => {

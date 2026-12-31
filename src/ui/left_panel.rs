@@ -396,6 +396,7 @@ pub(super) fn road_settings(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor
     if check(ui, &mut ed.snap_lines, tr("Line up with other roads", "Line up with other roads")).on_hover_text(tr("The cursor holds to the line of another road run on past its end, or square to it there (a thin dashed line). Ctrl: not now", "The cursor holds to the line of another road run on past its end, or square to it there (a thin dashed line). Ctrl: not now")).changed() { ed.replan = true }
     ui.label(RichText::new(tr("Hold Ctrl while drawing to join nothing. Cables, fences and footpaths never join roads or junctions.", "Удерживайте Ctrl при рисовании, чтобы ничего не присоединять. Кабели, заборы и тропы никогда не присоединяются к дорогам и перекрёсткам.")).small().color(pal().text_dim));
     check(ui, &mut ed.auto_junctions, tr("Make junctions where roads meet", "Делать перекрёстки, где дороги встречаются"));
+    check(ui, &mut ed.show_ahead, tr("See the junction before the click", "See the junction before the click")).on_hover_text(tr("While a street is drawn: green comes out well, red does not, with a mark where", "While a street is drawn: green comes out well, red does not, with a mark where"));
     ui.add_enabled_ui(ed.auto_junctions, |ui| {
         ui.indent("chamfers", |ui| {
             let mut on = ed.medians.chamfer > 0.0;

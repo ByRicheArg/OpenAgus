@@ -580,6 +580,17 @@ impl Editor {
                 }
                 // the junctions a click would make: green one by one, yellow those made one
                 if self.auto_junctions && !self.drawing_paths() && self.joins(assets) {
+                    // (once they are tried out they are shown as they will be; red where one
+                    // would not come out right)
+                    if let Some(r) = self.road_ahead().filter(|r| !r.plates.is_empty() || !r.faults.is_empty()) {
+                        let bad = r.faults.iter().any(|f| f.what != Fault::Close);
+                        for (rel, world, rot) in &r.plates {
+                            x.ghosts.push(Ghost { rel: rel.clone(), world: *world + DVec3::Z * 0.06, rot: *rot, tint: if bad { [1.0, 0.25, 0.2, 0.55] } else { [0.35, 0.95, 0.5, 0.45] } });
+                        }
+                        for f in r.faults.iter().filter(|f| f.what != Fault::Close) {
+                            disc(&mut x.overlay, cam, f.at + DVec3::Z * 0.6, dw * 4.0, [1.0, 0.15, 0.1, 0.9]);
+                        }
+                    }
                     for g in self.junctions_ahead(assets) {
                         // (paler among the white guides, whose angles stand on the same place)
                         let strong = if self.draw_guides && g.len() == 1 { 0.4 } else { 0.9 };
@@ -715,6 +726,12 @@ impl Editor {
             _ => {}
         }
         self.selection_extras(&mut x, cam, w, assets);
+        if let Some(r) = &self.shown_junctions {
+            for (rel, world, rot) in &r.plates {
+                x.ghosts.push(Ghost { rel: rel.clone(), world: *world + DVec3::Z * 0.08, rot: *rot, tint: [0.35, 0.95, 0.5, 0.6] });
+            }
+        }
+        self.mover_marks(&mut x.overlay, cam, w);
         x.resized = self.scale_preview.clone();
         x.resized.extend(self.view_marks.hidden.iter().filter(|s| !matches!(s, Sel::Spline(..))).map(|s| (*s, DVec3::ZERO)));
         self.hammer_extras(&mut x, cam, w);

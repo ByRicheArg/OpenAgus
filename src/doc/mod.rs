@@ -439,6 +439,28 @@ impl Document {
         }
     }
 
+    /// A copy of the tiles `keep` names alone, without their painting, to try things out on.
+    pub fn piece(&self, keep: impl Fn(TileKey) -> bool) -> Document {
+        let mut global = self.global.clone();
+        // (its new things must not take the IDCodes of what lies on the other tiles)
+        global.next_id_code = global.next_id_code.max(self.tiles.values().flat_map(|t| t.tile.objects.iter().map(|o| o.id).chain(t.tile.splines.iter().map(|s| s.id))).max().unwrap_or(0) + 1);
+        Document {
+            global,
+            tiles: self.tiles.iter().filter(|(k, _)| keep(**k)).map(|(k, t)| (*k, TileDoc { tile: t.tile.clone(), terrain: t.terrain.clone(), masks: vec![None; t.masks.len()], chrono: Vec::new(), water: t.water, terrain_rev: t.terrain_rev, mask_rev: t.mask_rev, content_rev: t.content_rev, dirty: t.dirty })).collect(),
+            order: self.order.clone(),
+            dir: self.dir.clone(),
+            source: self.source.clone(),
+            global_dirty: self.global_dirty,
+            fresh: self.fresh,
+            global_rev: self.global_rev,
+            timetable: Default::default(),
+            traffic: Default::default(),
+            descriptions: Default::default(),
+            groups: Vec::new(),
+            global_extra: Vec::new(),
+        }
+    }
+
     pub fn display_name(&self) -> &str {
         if self.global.friendly_name.trim().is_empty() {
             &self.global.name

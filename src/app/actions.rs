@@ -1610,6 +1610,9 @@ impl App {
                     None => {}
                 }
             }
+            Action::LookOver => self.crossings.toggle(&self.ed),
+            Action::MoveStreets => { let on = !self.ed.mover.on; self.ed.set_mover(on); }
+            Action::LayJunctions(at) => self.crossings.choose(at),
             Action::EraseKinds => {
                 self.erase.toggle(&self.ed);
                 if self.erase.open {

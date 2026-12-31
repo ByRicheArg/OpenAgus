@@ -272,6 +272,8 @@ fn menus() -> Vec<Command> {
         cmd!(Icon::Car, "Traffic and AI…", "Трафик и ИИ…", "cars density ailists depot машины плотность", "T", |_, _, a| a.push(Action::Traffic)),
         cmd!(Icon::Signpost, "Depot files (destinations)…", "Файлы депо (конечные)…", "hof destinations ibis routes terminus signs конечные указатели маршруты", "", |_, _, a| a.push(Action::Depots)),
         cmd!(Icon::Road, "Streets of a zone…", "Streets of a zone…", "osm openstreetmap satellite measure width roads calles zona satelital medir", "", |_, _, a| a.push(Action::ZoneStreets)),
+        cmd!(Icon::Move, "Move streets", "Move streets", "move it drag bend street road junction curve mover calles cruces curva arrastrar", "", |_, _, a| a.push(Action::MoveStreets)),
+        cmd!(Icon::Junction, "Look over the junctions…", "Look over the junctions…", "check crossings fix repair faults revisar cruces arreglar esquinas", "", |_, _, a| a.push(Action::LookOver)),
         cmd!(Icon::Building, "Buildings of a zone…", "Здания участка…", "houses overture open buildings rectangle selection footprints дома контуры прямоугольник", "", |_, _, a| a.push(Action::ZoneBuildings)),
         cmd!(Icon::Building, "Buildings of a block…", "Buildings of a block…", "block manzana fill houses towers flats caballito edificios", "", |_, _, a| a.push(Action::ZoneBlocks)),
         cmd!(Icon::Satellite, "Real place: satellite, terrain, OSM…", "Реальное место: спутник, рельеф, OSM…", "imagery aerial photo heights place world спутник снимок высоты место", "I", |_, _, a| a.push(Action::Geo)),

@@ -168,7 +168,7 @@ pub(super) const BAR: f32 = 58.0;
 /// The bar at the foot: every tool, and what is not a tool at its right end.
 pub(super) fn bar(ctx: &egui::Context, view: egui::Rect, st: &mut UiState, ed: &mut Editor, right: f32) -> egui::Rect {
     let room = view.width() - right - GAP * 2.0;
-    let extra = 4.0 * 46.0 + 14.0;
+    let extra = 5.0 * 46.0 + 14.0;
     let each = ((room - extra - 20.0) / Tool::ALL.len() as f32).clamp(40.0, 112.0);
     let named = each > 78.0;
     let width = each * Tool::ALL.len() as f32 + extra + 20.0;
@@ -195,6 +195,7 @@ pub(super) fn bar(ctx: &egui::Context, view: egui::Rect, st: &mut UiState, ed: &
                 x += 46.0;
                 key(ui, r, ui.id().with(("dock more", i)), icon, tip, on, false).on_hover_text(tip).clicked()
             };
+            if small(ui, 4, Icon::Move, ed.mover.on, tr("Move streets: pull a street or a junction anywhere", "Move streets: pull a street or a junction anywhere")) { let on = !ed.mover.on; ed.set_mover(on) }
             if small(ui, 0, Icon::Layers, st.dock.list, tr("Everything on the map, grouped by the folders its files lie in", "Всё, что есть на карте, по папкам файлов")) { st.dock.list = !st.dock.list }
             if small(ui, 1, Icon::Assets, st.assets.open, tr("Assets", "Ассеты")) { st.assets.open = !st.assets.open }
             if small(ui, 2, Icon::Tune, st.dock.sides, tr("The properties of the map and of what is selected, at the right of the window", "The properties of the map and of what is selected, at the right of the window")) { st.dock.sides = !st.dock.sides }

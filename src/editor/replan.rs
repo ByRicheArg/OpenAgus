@@ -12,6 +12,9 @@ const SHARP: f64 = 30.0;
 /// Two junctions with less road than this between them are made one (m).
 const BETWEEN: f64 = 4.0;
 
+/// The road there is to be between two junctions moved apart (m): a car waits in it.
+const ROOM: f64 = 12.0;
+
 /// How much more room than its roads' ends show a junction already made takes, whose roads end
 /// `wide` metres from it: one laid closer to a wide one (a split) would have to be folded into
 /// it, whatever its shape.
@@ -21,21 +24,21 @@ fn beside(wide: f64) -> f64 {
 
 /// A road end to end: its pieces in order (and whether each runs the way of the whole), points
 /// along it.
-struct Street {
-    pieces: Vec<(TileKey, i64, bool)>,
-    closed: bool,
-    pts: Vec<(DVec2, f64)>,
-    len: f64,
-    half: f64,
-    z: Vec<(f64, f64)>,
+pub(super) struct Street {
+    pub pieces: Vec<(TileKey, i64, bool)>,
+    pub closed: bool,
+    pub pts: Vec<(DVec2, f64)>,
+    pub len: f64,
+    pub half: f64,
+    pub z: Vec<(f64, f64)>,
 }
 
 impl Street {
-    fn nearest(&self, p: DVec2) -> (f64, f64) {
+    pub fn nearest(&self, p: DVec2) -> (f64, f64) {
         self.pts.windows(2).map(|w| { let d = w[1].0 - w[0].0; let t = ((p - w[0].0).dot(d) / d.length_squared().max(1e-12)).clamp(0.0, 1.0); ((p - w[0].0 - d * t).length(), w[0].1 + (w[1].1 - w[0].1) * t) }).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((f64::MAX, 0.0))
     }
 
-    fn at(&self, s: f64) -> (DVec2, DVec2) {
+    pub fn at(&self, s: f64) -> (DVec2, DVec2) {
         let s = if self.closed { s.rem_euclid(self.len) } else { s.clamp(0.0, self.len) };
         let i = self.pts.partition_point(|p| p.1 < s).clamp(1, self.pts.len() - 1);
         let (a, b) = (self.pts[i - 1], self.pts[i]);
@@ -43,7 +46,7 @@ impl Street {
         (a.0 + (b.0 - a.0) * t, (b.0 - a.0).normalize_or_zero())
     }
 
-    fn height(&self, s: f64) -> f64 {
+    pub fn height(&self, s: f64) -> f64 {
         let i = self.z.partition_point(|p| p.0 < s).clamp(1, self.z.len() - 1);
         let (a, b) = (self.z[i - 1], self.z[i]);
         a.1 + (b.1 - a.1) * ((s - a.0) / (b.0 - a.0).max(1e-9)).clamp(0.0, 1.0)
@@ -60,9 +63,9 @@ struct Meet {
     need: f64,
 }
 
-type Side = (TileKey, i64, bool);
+pub(super) type Side = (TileKey, i64, bool);
 
-fn other_end(doc: &Document, s: Side) -> Option<Side> {
+pub(super) fn other_end(doc: &Document, s: Side) -> Option<Side> {
     // (the piece beyond the far end of `s`, entered at the end that lies there)
     let sp = doc.spline(s.0, s.1)?;
     let next = if s.2 { sp.prev_id } else { sp.next_id };
@@ -70,7 +73,7 @@ fn other_end(doc: &Document, s: Side) -> Option<Side> {
     Some((k, n.id, n.next_id == s.1))
 }
 
-fn walk(doc: &Document, from: Side, mut dist: f64) -> Option<(TileKey, i64, f64, bool)> {
+pub(super) fn walk(doc: &Document, from: Side, mut dist: f64) -> Option<(TileKey, i64, f64, bool)> {
     let mut cur = from;
     for _ in 0..500 {
         let len = doc.spline(cur.0, cur.1)?.length;
@@ -88,7 +91,7 @@ fn walk(doc: &Document, from: Side, mut dist: f64) -> Option<(TileKey, i64, f64,
 }
 
 impl Editor {
-    fn street_of(&self, assets: &mut Assets, k: TileKey, id: i64) -> Option<Street> {
+    pub(super) fn street_of(&self, assets: &mut Assets, k: TileKey, id: i64) -> Option<Street> {
         let doc = self.doc.as_ref()?;
         // back to its start
         let mut cur: Side = (k, id, true);
@@ -138,7 +141,7 @@ impl Editor {
     }
 
     /// The roads that come within `reach` of any of the places.
-    fn streets_near(&self, assets: &mut Assets, places: &[DVec2], reach: f64) -> Vec<Street> {
+    pub(super) fn streets_near(&self, assets: &mut Assets, places: &[DVec2], reach: f64) -> Vec<Street> {
         let Some(doc) = self.doc.as_ref() else { return Vec::new() };
         let mut seen: std::collections::HashSet<i64> = Default::default();
         let mut found = Vec::new();
@@ -167,6 +170,17 @@ impl Editor {
             }
         }
         out
+    }
+
+    /// Where these roads cross or meet within `reach` of the places and no junction joins them
+    /// (an author's own left out): the place and its height.
+    pub(super) fn unjoined(&self, assets: &mut Assets, streets: &[Street], places: &[DVec2], reach: f64) -> Vec<(DVec2, f64)> {
+        let found = self.meets(streets, places, reach);
+        if found.is_empty() {
+            return Vec::new();
+        }
+        let keep = self.authors_places(assets);
+        found.into_iter().filter(|m| !aj_kept(&keep, m.p)).filter_map(|m| m.on.first().map(|o| (m.p, streets[o.0].height(o.1)))).collect()
     }
 
     /// The meetings of these roads within `reach` of the places.
@@ -428,7 +442,10 @@ impl Editor {
                 let a = meets[group[i]].clone();
                 for (j, b) in meets.iter().enumerate() {
                     let stuck = glue.iter().any(|g| ((g.0 - a.p).length() < 2.0 && (g.1 - b.p).length() < g.2) || ((g.1 - a.p).length() < g.2 && (g.0 - b.p).length() < 2.0));
-                    if !group.contains(&j) && (stuck || (a.p - b.p).length() < a.need + b.need + BETWEEN) {
+                    // (asked for one: as far as the next street; asked for each by itself: only
+                    // where one would lie on the other, or roads run into one another)
+                    let room = a.need + b.need + match self.spread { Spread::Auto => BETWEEN, Spread::One => 30.0, Spread::Apart if a.angle >= SHARP && b.angle >= SHARP => -1.0, Spread::Apart => 0.0 };
+                    if !group.contains(&j) && (stuck || (a.p - b.p).length() < room) {
                         group.push(j);
                     }
                 }
@@ -898,6 +915,9 @@ impl Editor {
         }
         self.aj_keep = Some(keep);
         self.aj_area = Some((at, r));
+        if let Some((at, r)) = self.move_first.take() {
+            self.move_meeting_off(assets, at, r);
+        }
         let made = self.join_together(assets, &places, 18.0);
         self.aj_keep = None;
         self.aj_area = None;
@@ -907,6 +927,95 @@ impl Editor {
         self.give_extras(assets);
         self.finish_step();
         made
+    }
+
+    /// Of the two meetings on one street closest to each other round `at`, the lesser moved
+    /// along that street until both have room, with a car's length and more between them: its
+    /// other roads bent there. Inside an open history step, no junction there yet.
+    fn move_meeting_off(&mut self, assets: &mut Assets, at: DVec2, r: f64) -> bool {
+        let streets = self.streets_near(assets, &[at], r + 100.0);
+        let meets = self.meets(&streets, &[at], r);
+        // (how much runs through a meeting: its ways, then how wide they are)
+        let size = |m: &Meet, but: usize| m.on.iter().filter(|o| o.0 != but).map(|o| { let st = &streets[o.0]; st.half * if st.closed || (o.1 > 3.0 && st.len - o.1 > 3.0) { 2.0 } else { 1.0 } }).sum::<f64>();
+        let mut best: Option<(f64, &Meet, usize, f64, f64)> = None;
+        for a in &meets {
+            for b in &meets {
+                for (i, sa) in &a.on {
+                    let Some((_, sb)) = b.on.iter().find(|o| o.0 == *i) else { continue };
+                    let d = (sb - sa).abs();
+                    // (b is the one to go: no bigger than a)
+                    if d < 0.5 || streets[*i].closed || size(b, *i) > size(a, *i) + 0.01 {
+                        continue;
+                    }
+                    let lack = a.need + b.need + ROOM - d;
+                    if lack > 3.0 && best.is_none_or(|x| d < x.0) {
+                        best = Some((d, b, *i, *sb, (sb - sa).signum() * lack));
+                    }
+                }
+            }
+        }
+        log::debug!("of the meetings {:?} the one to move: {:?}", meets.iter().map(|m| (m.p.round(), &m.on, m.need)).collect::<Vec<_>>(), best.as_ref().map(|b| (b.1.p.round(), b.2, b.3, b.4)));
+        let Some((_, m, main, s, by)) = best else { return false };
+        let (st, to) = (&streets[main], s + by);
+        // (not past the street's own end)
+        if to < 8.0 || to > st.len - 8.0 {
+            return false;
+        }
+        let (p, _) = st.at(to);
+        let z = st.height(to);
+        // (its other roads run straight through the junction, and bend beyond it)
+        let stub = m.need + 2.0;
+        let reach = stub + (by.abs() * 2.8).max(32.0);
+        let mut moved = false;
+        let turned: Vec<(usize, f64)> = m.on.iter().filter(|o| o.0 != main).copied().collect();
+        // (one that has not the length to bend: no room to move it)
+        if turned.iter().any(|(i, s)| { let o = &streets[*i]; let sides = [*s, o.len - s]; o.closed || sides.iter().any(|d| *d > 3.0 && *d < stub + 10.0) || sides.iter().all(|d| *d <= 3.0) }) {
+            return false;
+        }
+        for (i, s) in turned {
+            let o = &streets[i];
+            let first = (o.pieces[0].0, o.pieces[0].1, !o.pieces[0].2);
+            let (_, d) = o.at(s);
+            let Some(doc) = self.doc.as_mut() else { return false };
+            let Some((k0, id0, _, back)) = walk(doc, first, s) else { continue };
+            let Some(of) = doc.spline(k0, id0).cloned() else { continue };
+            // (cut on either side, as far off as it has the length; what lies between goes)
+            let (lo, hi) = ((s > 3.0).then(|| s - reach.min(s - 1.0)), (o.len - s > 3.0).then(|| s + reach.min(o.len - s - 1.0)));
+            let after = hi.and_then(|h| walk(doc, first, h)).map(|w| (w.3, doc.cut_at(w.0, w.1, w.2)));
+            let before = lo.and_then(|l| walk(doc, first, l)).map(|w| (w.3, doc.cut_at(w.0, w.1, w.2)));
+            // (in the street's own way: the side before the cut, the one after)
+            let turn = |(back, (a, b)): (bool, (Option<Side>, Option<Side>))| if back { (b, a) } else { (a, b) };
+            let (far_lo, mid) = before.map(turn).unwrap_or((None, Some(first)));
+            let far_hi = after.map(turn).and_then(|t| t.1);
+            let mut cur = mid;
+            while let Some(c) = cur {
+                cur = other_end(doc, c);
+                doc.delete_spline(c.0, c.1);
+            }
+            let a = p - if lo.is_some() { d * stub } else { DVec2::ZERO };
+            let b = p + if hi.is_some() { d * stub } else { DVec2::ZERO };
+            let (from, heading) = if back { (b, roads::heading_of(-d)) } else { (a, roads::heading_of(d)) };
+            let k = tile_of(from);
+            if !doc.tiles.contains_key(&k) {
+                return false;
+            }
+            let id = doc.new_id();
+            let q = from - tile_origin(k);
+            let piece = MapSpline { file: of.file.clone(), id, pos: [q.x, q.y, z], heading, length: a.distance(b), delta_h: Some(0.0), is_h: true, mirror: of.mirror, ..Default::default() };
+            if let Some(t) = doc.tiles.get_mut(&k) {
+                t.tile.splines.push(piece);
+                t.touch_content();
+            }
+            for (far, at_end) in [(far_lo, back), (far_hi, !back)] {
+                let Some(f) = far else { continue };
+                let arm = |s: Side| crate::junction::Arm { key: s.0, id: s.1, at_end: s.2 };
+                // (laid the way the road runs)
+                let (x, y) = if at_end { (arm((k, id, true)), arm(f)) } else { (arm(f), arm((k, id, false))) };
+                join_arms(doc, &x, &y);
+            }
+            moved = true;
+        }
+        moved
     }
 
     /// The junctions the road being drawn would make, for the guide shown before the click: each
@@ -1135,7 +1244,7 @@ fn me_near(line: &[(DVec2, f64)], p: DVec2) -> f64 {
 }
 
 /// A junction's road laid on the map again, joined to the roads that went on from it.
-fn lay_line(doc: &mut Document, l: &merged::Line, on: [Option<Side>; 2]) {
+pub(super) fn lay_line(doc: &mut Document, l: &merged::Line, on: [Option<Side>; 2]) {
     let total = roads::total_length(&l.segs).max(0.01);
     let ids: Vec<i64> = l.segs.iter().map(|_| doc.new_id()).collect();
     let mut at = 0.0;

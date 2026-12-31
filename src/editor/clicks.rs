@@ -204,6 +204,7 @@ impl Editor {
             return;
         }
         match self.acts_as() {
+            Tool::Select if self.mover.on => { self.mover_press(assets); }
             Tool::Select => self.select_press(shift),
             Tool::Terrain if self.tool == Tool::Terrain && self.terrain_x.picking_height => self.pick_height_click(),
             Tool::Terrain if self.tool == Tool::Terrain && self.terrain_mode == TerrainMode::Stamp => {

@@ -166,6 +166,7 @@ pub struct App {
     blocks: crate::ui_blocks::BlocksUi,
     streets: crate::ui_streets::StreetsUi,
     erase: crate::ui_erase::EraseUi,
+    crossings: crate::ui_crossings::CrossingsUi,
     /// Photos on a building's walls.
     facade: crate::ui_facade::FacadeUi,
     /// Map > GPS tracks to trace.
@@ -308,6 +309,7 @@ impl App {
             blocks: Default::default(),
             streets: Default::default(),
             erase: Default::default(),
+            crossings: Default::default(),
             facade: Default::default(),
             trace: Default::default(),
             importer: Default::default(),

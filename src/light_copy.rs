@@ -116,7 +116,7 @@ impl Light {
                 }));
             }
         }
-        let idx = meshopt::simplify_with_attributes_and_locks_decoder(&idx, &places, &looks, &[0.5, 0.5], 8, &vec![false; places.len()], most * 3, off, meshopt::SimplifyOptions::ErrorAbsolute | meshopt::SimplifyOptions::Prune | meshopt::SimplifyOptions::Permissive, None);
+        let idx = meshopt::simplify_with_attributes_and_locks_decoder(&idx, &places, &looks, &[0.5, 0.5], 8, &vec![false; places.len()], (most * 3).min(idx.len()), off, meshopt::SimplifyOptions::ErrorAbsolute | meshopt::SimplifyOptions::Prune | meshopt::SimplifyOptions::Permissive, None);
         let mut out = Mesh::default();
         let mut whole: HashMap<[i32; 3], u32> = HashMap::new();
         for t in idx.chunks_exact(3) {

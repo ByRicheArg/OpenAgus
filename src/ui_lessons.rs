@@ -21,7 +21,7 @@ pub struct LessonsUi {
     /// What the map had when this lesson was opened, and the changes made since.
     base: Option<State>,
     made: HashSet<String>,
-    steps: usize,
+    steps: u64,
 }
 
 /// What the application knows and the map does not say.
@@ -50,9 +50,9 @@ impl LessonsUi {
         if self.base.is_none() {
             self.base = Some(state.clone());
             self.made.clear();
-            self.steps = ed.history.undo_len();
+            self.steps = ed.history.count();
         }
-        if let Some(l) = ed.history.undo_label() && ed.history.undo_len() != self.steps {
+        if let Some(l) = ed.history.undo_label() && ed.history.count() != self.steps {
             self.made.insert(l.to_string());
         }
         let base = self.base.clone().unwrap_or_default();

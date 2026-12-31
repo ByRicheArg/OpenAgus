@@ -1,10 +1,9 @@
 //! "Try the AI": the map's cars, buses and people moving in the view (see [`crate::ai_try`]),
 //! with a small window over them: how many, how fast, one to go along with, and those stuck.
 
-use std::collections::HashSet;
 
 use egui::RichText;
-use glam::{DVec2, DVec3};
+use glam::DVec3;
 
 use crate::ai_try::{AiTry, REACH};
 use crate::camera::Camera;
@@ -188,6 +187,8 @@ impl AiTryUi {
 mod tests {
     use super::*;
     use crate::doc::tile_origin;
+    use glam::DVec2;
+    use std::collections::HashSet;
 
     /// The AI on streets the street maker laid: it drives, waits at the crossings and nobody
     /// ends up stuck or off his lane; people walk. (`LOOK_OUT=dir`: seen too.)

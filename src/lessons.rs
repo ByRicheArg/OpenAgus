@@ -199,17 +199,19 @@ pub fn all() -> Vec<Block> {
     ]
 }
 
-/// The tutorial as a page (`docs/TUTORIAL_ES.md`).
+/// The tutorial as a page in Spanish (`docs/TUTORIAL_ES.md`), whatever the program speaks.
 #[cfg(test)]
 pub fn page() -> String {
-    let mut out = format!("# {}\n\n{}\n", tr("Tutorial of Open Agus", "Tutorial of Open Agus"), tr("The same that opens in Help > Tutorial, where each step is ticked by itself when you do it.", "The same that opens in Help > Tutorial, where each step is ticked by itself when you do it."));
+    let es = crate::i18n::table(crate::i18n::from_code("es"));
+    let t = |s: &'static str| es.get(s).copied().unwrap_or(s);
+    let mut out = format!("# {}\n\n{}\n", t(tr("Tutorial of Open Agus", "Tutorial of Open Agus")), t(tr("The same that opens in Help > Tutorial, where each step is ticked by itself when you do it.", "The same that opens in Help > Tutorial, where each step is ticked by itself when you do it.")));
     for b in all() {
-        out += &format!("\n## {}\n", b.title);
+        out += &format!("\n## {}\n", t(b.title));
         for l in b.lessons {
-            out += &format!("\n### {}\n\n", l.title);
-            for t in l.theory { out += &format!("{t}\n\n") }
-            out += &format!("**{}**\n\n", tr("Now you", "Now you"));
-            for s in l.steps { out += &format!("- [ ] {}\n", s.text) }
+            out += &format!("\n### {}\n\n", t(l.title));
+            for p in l.theory { out += &format!("{}\n\n", t(p)) }
+            out += &format!("**{}**\n\n", t(tr("Now you", "Now you")));
+            for s in l.steps { out += &format!("- [ ] {}\n", t(s.text)) }
         }
     }
     out
@@ -223,7 +225,6 @@ mod tests {
     /// page in Spanish is this one (`WRITE_PAGE=1` writes it).
     #[test]
     fn the_page_is_the_window() {
-        crate::i18n::set(crate::i18n::from_code("es"));
         let mut ids = std::collections::HashSet::new();
         for b in all() { for l in b.lessons { assert!(ids.insert(l.id) && !l.theory.is_empty() && !l.steps.is_empty(), "{}", l.id) } }
         let to = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/TUTORIAL_ES.md");

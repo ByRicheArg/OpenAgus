@@ -23,6 +23,9 @@ export const IMG = {
   cementerio: cap("0.9.3", "04-cementerio"),
   dos: cap("0.8.6", "01-dos-pantallas"),
   ventana: cap("0.9.5", "01-multijugador"),
+  linea: cap("0.9.18", "01-linea-236"),
+  tutorial: cap("0.9.18", "05-tutorial"),
+  skins: cap("0.9.18", "02-skins"),
 };
 
 export const es = {
@@ -66,6 +69,12 @@ export const es = {
       p: ["Pasos a nivel con barrera, campana y laberinto para los peatones. Boulevares con la parada en el medio. Refugios de provincia, paradores de Metrobus, lomos de burro, calles de tierra y postes con cables."],
       big: ["barrera", "Paso a nivel con garita y barandas"],
       pair: [["boulevard", "Boulevard ancho con parada"], ["postes", "Postes de luz y de cables"]],
+    },
+    {
+      id: "colectivos", h: "Las líneas de verdad, andando",
+      p: ["Elegís qué líneas pasan por tu mapa y el editor las pone con su recorrido, sus paradas y sus horarios reales. Viene con el Ugarte Europeo IV de Riche en varias líneas, y también usa los colectivos que tengas instalados.", "Con un botón ves andar autos, colectivos y gente sin salir del editor."],
+      big: ["linea", "La 236 haciendo su recorrido"],
+      pair: [["skins", "Las skins que trae el Ugarte"], ["tutorial", "El tutorial, con práctica en tu mapa"]],
     },
     {
       id: "moron", h: "Morón ya está adentro",
@@ -147,6 +156,12 @@ export const en = {
       p: ["Level crossings with barriers, a bell and a pedestrian maze. Boulevards with the stop in the middle. Provincial bus shelters, Metrobus stations, speed bumps, dirt roads and poles with wires."],
       big: ["barrera", "A level crossing with its hut and railings"],
       pair: [["boulevard", "A wide boulevard with a stop"], ["postes", "Street lights and utility poles"]],
+    },
+    {
+      id: "colectivos", h: "Real bus lines, running",
+      p: ["Choose which lines run through your map and the editor adds them with their real route, stops and timetable. It comes with Riche's Ugarte Europeo IV in several liveries, and it can use the buses you have installed.", "One button sets cars, buses and people moving without leaving the editor."],
+      big: ["linea", "Line 236 on its route"],
+      pair: [["skins", "The liveries the Ugarte comes in"], ["tutorial", "The tutorial, with practice on your own map"]],
     },
     {
       id: "moron", h: "Morón is already inside",

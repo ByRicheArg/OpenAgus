@@ -1,0 +1,5 @@
+01-linea-236.jpg	La 236 haciendo su recorrido, con el Ugarte que viene con el programa
+02-skins.jpg	Las skins de la 236, 110, 124, 126, 582 y 105. También trae la 166 y la 504
+03-colectivos-de-la-ia.jpg	«Colectivos de la IA»: elegís las líneas que pasan por tu mapa
+04-probar-la-ia.jpg	Probar la IA dentro del editor: autos y gente por las calles
+05-tutorial.jpg	El tutorial: una explicación corta y algo para hacer en tu mapa

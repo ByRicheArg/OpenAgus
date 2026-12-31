@@ -4,6 +4,32 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.18 - 2026-12-31
+
+### Nuevo: colectivos de la IA con líneas reales
+- **Mapa → «Colectivos de la IA…»:** te lista las líneas reales que pasan por tu mapa. Elegís cuáles y las pone con su recorrido, sus paradas y sus horarios. Se deshace de una vez.
+- **Viene con un colectivo adentro: el Ugarte Europeo IV OH1618.** Trae las skins de la 105, 110, 124, 126, 166, 236, 504 y 582, y el blanco. Cada línea agarra sola la que tiene su número.
+- **También sirve cualquier colectivo que tengas instalado.** Hace una copia liviana: el modelo de afuera queda como está, con los vidrios negros y sin el interior, los scripts ni los sonidos. El tuyo no se toca.
+- **Si preferís, van completos,** tal como están instalados.
+
+### Nuevo: probar la IA sin salir del editor
+- **Un botón al lado del de openOMSI:** andan autos, colectivos y gente por tus calles, ahí mismo.
+- **Si algo se traba, te dice dónde** y te lleva. También podés seguir a un vehículo.
+- Nada de eso se guarda en el mapa.
+
+### Nuevo: tutorial completo
+- **Ayuda → «Tutorial»:** 17 lecciones en cuatro partes: calles y cruces, edificios, paradas con líneas y horarios, y revisar, probar y publicar.
+- **Cada una tiene una explicación corta y algo para hacer en tu mapa.** Los pasos se tildan solos cuando los hacés, y queda guardado por dónde ibas.
+- También se puede leer [en la web](https://github.com/ByRicheArg/OpenAgus/blob/main/docs/TUTORIAL_ES.md).
+
+### Arreglado
+- **Dos calles paralelas muy pegadas ya no se borran en el cruce,** por [augustt0](https://github.com/augustt0). Antes el cruce se estiraba y se comía un pedazo de una.
+
+### Créditos del colectivo
+- **Modelo 3D:** El Rishe (Riche). **Exportado a OMSI, algunas texturas y sistemas:** Lucas Aranda.
+- **Skins:** Lucas Aranda (110 y 582), Santino Giupponi (126 y Empresa Línea 216), Juan Abramowitz (105).
+- Está prohibido convertirlo a otros simuladores (PBSU).
+
 ## 0.9.17 - 2026-12-31
 
 ### Nuevo: mover calles

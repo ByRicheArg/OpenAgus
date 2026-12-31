@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.18 - 2026-12-31
+
+- Buses of the AI: the real lines that run through the map, put on it with their track, their stops and their departures. The Ugarte Europeo IV OH1618 by El Rishe comes with the program for them, in eight paints; any installed bus can be used, as a light copy of its outside or whole.
+- Try the AI in the editor: cars, buses and people on the map's streets, and where one gets stuck.
+- A complete tutorial of 17 lessons in the Help menu, its steps ticked by themselves.
+- Fixed: a street drawn close beside another through a junction was swallowed by it, by augustt0.
+
 ## 0.9.17 - 2026-12-31
 
 - Move streets: a street pulled anywhere bends there, a junction brings its streets along, and what stands along them goes with them; a whole street made straight.

@@ -33,6 +33,9 @@ pensadas para los mapas argentinos.
 - **Pasos a nivel**: barreras, luces y campana.
 - **Edificios de una zona**: con fotos reales de frentes, o con tu propia carpeta de objetos. También por manzana: las elegís con un clic y se llenan de edificios pegados, con balcones y la altura real donde se conoce.
 - **Líneas de colectivo**: los recorridos de Buenos Aires para seguirlos en el mapa.
+- **Colectivos de la IA**: las líneas reales que pasan por tu mapa, con sus paradas y horarios. Trae el Ugarte Europeo IV en versión liviana, o usa los colectivos que tengas instalados.
+- **Probar la IA**: autos, colectivos y gente andando dentro del editor.
+- **Tutorial**: 17 lecciones con práctica, en el programa y [acá](docs/TUTORIAL_ES.md).
 - **Reemplazar calles, cambiar el sentido, postes de luz y cables**: con un clic.
 
 Todo lo que ya trae openMapper está en [docs/FEATURES.md](docs/FEATURES.md) (en inglés).
@@ -57,7 +60,11 @@ Los cambios de cada versión están en [NOVEDADES.md](NOVEDADES.md) y en
 ## Créditos y licencia
 
 Open Agus lo hace Riche ([@ByRicheArg](https://github.com/ByRicheArg)), con la ayuda de Claude y los aportes de
-[augustt0](https://github.com/augustt0) (Manzanas de edificios).
+[augustt0](https://github.com/augustt0) (Manzanas de edificios y arreglos en los cruces).
+
+El colectivo que viene con el programa es el Ugarte Europeo IV OH1618. Modelo 3D: El Rishe (Riche). Exportado a OMSI,
+algunas texturas y sistemas: Lucas Aranda. Skins: Lucas Aranda (110 y 582), Santino Giupponi (126 y Empresa Línea 216)
+y Juan Abramowitz (105). Está prohibido convertirlo a otros simuladores (PBSU).
 
 Open Agus es una versión modificada de [openMapper](https://github.com/turbo-devv/openMapper), de
 turbo-devv y sus colaboradores, y usa partes de [openOMSI](https://github.com/openOMSI-org/openOMSI).

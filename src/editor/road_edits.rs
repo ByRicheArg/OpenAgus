@@ -1390,6 +1390,9 @@ impl Editor {
         let styles = self.road_styles.clone();
         let medians = self.medians.clone();
         let mine_style = self.road_type.as_deref().map(|r| styles.get(r)).unwrap_or_default();
+        if self.fold_now {
+            self.open_plates_at(assets, made);
+        }
         let corners = if self.fold_now { self.open_bends(made) } else { Vec::new() };
         // (where junctions would run into one another: all of them joined together first)
         let again = if self.fold_now { self.join_tangled(assets, made, &corners) } else { None };

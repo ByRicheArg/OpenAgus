@@ -2188,6 +2188,8 @@ mod aim_tests;
 #[cfg(test)]
 mod together_tests;
 #[cfg(test)]
+mod split_tests;
+#[cfg(test)]
 mod tight_tests;
 #[cfg(test)]
 mod tour_tests;

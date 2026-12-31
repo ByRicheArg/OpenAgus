@@ -35,6 +35,20 @@ struct FreeEnd {
     half: f64,
 }
 
+/// Where the two sides of a bend from `p` (heading `h0`) to `q` (heading `h1`) meet, run on
+/// straight, and how far from its ends that is.
+fn bend_corner(p: DVec2, h0: f64, q: DVec2, h1: f64) -> Option<(DVec2, f64, f64)> {
+    let turn = roads::signed_deg(h1 - h0).abs();
+    if !(20.0..170.0).contains(&turn) || (p - q).length() > 70.0 {
+        return None;
+    }
+    let (d0, d1) = (roads::dir(h0), roads::dir(h1));
+    let a = (q - p).perp_dot(d1) / d0.perp_dot(d1);
+    let corner = p + d0 * a;
+    let b = (q - corner).dot(d1);
+    (a > 0.0 && b > 0.0 && a <= 60.0 && b <= 60.0).then_some((corner, a, b))
+}
+
 /// Whether a point lies in the circle asked for (none: everywhere).
 pub(super) fn in_circle(area: Option<(DVec2, f64)>, p: DVec2) -> bool {
     area.is_none_or(|(c, r)| (p - c).length() <= r)
@@ -403,6 +417,39 @@ impl Editor {
         self.doc.iter().flat_map(|d| d.tiles.values()).flat_map(|t| t.tile.objects.iter()).filter(|o| is_own_junction(&o.file)).map(|o| o.id).collect()
     }
 
+    /// A road drawn to the corner where two others met, that lies within a junction made since
+    /// out of the bend between them: that one is taken apart, so that the bend can be opened.
+    pub(super) fn open_plates_at(&mut self, assets: &mut Assets, made: &[(TileKey, i64)]) {
+        let Some(doc) = self.doc.as_ref() else { return };
+        let tips: Vec<(DVec2, f64)> = made.iter().filter_map(|m| doc.spline(m.0, m.1).map(|s| (m, s))).flat_map(|(m, s)| {
+            let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(m.0));
+            [(s.prev_id == 0).then(|| (c.point_at(0.0).truncate(), 0.0)), (s.next_id == 0).then(|| (c.end_point().truncate(), 0.0))]
+        }).flatten().collect();
+        for tip in tips {
+            let near = self.plates_near(assets, &[tip, (tip.0, 0.0)], 60.0);
+            for p in near {
+                // (a line's own hairpin or bend: where its straight sides would meet)
+                let corner = p.3.iter().any(|l| (0..l.segs.len()).any(|i| {
+                    let n = l.segs[i..].iter().take_while(|s| s.radius != 0.0 && s.radius.abs() < 45.0 && s.radius * l.segs[i].radius > 0.0).count();
+                    n > 0 && (i == 0 || l.segs[i - 1].radius == 0.0) && bend_corner(l.segs[i].start, l.segs[i].heading, l.segs[i + n - 1].end(), l.segs[i + n - 1].end_heading()).is_some_and(|c| (c.0 - tip.0).length() < 2.5)
+                }));
+                if corner {
+                    self.dissolve(assets, p.0);
+                } else if p.3.is_empty() && p.4 == 2 {
+                    // (two roads of different widths, joined round a corner)
+                    let ways: Vec<(DVec2, f64)> = {
+                        let ends = self.plate_ends(assets, p.0);
+                        let Some(doc) = self.doc.as_ref() else { return };
+                        ends.iter().filter_map(|e| selection::free_end_at(doc, *e)).filter_map(|e| crate::roundabout::back_along(doc, e, 0.0)).map(|(p, h)| (p.truncate(), h)).collect()
+                    };
+                    if ways.len() == 2 && super::replan::meeting_of(&ways).is_some_and(|c| (c - tip.0).length() < 2.5) {
+                        self.dissolve_to(assets, p.0, true);
+                    }
+                }
+            }
+        }
+    }
+
     /// Two roads that met at a corner were joined by a bend cut across it; a road that now runs
     /// through that corner would pass the bend by, joined to neither. The bend is taken away and
     /// both run on to the corner again, to meet the new road there. Inside an open history step.
@@ -428,17 +475,7 @@ impl Editor {
                 let (c0, c1) = (omsi_geometry::SplineCurve::from_map(s, org), omsi_geometry::SplineCurve::from_map(&last.1, tile_origin(last.0)));
                 let (p, q) = (c0.point_at(0.0).truncate(), c1.end_point().truncate());
                 let (h0, h1) = (c0.heading_at(0.0), c1.heading_at(last.1.length));
-                let turn = roads::signed_deg(h1 - h0).abs();
-                if !(20.0..170.0).contains(&turn) || (p - q).length() > 70.0 {
-                    continue;
-                }
-                let (d0, d1) = (roads::dir(h0), roads::dir(h1));
-                let a = (q - p).perp_dot(d1) / d0.perp_dot(d1);
-                let corner = p + d0 * a;
-                let b = (q - corner).dot(d1);
-                if a <= 0.0 || b <= 0.0 || a > 60.0 || b > 60.0 || off(corner) > 2.5 {
-                    continue;
-                }
+                let Some((corner, a, b)) = bend_corner(p, h0, q, h1).filter(|c| off(c.0) <= 2.5) else { continue };
                 let gone: Vec<(TileKey, i64)> = if two { vec![(*k, s.id), last_id(&last)] } else { vec![(*k, s.id)] };
                 found.push((s.prev_id, last.1.next_id, gone, a, b, corner));
             }

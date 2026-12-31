@@ -261,6 +261,12 @@ impl Editor {
 
     /// A junction taken apart: the roads it was made of laid again, meeting where they met.
     pub(super) fn dissolve(&mut self, assets: &mut Assets, id: i64) -> bool {
+        self.dissolve_to(assets, id, false)
+    }
+
+    /// As [`dissolve`](Self::dissolve); `corner`: two roads joined there run on to the corner
+    /// between them too, for a third that ends at it (else they stay one road, bent).
+    pub(super) fn dissolve_to(&mut self, assets: &mut Assets, id: i64, corner: bool) -> bool {
         let Some(content) = self.content_dir.clone() else { return false };
         if let Some(k) = self.doc.as_ref().and_then(|d| d.tiles.iter().find(|(_, t)| t.tile.objects.iter().any(|o| o.id == id)).map(|(k, _)| *k)) {
             self.note_medians(assets, k, id);
@@ -315,6 +321,9 @@ impl Editor {
         // the arms that run straight on into one another are one road
         let way = |doc: &Document, e: &Side| -> Option<(DVec2, f64)> { crate::roundabout::back_along(doc, *e, 0.0).map(|(p, h)| (p.truncate(), h)) };
         let ends: Vec<(Side, DVec2, f64)> = held.iter().filter_map(|e| way(doc, e).map(|(p, h)| (*e, p, h))).collect();
+        // (they all make for one place: a street that comes apart there, each run on to it as it
+        // was drawn; only what runs straight on through it is one road)
+        let place = if known || ends.len() < if corner { 2 } else { 3 } { None } else { meeting_of(&ends.iter().map(|e| (e.1, e.2)).collect::<Vec<_>>()) };
         let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
         for i in 0..ends.len() {
             for j in i + 1..ends.len() {
@@ -322,7 +331,7 @@ impl Editor {
                 let bend = roads::signed_deg(a.2 + 180.0 - b.2).abs();
                 let half = (a.1 - b.1).length() * 0.5;
                 let miss = ((a.1 + roads::dir(a.2) * half) - (b.1 + roads::dir(b.2) * half)).length();
-                if bend < 75.0 && miss < 3.0 + bend * 0.12 {
+                if bend < if place.is_some() { 5.0 } else { 75.0 } && miss < 3.0 + bend * 0.12 {
                     pairs.push((miss + bend * 0.1, i, j));
                 }
             }
@@ -338,6 +347,10 @@ impl Editor {
         }
         // the others end on them: on straight to the nearest, or to its middle
         for (e, p, h) in ends.iter().zip(&free).filter(|x| *x.1).map(|x| x.0) {
+            if let Some(at) = place {
+                super::road_links::run_on(doc, *e, (at - *p).dot(roads::dir(*h)).max(0.5));
+                continue;
+            }
             let ray = [(*p, 0.0), (*p + roads::dir(*h) * 70.0, 70.0)];
             let mut best = f64::MAX;
             for (tk, t) in &doc.tiles {
@@ -366,7 +379,7 @@ impl Editor {
         let Some(content) = self.content_dir.clone() else { return 0 };
         let mut places = places.to_vec();
         let mut skip: Vec<DVec2> = Vec::new();
-        let mut glue: Vec<(DVec2, DVec2)> = Vec::new();
+        let mut glue: Vec<(DVec2, DVec2, f64)> = Vec::new();
         let mut tried: Vec<DVec2> = Vec::new();
         let mut made = 0;
         'again: for _ in 0..400 {
@@ -381,7 +394,7 @@ impl Editor {
             while i < group.len() {
                 let a = meets[group[i]].clone();
                 for (j, b) in meets.iter().enumerate() {
-                    let stuck = glue.iter().any(|g| ((g.0 - a.p).length() < 2.0 && (g.1 - b.p).length() < 2.0) || ((g.1 - a.p).length() < 2.0 && (g.0 - b.p).length() < 2.0));
+                    let stuck = glue.iter().any(|g| ((g.0 - a.p).length() < 2.0 && (g.1 - b.p).length() < g.2) || ((g.1 - a.p).length() < g.2 && (g.0 - b.p).length() < 2.0));
                     if !group.contains(&j) && (stuck || (a.p - b.p).length() < a.need + b.need + BETWEEN) {
                         group.push(j);
                     }
@@ -389,6 +402,7 @@ impl Editor {
                 i += 1;
             }
             let here: Vec<&Meet> = group.iter().map(|g| &meets[*g]).collect();
+            log::debug!("joined together: {:?}", here.iter().map(|m| (m.p, m.on.len(), m.angle, m.need)).collect::<Vec<_>>());
             // how far each road runs inside: from its first meeting to its last and on until it
             // is clear of the others
             let mut spans: std::collections::BTreeMap<usize, Vec<f64>> = Default::default();
@@ -472,11 +486,12 @@ impl Editor {
                             // the road ends first: at a junction beside it, taken apart too; or
                             // by itself, short
                             let near = self.plates_near(assets, &[(e.0, 0.0), (e.0, 0.0)], 1.0);
-                            let holds = near.iter().find(|p| self.plate_ends(assets, p.0).iter().any(|q| (*q - e.0).length() < 1.0)).map(|p| (p.0, p.1));
-                            if let Some((id, at)) = holds {
+                            let holds = near.iter().find(|p| self.plate_ends(assets, p.0).iter().any(|q| (*q - e.0).length() < 1.0)).map(|p| (p.0, p.1, p.2));
+                            if let Some((id, at, wide)) = holds {
                                 if self.dissolve(assets, id) {
                                     places.push(at);
-                                    glue.push((here[0].p, at));
+                                    // (its roads met about its middle, not always right at it)
+                                    glue.push((here[0].p, at, wide.max(12.0)));
                                     continue 'again;
                                 }
                             }
@@ -485,7 +500,7 @@ impl Editor {
                             let b = clear(hi, 1.0).unwrap_or((st.len, false));
                             runs.push((i, if from_lo { 0.0 } else { a.0 }, if from_lo { b.0 } else { st.len }, a.1 && !from_lo, b.1 && from_lo));
                         } else {
-                            glue.push((here.iter().min_by(|a, b| (a.p - e.0).length().total_cmp(&(b.p - e.0).length())).unwrap().p, e.0));
+                            glue.push((here.iter().min_by(|a, b| (a.p - e.0).length().total_cmp(&(b.p - e.0).length())).unwrap().p, e.0, 2.0));
                             continue 'again;
                         }
                     }
@@ -509,7 +524,7 @@ impl Editor {
     }
 
     /// Where a plate's roads end.
-    fn plate_ends(&self, assets: &mut Assets, id: i64) -> Vec<DVec2> {
+    pub(super) fn plate_ends(&self, assets: &mut Assets, id: i64) -> Vec<DVec2> {
         let (Some(doc), Some(content)) = (self.doc.as_ref(), self.content_dir.as_deref()) else { return Vec::new() };
         let Some((k, o)) = doc.tiles.iter().find_map(|(k, t)| t.tile.objects.iter().find(|o| o.id == id).map(|o| (*k, o))) else { return Vec::new() };
         let Some((abs, h)) = plate_helpers(content, assets, &o.file) else { return Vec::new() };
@@ -631,8 +646,9 @@ impl Editor {
             }
             pieces.reverse();
             let mut segs = Vec::new();
+            // (each piece's type, whether it is mirrored, and whether it runs the way of the whole)
+            let mut kinds: Vec<(String, bool, bool)> = Vec::new();
             let mut z = (0.0, 0.0);
-            let Some(sp) = pieces.first().and_then(|p| doc.spline(p.0, p.1)).cloned() else { continue };
             for (n, p) in pieces.iter().enumerate() {
                 let Some(s) = doc.spline(p.0, p.1) else { continue };
                 let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(p.0));
@@ -642,21 +658,34 @@ impl Editor {
                 if n == 0 { z.0 = if p.2 { z0 } else { z1 }; }
                 z.1 = if p.2 { z1 } else { z0 };
                 segs.push(if p.2 { g } else { roads::reverse(&g) });
-            }
-            // (the road type looked at along the line: turned round where its first piece is)
-            let mirror = sp.mirror;
-            let flip = !pieces[0].2;
-            if flip {
-                segs = segs.iter().rev().map(roads::reverse).collect();
-                z = (z.1, z.0);
-                out.swap(0, 1);
+                kinds.push((s.file.clone(), s.mirror, p.2));
             }
             for p in &pieces {
                 doc.delete_spline(p.0, p.1);
             }
             let arm = |s: Option<Side>| s.map(|s| crate::junction::Arm { key: s.0, id: s.1, at_end: s.2 });
             let arms = [arm(out[0]), arm(out[1])];
-            lines.push(merged::Line { file: sp.file.clone(), mirror, segs, z, open: [arms[0].is_some(), arms[1].is_some()], arms, pulls: Default::default(), median: false, chamfer: 0.0, turns: [None; 2] });
+            // (a road that goes on as another type from a joint in here is a line of each, the one
+            // ending on the other: neither's lanes are the other's)
+            let total = roads::total_length(&segs).max(0.01);
+            let (mut from, mut run) = (0, 0.0);
+            while from < segs.len() {
+                let to = (from + 1..segs.len()).find(|i| !kinds[*i].0.eq_ignore_ascii_case(&kinds[from].0)).unwrap_or(segs.len());
+                let mut part = segs[from..to].to_vec();
+                let len = roads::total_length(&part);
+                let high = |s: f64| z.0 + (z.1 - z.0) * s / total;
+                let mut hz = (high(run), high(run + len));
+                let mut ends = [if from == 0 { arms[0] } else { None }, if to == segs.len() { arms[1] } else { None }];
+                // (the road type looked at along the line: turned round where its first piece is)
+                if !kinds[from].2 {
+                    part = part.iter().rev().map(roads::reverse).collect();
+                    hz = (hz.1, hz.0);
+                    ends.swap(0, 1);
+                }
+                lines.push(merged::Line { file: kinds[from].0.clone(), mirror: kinds[from].1, segs: part, z: hz, open: [ends[0].is_some(), ends[1].is_some()], arms: ends, pulls: Default::default(), median: false, chamfer: 0.0, turns: [None; 2] });
+                run += len;
+                from = to;
+            }
         }
         medians.set(assets, &mut lines);
         match merged::make(doc, assets, content, asphalt.as_deref(), &lines, &Default::default()) {
@@ -1024,6 +1053,27 @@ pub(super) fn roads_through(doc: &Document, through: &[[(Option<Side>, f64); 2]]
 pub(super) fn remember(doc: &Document, content: &std::path::Path, id: i64, lines: &[merged::Line]) {
     let Some((k, o)) = doc.tiles.iter().find_map(|(k, t)| t.tile.objects.iter().find(|o| o.id == id).map(|o| (*k, o))) else { return };
     merged::remember(&omsi_cfg::resolve_path(content, &o.file), doc.object_world(k, o, true), o.rot[0], lines);
+}
+
+/// Where road ends (each a point and its way on) all make for, straight on: one place ahead of
+/// every one of them, that each hits within a metre and a half.
+pub(super) fn meeting_of(ends: &[(DVec2, f64)]) -> Option<DVec2> {
+    // (the point nearest to all their lines)
+    let (mut xx, mut xy, mut yy, mut b) = (0.0, 0.0, 0.0, DVec2::ZERO);
+    for (p, h) in ends {
+        let n = roads::dir(*h).perp();
+        let d = n.dot(*p);
+        xx += n.x * n.x;
+        xy += n.x * n.y;
+        yy += n.y * n.y;
+        b += n * d;
+    }
+    let det = xx * yy - xy * xy;
+    if det < 0.02 {
+        return None;
+    }
+    let at = DVec2::new(b.x * yy - b.y * xy, b.y * xx - b.x * xy) / det;
+    ends.iter().all(|(p, h)| { let (d, w) = (at - *p, roads::dir(*h)); d.dot(w) > 0.5 && d.dot(w) < 90.0 && d.perp_dot(w).abs() < 1.5 }).then_some(at)
 }
 
 fn me_near(line: &[(DVec2, f64)], p: DVec2) -> f64 {

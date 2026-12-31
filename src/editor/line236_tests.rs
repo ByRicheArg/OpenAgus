@@ -181,6 +181,7 @@ pub(super) fn report(ed: &Editor, d: &std::path::Path, streets: &[Vec<DVec2>], h
                     let s = Seg { start: DVec2::new(p.start[0] as f64, p.start[1] as f64), heading: p.end[0] as f64, length: p.end[2] as f64, radius: p.end[1] as f64 };
                     if at.is_none_or(|a| (a - s.start).length() > 0.1) {
                         r.broken += usize::from(at.is_some_and(|a| at_end(a).is_none())) + usize::from(at_end(s.start).is_none());
+                        if std::env::var("RING_DUMP").is_ok() && (at.is_some_and(|a| at_end(a).is_none()) || at_end(s.start).is_none()) { println!("   breaks after {:.1?}, on from {:.1}", at, s.start); }
                         from.extend(at_end(s.start));
                     }
                     at = Some(s.end());

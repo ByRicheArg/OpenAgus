@@ -366,9 +366,12 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                 for (i, (l, a, b, w)) in legs.iter().enumerate() {
                     let q = at[i].0;
                     let leg = (b - a).abs();
-                    let c0 = if i > 0 { (bend(i - 1) + corners[i - 1].1).clamp(0.0, leg) } else { 0.0 };
-                    let c1 = if i + 1 < legs.len() { (bend(i) + corners[i].0).clamp(0.0, leg - c0) } else { 0.0 };
-                    let part = stretch(&lines[*l].segs, a + w * c0, b - w * c1, q.x * w);
+                    // (where lines run into one another at a slant their lanes may meet before the
+                    // road's own end: a way still starts at it, and one going out ends at it)
+                    let keep = 0.5f64.min(leg);
+                    let c0 = if i > 0 { (bend(i - 1) + corners[i - 1].1).clamp(0.0, if i + 1 == legs.len() { leg - keep } else { leg }) } else { 0.0 };
+                    let c1 = if i + 1 < legs.len() { (bend(i) + corners[i].0).clamp(0.0, if i == 0 { leg - keep } else { leg - c0 }) } else { 0.0 };
+                    let part = rounded(stretch(&lines[*l].segs, a + w * c0, b - w * c1, q.x * w));
                     if i == 0 {
                         zs.0 = bands[*l].height(*a) + q.z;
                         width = width.max(q.width);
@@ -426,6 +429,30 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
         }
     }
     (out, ways)
+}
+
+/// A lane beside a line that has a corner in it: its pieces lie apart there, or over one another.
+/// Each is cut back a little and a bend laid between them.
+fn rounded(segs: Vec<Seg>) -> Vec<Seg> {
+    let mut out: Vec<Seg> = Vec::new();
+    for (i, g) in segs.iter().enumerate() {
+        let mut g = *g;
+        if let Some(prev) = out.last().copied() {
+            if roads::signed_deg(g.heading - prev.end_heading()).abs() > 2.0 || (prev.end() - g.start).length() > 0.05 {
+                let room = |l: f64, last: bool| 8.0f64.min(l * if last { 0.9 } else { 0.45 });
+                let (a, b) = (room(prev.length, out.len() == 1), room(g.length, i + 1 == segs.len()));
+                let (cut, on) = (prev.piece(0.0, prev.length - a), g.piece(b, g.length));
+                if let Some(bend) = roads::biarc(cut.end(), roads::norm_deg(cut.end_heading()), on.start, roads::norm_deg(on.heading)) {
+                    out.pop();
+                    out.push(cut);
+                    out.extend(bend);
+                    g = on;
+                }
+            }
+        }
+        out.push(g);
+    }
+    out
 }
 
 /// The sharpest corner between the pieces of a way (degrees).

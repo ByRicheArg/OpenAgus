@@ -12,6 +12,10 @@ const SHARP: f64 = 30.0;
 /// Two junctions with less road than this between them are made one (m).
 const BETWEEN: f64 = 4.0;
 
+/// A junction already made takes this much more room than its roads' ends show (m): one laid
+/// closer to it would have to be folded into it, whatever its shape.
+const BESIDE: f64 = 5.0;
+
 /// A road end to end: its pieces in order (and whether each runs the way of the whole), points
 /// along it.
 struct Street {
@@ -338,13 +342,21 @@ impl Editor {
         }
         pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut free = vec![true; ends.len()];
+        let mut through: Vec<(usize, usize)> = Vec::new();
         for (_, i, j) in pairs {
             if free[i] && free[j] {
                 (free[i], free[j]) = (false, false);
+                through.push((i, j));
                 let arm = |e: &Side| crate::junction::Arm { key: e.0, id: e.1, at_end: e.2 };
                 join_arms(doc, &arm(&ends[i].0), &arm(&ends[j].0));
             }
         }
+        // (two or more left make for a place of their own, away from the roads that run through)
+        let place = place.or_else(|| {
+            let rest: Vec<(DVec2, f64)> = ends.iter().zip(&free).filter(|x| *x.1).map(|x| (x.0.1, x.0.2)).collect();
+            let at = if known || rest.len() < 2 { None } else { meeting_of(&rest) }?;
+            through.iter().all(|(i, j)| roads::dist_to_segment(at, ends[*i].1, ends[*j].1) > 6.0).then_some(at)
+        });
         // the others end on them: on straight to the nearest, or to its middle
         for (e, p, h) in ends.iter().zip(&free).filter(|x| *x.1).map(|x| x.0) {
             if let Some(at) = place {
@@ -454,7 +466,7 @@ impl Editor {
                         for (j, s) in &m.on {
                             let d = (s - from) * sign;
                             let d = if st.closed { d.rem_euclid(st.len) } else { d };
-                            if *j == i && d > 0.5 && d < t + if alone { 1.0 } else { 4.0 } && !here.iter().any(|h| (h.p - m.p).length() < 0.1) {
+                            if *j == i && d > 0.5 && d < t + if alone { 1.0 } else { m.need.clamp(4.0, 14.0) } && !here.iter().any(|h| (h.p - m.p).length() < 0.1) {
                                 return Err((m.p, false));
                             }
                         }
@@ -488,8 +500,11 @@ impl Editor {
                             let near = self.plates_near(assets, &[(e.0, 0.0), (e.0, 0.0)], 1.0);
                             let holds = near.iter().find(|p| self.plate_ends(assets, p.0).iter().any(|q| (*q - e.0).length() < 1.0)).map(|p| (p.0, p.1, p.2));
                             if let Some((id, at, wide)) = holds {
+                                let ends = self.plate_ends(assets, id);
                                 if self.dissolve(assets, id) {
                                     places.push(at);
+                                    // (a long one's roads met well away from its middle)
+                                    places.extend(ends.iter().map(|e| (*e + at) * 0.5));
                                     // (its roads met about its middle, not always right at it)
                                     glue.push((here[0].p, at, wide.max(12.0)));
                                     continue 'again;
@@ -688,6 +703,7 @@ impl Editor {
             }
         }
         medians.set(assets, &mut lines);
+        log::debug!("roads run together: {:?}", lines.iter().map(|l| (l.file.clone(), l.segs.iter().map(|s| s.start.round()).collect::<Vec<_>>(), l.segs.last().map(|s| s.end().round()), l.open)).collect::<Vec<_>>());
         match merged::make(doc, assets, content, asphalt.as_deref(), &lines, &Default::default()) {
             Ok(_) => {
                 if follow {
@@ -726,7 +742,13 @@ impl Editor {
         let places: Vec<DVec2> = places.iter().copied().chain((0..(me.len / 20.0) as usize).map(|i| me.at(i as f64 * 20.0).0)).collect();
         let streets = self.streets_near(assets, &places, 25.0);
         let meets: Vec<Meet> = self.meets(&streets, &places, 25.0).into_iter().filter(|m| m.on.iter().any(|(i, _)| streets[*i].pieces.iter().any(|p| mine.contains(&p.1)))).collect();
-        let plates = self.plates_near(assets, &line, 14.0);
+        let mut plates = self.plates_near(assets, &line, 14.0);
+        // (an ordinary one further off, but not from where the new road meets another)
+        for p in self.plates_near(assets, &line, 32.0) {
+            if p.3.is_empty() && !plates.iter().any(|q| q.0 == p.0) && meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN + BESIDE) {
+                plates.push(p);
+            }
+        }
         let beside = self.plate_beside;
         // (what each new meeting is among: meetings, and junctions with their roads)
         let mut spots: Vec<(DVec2, f64, usize, bool, Option<i64>)> = meets
@@ -758,12 +780,13 @@ impl Editor {
                     }
                 }
                 spots.push((p.1, p.2, 9, true, Some(p.0)));
-            } else if hit || meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN) {
+            } else if hit || meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN + BESIDE) {
                 // (run right across it: its roads were cut back, so no meeting is seen there)
                 let across = self.plate_ends(assets, p.0).iter().any(|e| !crate::junction::crossings(&line, &[(p.1, 0.0), (*e, (*e - p.1).length())]).is_empty());
-                spots.push((p.1, p.2, if p.4 > 4 { 2 } else { 1 }, across, Some(p.0)));
+                spots.push((p.1, p.2 + BESIDE, if p.4 > 4 { 2 } else { 1 }, across, Some(p.0)));
             }
         }
+        log::debug!("meetings of the new road, and junctions by it: {spots:.1?}; near it {:?}", plates.iter().map(|p| (p.0, p.1, p.2, p.3.len(), p.4)).collect::<Vec<_>>());
         let mut seen = vec![false; spots.len()];
         let mut take: Vec<usize> = Vec::new();
         for i in 0..spots.len() {

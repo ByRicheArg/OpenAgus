@@ -52,6 +52,17 @@ struct Band {
     more: [(f64, f64); 2],
     /// Where it ends on another road: a point there, and the way to that road's far side.
     behind: [Option<(DVec2, DVec2)>; 2],
+    /// Where it comes apart into others at its start and end: how far on its roadway runs, left
+    /// and right of the line, until theirs is as wide.
+    on: [[RunOn; 2]; 2],
+}
+
+/// How a roadway runs on past the place where it comes apart: so far (m), and how much narrower
+/// it is by then.
+#[derive(Clone, Copy, Default)]
+struct RunOn {
+    far: f64,
+    less: f64,
 }
 
 impl Band {
@@ -81,6 +92,12 @@ impl Band {
         let edge = fade - self.widened(s, x >= 0.0) + if x >= 0.0 { x - self.right } else { -x - self.left };
         // (an open end is cut off square by the mesh; for the kerbs' shape the road goes on)
         let open = if s < self.len * 0.5 { self.open[0] } else { self.open[1] };
+        let on = self.on[usize::from(s >= self.len * 0.5)][usize::from(x >= 0.0)];
+        if past > 0.0 && !open && on.far > 0.0 {
+            let t = (past / on.far).min(1.0);
+            let edge = edge + on.less * t * t * (3.0 - 2.0 * t);
+            return (if past > on.far { edge.max(past - on.far) } else { edge }, s, x >= 0.0);
+        }
         (if past > 0.0 && (!open || past > 8.0) { edge.max(past) } else { edge }, s, x >= 0.0)
     }
 
@@ -736,7 +753,7 @@ fn band(assets: &mut Assets, l: &Line) -> Option<(Band, Vec<Lane>)> {
             lanes.push(Lane { way: -1.0, ..lane });
         }
     }
-    (pts.len() >= 2).then(|| (Band { pts, len: at, z: l.z, left: geo.left_w, right: geo.right_w, geo, open: l.open, pulls: l.pulls, more: [(0.0, 0.0); 2], behind: [None; 2] }, lanes))
+    (pts.len() >= 2).then(|| (Band { pts, len: at, z: l.z, left: geo.left_w, right: geo.right_w, geo, open: l.open, pulls: l.pulls, more: [(0.0, 0.0); 2], behind: [None; 2], on: Default::default() }, lanes))
 }
 
 /// The roads a junction's file was made of, about its own middle; asked for at every move of the
@@ -878,7 +895,10 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     }
     for i in 0..bands.len() {
         for e in (0..2).filter(|e| !local[i].open[*e]) {
-            bands[i].behind[e] = far_side(&bands, i, e);
+            match comes_apart(&bands, i, e) {
+                Some(on) => bands[i].on[e] = on,
+                None => bands[i].behind[e] = far_side(&bands, i, e),
+            }
         }
     }
     let id = doc.new_id();
@@ -1052,6 +1072,43 @@ fn short_of(segs: &[Seg], e: usize, off: f64, to: DVec2, out: f64) -> Option<Vec
     let end = v.last()?;
     v.extend(roads::biarc(end.end(), roads::norm_deg(end.end_heading()), to, roads::norm_deg(out)).or_else(|| roads::straight(end.end(), to).map(|s| vec![s]))?);
     Some(turned(&v))
+}
+
+/// Where a line ends and others go on from the same place, none of them running past it: how far
+/// its own roadway runs on there (left and right of the line). None: it ends on another.
+fn comes_apart(bands: &[Band], i: usize, e: usize) -> Option<[RunOn; 2]> {
+    let b = &bands[i];
+    let (p, h) = if e == 0 { (b.pts[0].0, b.pts[0].1 + 180.0) } else { (b.pts[b.pts.len() - 1].0, b.pts[b.pts.len() - 1].1) };
+    // (the others there: how far they turn off, right of it positive, and how wide they are)
+    let mut others: Vec<(f64, f64, f64)> = Vec::new();
+    for (_, o) in bands.iter().enumerate().filter(|(j, _)| *j != i) {
+        let Some((d, s)) = o.pts.windows(2).map(|w| { let v = w[1].0 - w[0].0; let t = ((p - w[0].0).dot(v) / v.length_squared().max(1e-12)).clamp(0.0, 1.0); ((p - w[0].0 - v * t).length(), w[0].2 + (w[1].2 - w[0].2) * t) }).min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
+        if d > 3.0 {
+            continue;
+        }
+        let start = s < 3.0;
+        if !start && s < o.len - 3.0 {
+            return None;
+        }
+        let turn = roads::signed_deg(if start { o.pts[0].1 } else { o.pts[o.pts.len() - 1].1 + 180.0 } - h);
+        // (seen along its way off: what is on its right)
+        let (l, r) = if start { (o.left, o.right) } else { (o.right, o.left) };
+        if turn.abs() < 75.0 {
+            others.push((turn, l, r));
+        }
+    }
+    let to = |right: bool| -> Option<RunOn> {
+        // (the one farthest out on that side)
+        let sign = if right { 1.0 } else { -1.0 };
+        let (turn, l, r) = others.iter().copied().max_by(|a, b| (a.0 * sign).total_cmp(&(b.0 * sign)))?;
+        let (turn, half) = ((turn * sign).to_radians(), if right { r } else { l });
+        // (looking along the way on; the line's own right is the other one at its start)
+        let mine = if right == (e == 1) { b.right } else { b.left };
+        let more = mine - half / turn.cos();
+        Some(if more < 0.1 { RunOn::default() } else if turn > 0.07 { RunOn { far: (more / turn.tan()).min(20.0), less: 0.0 } } else { RunOn { far: 14.0, less: more } })
+    };
+    let (l, r) = (to(false)?, to(true)?);
+    Some(if e == 1 { [l, r] } else { [r, l] })
 }
 
 /// A road ending on another of them: the point there, and the way across to the other's far side.

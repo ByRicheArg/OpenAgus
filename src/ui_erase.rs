@@ -294,7 +294,7 @@ impl EraseUi {
             return;
         }
         let mut open = true;
-        egui::Window::new(icons::labelled(Icon::Delete, tr("Delete by kind", "Delete by kind"))).id(egui::Id::new("erase window")).open(&mut open).default_width(340.0).resizable(true).vscroll(true).show(ctx, |ui| {
+        egui::Window::new(icons::labelled(Icon::Delete, tr("Delete by kind", "Delete by kind"))).id(egui::Id::new("erase window")).open(&mut open).default_width(340.0).default_height(560.0).resizable(true).vscroll(true).show(ctx, |ui| {
             let was = self.place;
             ui.label(RichText::new(tr("Where", "Where")).strong());
             ui.horizontal_wrapped(|ui| {

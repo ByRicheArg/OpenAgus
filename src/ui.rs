@@ -140,6 +140,8 @@ pub enum Action {
     MoveStreets,
     /// Cars, buses and people of the AI in the view, or away again.
     TryAi,
+    /// The window that puts the real lines' buses on the map.
+    Ambience,
     LayJunctions(glam::DVec2),
     /// The buildings of Argentina written into the content folder; and put where they
     /// stand.

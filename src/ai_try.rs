@@ -33,6 +33,7 @@ struct BusPlan {
     route: Vec<usize>,
     /// Which of the route's lanes, how far along it, the stop's IDCode.
     stops: Vec<(usize, f32, i64)>,
+    /// The buses its depots have: file and paint, a tab between them.
     files: Vec<String>,
     /// Until the next one starts (s).
     wait: f32,
@@ -46,7 +47,7 @@ struct Walker {
 }
 
 /// A vehicle's file and what the game reads of it.
-type Loaded = Vec<(String, Arc<VehicleType>, f32, bool)>;
+type Loaded = Vec<(String, Arc<VehicleType>, f32, Option<String>)>;
 
 pub struct AiTry {
     pub sim: TrafficSim,
@@ -60,7 +61,7 @@ pub struct AiTry {
     loading: Option<Receiver<Loaded>>,
     /// The cars that drive about (file, type, weight), and the buses' types.
     cars: Vec<(String, Arc<VehicleType>, f32)>,
-    fleet: Vec<(String, Arc<VehicleType>)>,
+    fleet: Vec<(String, Arc<VehicleType>, String)>,
     /// Each vehicle's file, to draw it.
     files: HashMap<u64, String>,
     /// The line of each bus.
@@ -244,7 +245,7 @@ fn plans(doc: &Document, net: &Network, roots: &Roots) -> Vec<BusPlan> {
         }
         let line = doc.timetable.lines.iter().find(|l| l.tours.iter().any(|x| x.trips.iter().any(|y| y.trip.eq_ignore_ascii_case(&t.name))));
         let groups: HashSet<String> = line.into_iter().flat_map(|l| l.tours.iter().map(|x| x.ai_group.trim().to_lowercase())).collect();
-        let files = doc.traffic.groups.iter().filter(|g| groups.contains(&g.name.trim().to_lowercase())).flat_map(|g| g.typgroups.iter().map(|x| x.file.clone()).chain(g.vehicles.iter().map(|v| v.file.clone()))).collect();
+        let files = doc.traffic.groups.iter().filter(|g| groups.contains(&g.name.trim().to_lowercase())).flat_map(|g| g.typgroups.iter().map(|x| format!("{}\t{}", x.file, x.entries.first().map_or("", |e| e.paint.trim()))).chain(g.vehicles.iter().map(|v| v.file.clone()))).collect();
         out.push(BusPlan { line: line.map(|l| l.name.clone()).unwrap_or_else(|| t.line.clone()), route, stops, files, wait: 0.0 });
     }
     out
@@ -278,35 +279,45 @@ impl AiTry {
         let mut seen = HashSet::new();
         want.extend(plans.iter().flat_map(|p| p.files.iter()).filter(|f| seen.insert(f.to_lowercase())).map(|f| (f.clone(), 1.0, true)));
         let (tx, rx) = std::sync::mpsc::channel();
+        let roots2 = roots.clone();
+        #[cfg(test)]
         let content = roots.content.clone();
+        #[cfg(test)]
         let lines: Vec<String> = plans.iter().map(|p| p.line.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let (omsi, folders) = (roots.omsi.clone(), defs.roots.clone());
         let asked = want.len();
         std::thread::spawn(move || {
             let mut out: Loaded = Vec::new();
-            for (f, w, bus) in want {
+            for (key, w, bus) in want {
+                let (f, paint) = key.split_once('\t').map_or((key.clone(), ""), |(f, p)| (f.to_string(), p));
                 let Some(p) = folders.iter().map(|r| omsi_cfg::resolve_path(r, &f)).find(|p| omsi_cfg::vfs::exists(p)) else { continue };
+                // (a bus made to be driven is drawn by its light copy)
+                let (f, p) = if bus && !f.to_lowercase().starts_with(&crate::light_copy::FOLDER.to_lowercase()) {
+                    match crate::light_copy::vehicle(&roots2, &f, Some(paint).filter(|p| !p.is_empty()).and_then(|p| crate::light_copy::paints(&roots2, &f).iter().position(|n| n.eq_ignore_ascii_case(p)))) { Ok((g, _)) => { let p = omsi_cfg::resolve_path(&roots2.content, &g); (g, p) } Err(e) => { log::warn!("trying the AI: {e}"); (f, p) } }
+                } else { (f, p) };
                 match VehicleType::load_ai(&omsi, &p) {
-                    Ok(t) if !t.def.is_rail() => out.push((f, Arc::new(t), w, bus)),
+                    Ok(t) if !t.def.is_rail() => out.push((f, Arc::new(t), w, bus.then_some(key))),
                     Ok(_) => {}
                     Err(e) => log::warn!("trying the AI: {f}: {e}"),
                 }
             }
-            // (none of the map's installed: plain ones of our own)
-            let own = |l: &crate::light_bus::Livery, w: f32, bus: bool| -> Option<(String, Arc<VehicleType>, f32, bool)> {
-                let f = l.write(&content).map_err(|e| log::warn!("trying the AI: {e}")).ok()?;
-                Some((f.clone(), Arc::new(VehicleType::load_ai(&omsi, &omsi_cfg::resolve_path(&content, &f)).ok()?), w, bus))
-            };
-            if !out.iter().any(|v| !v.3) {
-                let mut seen = HashSet::new();
-                out.extend(crate::light_bus::cars().iter().filter_map(|l| own(l, 1.0, false)).filter(|v| seen.insert(v.0.clone())));
+            // (none of the map's cars installed: those of the game's own maps)
+            if !out.iter().any(|v| v.3.is_none()) && let Some(g) = crate::traffic::stock_groups(&omsi).into_iter().find(|g| !g.is_depot && g.vehicles.len() > 2) {
+                for v in g.vehicles.iter().take(14) {
+                    if let Some(t) = folders.iter().map(|r| omsi_cfg::resolve_path(r, &v.file)).find(|p| omsi_cfg::vfs::exists(p)).and_then(|p| VehicleType::load_ai(&omsi, &p).ok()).filter(|t| !t.def.is_rail()) {
+                        out.push((v.file.clone(), Arc::new(t), v.weight.max(0.1), None));
+                    }
+                }
             }
-            if !out.iter().any(|v| v.3) {
-                out.extend(lines.iter().filter_map(|l| own(&crate::light_bus::Livery { line: l.chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(), ..Default::default() }, 1.0, true)));
-            }
+            #[cfg(test)]
+            tests_own(&content, &omsi, &lines, &mut out);
             let _ = tx.send(out);
         });
         Ok(AiTry { sim, speed: 1.0, paused: false, want: 60, buses: true, people: true, follow: None, loading: Some(rx), cars: Vec::new(), fleet: Vec::new(), files: HashMap::new(), lines: HashMap::new(), plans, walkers: Vec::new(), walks, started: false, rng: 0x2545_F491_4F6C_DD1D, centre: at, missing: asked, lanes: n })
+    }
+
+    pub fn has_buses(&self) -> bool {
+        !self.fleet.is_empty()
     }
 
     /// The vehicles are still being read.
@@ -344,9 +355,9 @@ impl AiTry {
         if let Some(rx) = &self.loading {
             match rx.try_recv() {
                 Ok(got) => {
-                    self.missing = self.missing.saturating_sub(got.iter().filter(|g| !g.0.starts_with(crate::light_bus::FOLDER)).count());
+                    self.missing = self.missing.saturating_sub(got.len());
                     for (f, t, w, bus) in got {
-                        if bus { self.fleet.push((f, t)) } else { self.cars.push((f, t, w)) }
+                        if let Some(key) = bus { self.fleet.push((f, t, key)) } else { self.cars.push((f, t, w)) }
                     }
                     self.loading = None;
                 }
@@ -440,7 +451,7 @@ impl AiTry {
             }
             for k in starts {
                 let p = &self.plans[i];
-                let fit: Vec<(String, Arc<VehicleType>)> = self.fleet.iter().filter(|f| p.files.iter().any(|x| x.eq_ignore_ascii_case(&f.0))).cloned().collect();
+                let fit: Vec<(String, Arc<VehicleType>, String)> = self.fleet.iter().filter(|f| p.files.iter().any(|x| x.eq_ignore_ascii_case(&f.2))).cloned().collect();
                 let (route, line) = (p.route[k..].to_vec(), p.line.clone());
                 let first = p.stops.iter().find(|s| s.0 == 0 && k == 0).map(|s| s.1);
                 let day = self.sim.day_time;
@@ -448,7 +459,7 @@ impl AiTry {
                 let named = stops.iter().map(|s| (s.id, String::new(), s.depart as f32, s.depart as f32)).collect();
                 let pick = self.rand() as usize;
                 let of = if fit.is_empty() { &self.fleet } else { &fit };
-                let (f, t) = of[pick % of.len()].clone();
+                let (f, t, _) = of[pick % of.len()].clone();
                 let s = first.unwrap_or(1.0).min(self.sim.net.lanes[route[0]].length() - 0.5).max(0.1);
                 let lane = route[0];
                 let setup = BusSetup { route, stops, number: None, hof: None, timetable: bus_service::AiTimetable { line: line.clone(), terminus: String::new(), stops: named } };
@@ -527,5 +538,22 @@ impl AiTry {
         ids.sort();
         let i = ids.iter().position(|x| Some(x.1) == self.follow).map_or(0, |i| i + 1);
         self.follow = ids.get(i).or(ids.first()).map(|x| x.1);
+    }
+}
+
+/// Vehicles for the tests, where none is installed.
+#[cfg(test)]
+fn tests_own(content: &std::path::Path, omsi: &std::path::Path, lines: &[String], out: &mut Loaded) {
+    use crate::light_bus::{cars, Livery};
+    let own = |l: &Livery, bus: bool| -> Option<(String, Arc<VehicleType>, f32, Option<String>)> {
+        let f = l.write(content).ok()?;
+        Some((f.clone(), Arc::new(VehicleType::load_ai(omsi, &omsi_cfg::resolve_path(content, &f)).ok()?), 1.0, bus.then(String::new)))
+    };
+    if !out.iter().any(|v| v.3.is_none()) {
+        let mut seen = HashSet::new();
+        out.extend(cars().iter().filter_map(|l| own(l, false)).filter(|v| seen.insert(v.0.clone())));
+    }
+    if !out.iter().any(|v| v.3.is_some()) {
+        out.extend(lines.iter().filter_map(|l| own(&Livery { line: l.chars().filter(|c| c.is_ascii_alphanumeric()).take(4).collect(), ..Default::default() }, true)));
     }
 }

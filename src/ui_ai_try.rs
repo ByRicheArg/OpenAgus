@@ -54,7 +54,7 @@ impl AiTryUi {
             Err(e) => self.error = Some(e),
         }
         if self.people.is_empty() {
-            self.people = (0..crate::light_bus::PEOPLE).filter_map(|i| crate::light_bus::person(&roots.content, i).map_err(|e| log::warn!("people: {e}")).ok()).collect();
+            self.people = (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).map_err(|e| log::warn!("people: {e}")).ok()).collect();
         }
         self.roots = Some(roots.clone());
         self.map = Some(doc.dir.clone());
@@ -147,8 +147,9 @@ impl AiTryUi {
                 crate::ui::check(ui, &mut r.buses, tr("Buses", "Buses"));
                 crate::ui::check(ui, &mut r.people, tr("People on foot", "People on foot"));
             });
-            if r.buses && r.lines() == 0 {
-                ui.label(RichText::new(tr("The map has no lines yet: no buses", "The map has no lines yet: no buses")).small().color(pal().text_dim));
+            if r.buses && (r.lines() == 0 || !r.has_buses()) {
+                let why = if r.lines() == 0 { tr("The map has no lines yet: no buses. Put real ones with Map > Buses of the AI", "The map has no lines yet: no buses. Put real ones with Map > Buses of the AI") } else { tr("The buses of the map's lines are not installed", "The buses of the map's lines are not installed") };
+                ui.label(RichText::new(why).small().color(pal().text_dim));
             }
             ui.horizontal(|ui| {
                 if ui.button(icons::labelled(Icon::Focus, tr("Go along with one", "Go along with one"))).clicked() { r.follow_next() }
@@ -219,7 +220,7 @@ mod tests {
         assert!(r.stuck().is_empty(), "{:?}", r.stuck());
         assert!(worst < 4.0, "{worst}");
         if let Ok(out) = std::env::var("LOOK_OUT") {
-            let mut ui = AiTryUi { run: Some(r), people: (0..crate::light_bus::PEOPLE).filter_map(|i| crate::light_bus::person(&roots.content, i).ok()).collect(), ..Default::default() };
+            let mut ui = AiTryUi { run: Some(r), people: (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).ok()).collect(), ..Default::default() };
             crate::editor::look_tests::look_ui(&format!("{out}/ia-ventana.png"), 700, 420, |ctx| { crate::i18n::set(crate::i18n::from_code("es")); ui.window(ctx, &ed, ctx.content_rect()) });
             let mut x = FrameExtras::default();
             ui.show(&Camera::default(), &mut x);

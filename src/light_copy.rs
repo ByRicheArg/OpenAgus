@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
-use openmapper_mesh::modifiers::{self, Modifier};
 use openmapper_mesh::{Face, Material, Mesh};
 use omsi_sim::{SimClock, VehicleHost, VehicleInstance, VehicleType};
 use serde::{Deserialize, Serialize};
@@ -24,7 +23,7 @@ pub const STILL: &str = "Sceneryobjects\\OpenAgus_Colectivos";
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Options {
-    /// The most triangles of the body.
+    /// The most triangles of the body: a model with no more of them is left as it was made.
     pub triangles: usize,
     /// The longer side of a picture at most (pixels).
     pub pictures: u32,
@@ -32,7 +31,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { triangles: 6000, pictures: 1024 }
+        Options { triangles: 120_000, pictures: 2048 }
     }
 }
 
@@ -70,6 +69,7 @@ struct Tri {
 
 /// The names of the paints a vehicle has.
 pub fn paints(roots: &Roots, rel: &str) -> Vec<String> {
+    if rel.eq_ignore_ascii_case(crate::ugarte::REL) { return crate::ugarte::SKINS.iter().map(|s| s.1.to_string()).collect() }
     let load = |r: &Path| { let p = omsi_cfg::resolve_path(r, rel); omsi_cfg::vfs::exists(&p).then(|| VehicleType::load_ai(&roots.omsi, &p).ok()).flatten() };
     load(&roots.content).or_else(|| load(&roots.omsi)).map(|t| t.paint_schemes.iter().map(|s| s.name.clone()).collect()).unwrap_or_default()
 }
@@ -87,9 +87,48 @@ impl Picture {
         let k = (at(uv.y, i.height) * i.width + at(uv.x, i.width)) as usize * 4 + 3;
         i.rgba.get(k).map_or(1.0, |a| *a as f32 / 255.0)
     }
+
+    /// Whether it is of a strong colour at `uv`, as a lamp's glass is.
+    fn bright(&self, uv: Vec2) -> bool {
+        let Some(i) = self.image.as_ref().filter(|i| i.width > 0 && i.height > 0) else { return false };
+        let at = |v: f32, n: u32| ((v.rem_euclid(1.0) * n as f32) as u32).min(n - 1);
+        let k = (at(uv.y, i.height) * i.width + at(uv.x, i.width)) as usize * 4;
+        let Some(c) = i.rgba.get(k..k + 3) else { return false };
+        let (lo, hi) = (*c.iter().min().unwrap() as f32, *c.iter().max().unwrap() as f32);
+        hi > 90.0 && (hi - lo) / hi > 0.55 && c[0] as f32 >= hi * 0.99
+    }
 }
 
 impl Light {
+    /// All of it with no more than some `most` triangles, for seeing it from farther off.
+    fn fewer(&self, most: usize, off: f32) -> Mesh {
+        let mut at: HashMap<(u32, [i32; 2], u32), u32> = HashMap::new();
+        let (mut places, mut looks, mut own, mut idx) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut all = self.body.clone();
+        for w in &self.wheels { all.append(&w.mesh, 0); }
+        for f in &all.faces {
+            for (v, u) in f.verts.iter().zip(&f.uvs) {
+                idx.push(*at.entry((*v, (*u * 8192.0).round().as_ivec2().to_array(), f.material)).or_insert_with(|| {
+                    places.push(all.positions[*v as usize].to_array());
+                    looks.extend([u.x, u.y]);
+                    own.push((*u, f.material));
+                    places.len() as u32 - 1
+                }));
+            }
+        }
+        let idx = meshopt::simplify_with_attributes_and_locks_decoder(&idx, &places, &looks, &[0.5, 0.5], 8, &vec![false; places.len()], most * 3, off, meshopt::SimplifyOptions::ErrorAbsolute | meshopt::SimplifyOptions::Prune | meshopt::SimplifyOptions::Permissive, None);
+        let mut out = Mesh::default();
+        let mut whole: HashMap<[i32; 3], u32> = HashMap::new();
+        for t in idx.chunks_exact(3) {
+            let v = [0, 1, 2].map(|i| { let p = Vec3::from(places[t[i] as usize]); *whole.entry((p * 2000.0).round().as_ivec3().to_array()).or_insert_with(|| out.add_vertex(p)) });
+            if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] { continue }
+            let mut f = Face::new(v.to_vec(), [0, 1, 2].map(|i| own[t[i] as usize].0).to_vec(), own[t[0] as usize].1);
+            f.smooth = true;
+            out.faces.push(f);
+        }
+        out
+    }
+
     /// Made of the vehicle file `rel`, in its paint number `paint`.
     pub fn of(roots: &Roots, rel: &str, paint: Option<usize>, o: Options) -> Result<Light, String> {
         let path = [&roots.content, &roots.omsi].into_iter().map(|r| omsi_cfg::resolve_path(r, rel)).find(|p| omsi_cfg::vfs::exists(p)).ok_or_else(|| format!("{} {rel}", tr("Not found:", "Не найдено:")))?;
@@ -98,6 +137,17 @@ impl Light {
         let mut v = VehicleInstance::new(ty.clone(), VehicleHost::new(SimClock::default()));
         v.apply_paint_vars(paint);
         let scheme = paint.and_then(|i| ty.paint_schemes.get(i));
+        // (a sign the paint brings a picture for is the one shown, whichever it was)
+        let mut brought: Vec<String> = Vec::new();
+        if let Some(s) = scheme {
+            let same = |a: &str, b: &str| a.replace('/', "\\").eq_ignore_ascii_case(&b.replace('/', "\\"));
+            brought = ty.model.ctc_textures.iter().filter(|(slot, _)| s.textures.iter().any(|(c, _)| c.eq_ignore_ascii_case(slot))).map(|x| x.1.clone()).collect();
+            for d in &ty.model.meshes {
+                let Some((n, x)) = &d.visible else { continue };
+                if d.visible_by(|n| v.var(n)) != Some(false) || s.set_vars.iter().any(|y| y.0.eq_ignore_ascii_case(n)) { continue }
+                if d.materials.iter().filter_map(|m| m.nightmap.as_ref()).any(|p| brought.iter().any(|b| same(b, p))) { v.set_var(n, *x); }
+            }
+        }
         let mut dirs = Vec::new();
         if let Some(s) = scheme { dirs.push(s.dir.clone()) }
         dirs.extend(crate::assets::texture_dirs(&roots.omsi, &roots.content, &ty.model_dir));
@@ -114,6 +164,7 @@ impl Light {
         let mut wheels: Vec<(String, Vec<Tri>)> = Vec::new();
         let mut plain: HashMap<[u8; 3], u32> = HashMap::new();
         let mut was = 0;
+        let mut signs: Vec<(usize, usize, bool)> = Vec::new();
         // (material 0 is the windows'; the pictures' from 1 on, then plain colours)
         const PLAIN: u32 = 1 << 20;
         let mut colours: Vec<[u8; 3]> = Vec::new();
@@ -157,12 +208,16 @@ impl Light {
                         let c = (uv[0] + uv[1] + uv[2]) / 3.0;
                         let solid = (pictures[id as usize - 1].solid(c) * 3.0 + uv.iter().map(|u| pictures[id as usize - 1].solid(u.lerp(c, 0.3))).sum::<f32>()) / 6.0;
                         if solid < if alpha == 1 { 0.5 } else { 0.03 } { continue }
-                        if alpha == 2 && solid < 0.85 { material = 0 }
+                        // (glass of a colour is a lamp's)
+                        if alpha == 2 && solid < 0.85 && !pictures[id as usize - 1].bright(c) { material = 0 }
                     }
                     if clear { material = 0 }
                     own.push(Tri { p, uv, material });
                 }
             }
+            // (what shines by its own picture at night is a sign)
+            let sign = wheel.is_none() && def.materials.iter().any(|x| x.nightmap.as_ref().is_some_and(|n| n.eq_ignore_ascii_case(&x.texture) || ty.model.ctc_textures.iter().any(|c| c.1.eq_ignore_ascii_case(n))));
+            if sign { signs.push((tris.len(), tris.len() + own.len(), def.materials.iter().filter_map(|x| x.nightmap.as_ref()).any(|n| brought.iter().any(|b| b.eq_ignore_ascii_case(n))))) }
             match wheel {
                 Some(w) => match wheels.iter_mut().find(|x| x.0.eq_ignore_ascii_case(&w)) { Some(x) => x.1.append(&mut own), None => wheels.push((w, own)) },
                 None => tris.append(&mut own),
@@ -171,6 +226,7 @@ impl Light {
         if tris.is_empty() {
             return Err(format!("{rel}: {}", tr("nothing of it could be read (its models may be locked)", "nothing of it could be read (its models may be locked)")));
         }
+        signs_out(&mut tris, &signs);
         let split = tris.len();
         let whose: Vec<usize> = wheels.iter().map(|w| w.1.len()).collect();
         tris.extend(wheels.iter_mut().flat_map(|w| std::mem::take(&mut w.1)));
@@ -178,22 +234,38 @@ impl Light {
         // (which materials are left, in the order they come)
         let mut slots: Vec<u32> = vec![0];
         let mut mesh = |from: usize, to: usize, most: usize| -> Mesh {
-            let mut out = Mesh::default();
-            let mut at: HashMap<[i32; 3], u32> = HashMap::new();
+            // (a vertex is a place with a place on the picture: a seam has two of them)
+            let mut at: HashMap<([i32; 3], [i32; 2], u32), u32> = HashMap::new();
+            let mut verts: Vec<([f32; 3], Vec2, u32)> = Vec::new();
+            let mut idx: Vec<u32> = Vec::new();
             for (t, look) in tris[from..to].iter().zip(&seen[from..to]) {
                 let Some(look) = look else { continue };
                 let slot = slots.iter().position(|s| *s == t.material).unwrap_or_else(|| { slots.push(t.material); slots.len() - 1 }) as u32;
-                let v = t.p.map(|p| { let k = (p * 2000.0).round().as_ivec3().to_array(); *at.entry(k).or_insert_with(|| out.add_vertex(p)) });
-                if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] { continue }
                 let uv = if t.material == 0 || t.material >= PLAIN { [Vec2::splat(0.5); 3] } else { t.uv };
+                let v = [0, 1, 2].map(|i| {
+                    let k = ((t.p[i] * 2000.0).round().as_ivec3().to_array(), (uv[i] * 8192.0).round().as_ivec2().to_array(), slot);
+                    *at.entry(k).or_insert_with(|| { verts.push((t.p[i].to_array(), uv[i], slot)); verts.len() as u32 - 1 })
+                });
+                if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] { continue }
                 let turned = (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0]).dot(*look) < 0.0;
-                let (v, uv) = if turned { ([v[0], v[2], v[1]], [uv[0], uv[2], uv[1]]) } else { (v, uv) };
-                let mut f = Face::new(v.to_vec(), uv.to_vec(), slot);
+                idx.extend(if turned { [v[0], v[2], v[1]] } else { v });
+            }
+            // fewer triangles: those that change the shape least go first, a hand's breadth is
+            // the most it may be off
+            let places: Vec<[f32; 3]> = verts.iter().map(|v| v.0).collect();
+            let looks: Vec<f32> = verts.iter().flat_map(|v| [v.1.x, v.1.y]).collect();
+            for off in [0.006f32, 0.012, 0.02, 0.035] {
+                if idx.len() / 3 <= most { break }
+                idx = meshopt::simplify_with_attributes_and_locks_decoder(&idx, &places, &looks, &[0.6, 0.6], 8, &vec![false; verts.len()], most * 3, off, meshopt::SimplifyOptions::ErrorAbsolute | meshopt::SimplifyOptions::Prune, None);
+            }
+            let mut out = Mesh::default();
+            let mut whole: HashMap<[i32; 3], u32> = HashMap::new();
+            for t in idx.chunks_exact(3) {
+                let v = [0, 1, 2].map(|i| { let p = Vec3::from(verts[t[i] as usize].0); *whole.entry((p * 2000.0).round().as_ivec3().to_array()).or_insert_with(|| out.add_vertex(p)) });
+                if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] { continue }
+                let mut f = Face::new(v.to_vec(), [0, 1, 2].map(|i| verts[t[i] as usize].1).to_vec(), verts[t[0] as usize].2);
                 f.smooth = true;
                 out.faces.push(f);
-            }
-            if out.faces.len() > most {
-                out = modifiers::apply(&out, &Modifier::Decimate { ratio: most as f32 / out.faces.len() as f32 }, &modifiers::Context { operand: &|_| None, ground: None });
             }
             out
         };
@@ -210,24 +282,24 @@ impl Light {
         if body.faces.is_empty() {
             return Err(format!("{rel}: {}", tr("nothing of it is seen from outside", "nothing of it is seen from outside")));
         }
+        log::info!("light copy: {} of {} triangles are seen from outside", seen.iter().filter(|s| s.is_some()).count(), seen.len());
+        #[cfg(test)]
+        println!("SEEN {} of {}", seen.iter().filter(|s| s.is_some()).count(), seen.len());
         let mut heavy = 0u64;
         for p in &pictures { if let Some(i) = &p.image { heavy += i.width as u64 * i.height as u64 * 4 } }
-        let kept: Vec<image::RgbaImage> = slots.iter().map(|s| match *s {
-            0 => image::RgbaImage::from_fn(16, 16, |_, y| { let k = 15 + (15 - y as u8) / 3; image::Rgba([k, k + 1, k + 3, 255]) }),
-            s if s >= PLAIN => { let c = colours[(s - PLAIN) as usize]; image::RgbaImage::from_pixel(8, 8, image::Rgba([c[0], c[1], c[2], 255])) }
-            s => {
-                let p = &pictures[s as usize - 1];
-                match p.image.as_ref().and_then(|i| image::RgbaImage::from_raw(i.width, i.height, i.rgba.clone())) {
-                    Some(mut i) => {
-                        // (solid throughout: what let light through is a window of the copy)
-                        i.pixels_mut().for_each(|p| p.0[3] = 255);
-                        let k = o.pictures as f32 / i.width().max(i.height()) as f32;
-                        if k < 1.0 { image::imageops::resize(&i, ((i.width() as f32 * k) as u32).max(4), ((i.height() as f32 * k) as u32).max(4), image::imageops::FilterType::Triangle) } else { i }
-                    }
-                    None => { log::warn!("light copy: {} cannot be read", p.path.display()); image::RgbaImage::from_pixel(8, 8, image::Rgba([150, 150, 150, 255])) }
-                }
+        // each picture, only what is used of it and no finer than it is seen
+        let whole = |s: u32| -> image::RgbaImage {
+            if s == 0 { return image::RgbaImage::from_fn(16, 16, |_, y| { let k = 15 + (15 - y as u8) / 3; image::Rgba([k, k + 1, k + 3, 255]) }) }
+            if s >= PLAIN { let c = colours[(s - PLAIN) as usize]; return image::RgbaImage::from_pixel(8, 8, image::Rgba([c[0], c[1], c[2], 255])) }
+            let p = &pictures[s as usize - 1];
+            match p.image.as_ref().and_then(|i| image::RgbaImage::from_raw(i.width, i.height, i.rgba.clone())) {
+                // (solid throughout: what let light through is a window of the copy)
+                Some(mut i) => { i.pixels_mut().for_each(|p| p.0[3] = 255); i }
+                None => { log::warn!("light copy: {} cannot be read", p.path.display()); image::RgbaImage::from_pixel(8, 8, image::Rgba([150, 150, 150, 255])) }
             }
-        }).collect();
+        };
+        let mut body = body;
+        let kept = pack(&mut body, made.iter_mut().map(|w| &mut w.mesh).collect(), slots.len(), &|i| whole(slots[i]), o.pictures);
         let saved = Saved {
             triangles: (was, body.faces.len() + made.iter().map(|w| w.mesh.faces.len()).sum::<usize>()),
             pictures: (heavy, kept.iter().map(|p| p.width() as u64 * p.height() as u64 * 4).sum()),
@@ -269,12 +341,17 @@ impl Light {
         std::fs::create_dir_all(dir.join("model"))?;
         self.write_pictures(&dir.join("texture"), &stem)?;
         let materials = self.materials(&stem);
-        let mut cfg = String::from("[LOD]\n0.01\n\n");
+        let mut cfg = String::from("[LOD]\n0.2\n\n");
         std::fs::write(dir.join("model").join(format!("{stem}.o3d")), openmapper_mesh::export::to_o3d(&self.body, &materials).0)?;
         let _ = write!(cfg, "[mesh]\n{stem}.o3d\n\n");
         for (i, w) in self.wheels.iter().enumerate() {
             std::fs::write(dir.join("model").join(format!("{stem}_r{i}.o3d")), openmapper_mesh::export::to_o3d(&w.mesh, &materials).0)?;
             let _ = write!(cfg, "[mesh]\n{stem}_r{i}.o3d\n\n[newanim]\norigin_trans\n{}\n{}\n{}\nanim_rot\n{}\n57.3\n\n", w.centre.x, w.centre.y, w.centre.z, w.variable);
+        }
+        // (and all of it in one from far off)
+        for (n, most, off, size) in [("medio", 12_000, 0.03, 0.05), ("lejos", 3_000, 0.12, 0.01)] {
+            std::fs::write(dir.join("model").join(format!("{stem}_{n}.o3d")), openmapper_mesh::export::to_o3d(&self.fewer(most, off), &materials).0)?;
+            let _ = write!(cfg, "[LOD]\n{size}\n\n[mesh]\n{stem}_{n}.o3d\n\n");
         }
         std::fs::write(dir.join("model").join(format!("{stem}.cfg")), cfg)?;
         let d = &self.ty.def;
@@ -309,6 +386,147 @@ impl Light {
         std::fs::write(&path, format!("[friendlyname]\n{} {} {}\n\n[groups]\n2\nOpen Agus\nColectivos\n\n[boundingbox]\n{}\n{}\n{}\n{}\n{}\n{}\n\n[mesh]\n{stem}.o3d\n", plain(&self.ty.def.manufacturer), plain(&self.ty.def.type_name), plain(self.paint.as_deref().unwrap_or("")), hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, (hi.x + lo.x) * 0.5, (hi.y + lo.y) * 0.5, (hi.z + lo.z) * 0.5))?;
         Ok(rel)
     }
+}
+
+/// The signs behind a window are brought just before it, now that it is black.
+fn signs_out(tris: &mut [Tri], signs: &[(usize, usize, bool)]) {
+    let (lo, hi) = tris.iter().flat_map(|t| t.p).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+    let mut moves: Vec<(usize, usize, Vec3, f32, bool, [Vec3; 2])> = Vec::new();
+    for &(from, to, brought) in signs {
+        let own = &tris[from..to];
+        let (a, b) = own.iter().flat_map(|t| t.p).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+        if own.is_empty() || (b - a).length() > 3.5 { continue }
+        let side = own.iter().map(|t| (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0])).fold(Vec3::ZERO, |s, n| if s.dot(n) < 0.0 { s - n } else { s + n }).with_z(0.0).normalize_or_zero();
+        // (the way out is the shorter one)
+        let mid = (a + b) * 0.5;
+        let room = |d: Vec3| [(d.x, if d.x > 0.0 { hi.x - mid.x } else { mid.x - lo.x }), (d.y, if d.y > 0.0 { hi.y - mid.y } else { mid.y - lo.y })].iter().filter(|r| r.0.abs() > 1e-3).map(|r| r.1 / r.0.abs()).fold(f32::MAX, f32::min);
+        if side == Vec3::ZERO { continue }
+        let out = if room(side) <= room(-side) { side } else { -side };
+        let glass: Vec<[Vec3; 3]> = tris.iter().enumerate().filter(|(i, t)| t.material == 0 && !(from..to).contains(i)).map(|(_, t)| t.p).collect();
+        let step = (own.len() / 60).max(1);
+        let (mut far, mut hit, mut all) = (0.0f32, 0, 0);
+        for p in own.iter().step_by(step).flat_map(|t| t.p.map(|p| p.lerp(mid, 0.03))) {
+            all += 1;
+            let mut near: Option<f32> = None;
+            for g in &glass {
+                let (e, f) = (g[1] - g[0], g[2] - g[0]);
+                let h = out.cross(f);
+                let det = e.dot(h);
+                if det.abs() < 1e-9 { continue }
+                let s = p - g[0];
+                let u = s.dot(h) / det;
+                let q = s.cross(e);
+                let w = out.dot(q) / det;
+                let t = f.dot(q) / det;
+                if u < 0.0 || w < 0.0 || u + w > 1.0 || !(-0.005..0.5).contains(&t) { continue }
+                near = Some(near.map_or(t, |n| n.max(t)));
+            }
+            if let Some(t) = near { hit += 1; far = far.max(t) }
+        }
+        if hit * 2 > all { moves.push((from, to, out, far, brought, [a, b])) }
+    }
+    // (of two in one place one is left: the paint's own, else the one that was before the other)
+    moves.sort_by(|a, b| b.4.cmp(&a.4).then(a.3.total_cmp(&b.3)));
+    let mut left: Vec<[Vec3; 2]> = Vec::new();
+    for (from, to, out, far, _, [a, b]) in moves {
+        let pad = Vec3::new(out.x.abs(), out.y.abs(), 0.0) * 0.3;
+        let hidden = left.iter().any(|l| { let (lo, hi) = (l[0].max(a - pad), l[1].min(b + pad)); (hi - lo).min_element() > 0.0 && (hi.z - lo.z) > (b.z - a.z) * 0.3 });
+        for t in &mut tris[from..to] {
+            if hidden { t.p = [t.p[0]; 3] } else { t.p.iter_mut().for_each(|p| *p += out * (far + 0.012)) }
+        }
+        if !hidden { left.push([a, b]) }
+    }
+}
+
+/// The materials brought down to a few: the windows' (0), the picture that covers most of it
+/// (1), one sheet with what is used of all the small ones, and those that repeat. Gives their
+/// pictures; the faces' materials and places on the pictures are changed to match.
+fn pack(body: &mut Mesh, wheels: Vec<&mut Mesh>, count: usize, whole: &dyn Fn(usize) -> image::RgbaImage, most: u32) -> Vec<image::RgbaImage> {
+    let mut all: Vec<&mut Mesh> = std::iter::once(body).chain(wheels).collect();
+    // how much of the vehicle each covers, how much of itself is used, and where
+    struct Use { area: f32, own: f32, lo: Vec2, hi: Vec2 }
+    let mut uses: Vec<Use> = (0..count).map(|_| Use { area: 0.0, own: 0.0, lo: Vec2::MAX, hi: Vec2::MIN }).collect();
+    for m in &mut all {
+        for k in 0..m.faces.len() {
+            let p: Vec<Vec3> = m.faces[k].verts.iter().map(|v| m.positions[*v as usize]).collect();
+            let f = &mut m.faces[k];
+            // (each triangle within the picture, wherever its author laid it)
+            let lo = f.uvs.iter().copied().reduce(Vec2::min).unwrap_or_default();
+            let by = (lo + 1e-4).floor();
+            f.uvs.iter_mut().for_each(|u| *u -= by);
+            let u = &mut uses[f.material as usize];
+            u.area += (p[1] - p[0]).cross(p[2] - p[0]).length() * 0.5;
+            u.own += (f.uvs[1] - f.uvs[0]).perp_dot(f.uvs[2] - f.uvs[0]).abs() * 0.5;
+            for q in &f.uvs { u.lo = u.lo.min(*q); u.hi = u.hi.max(*q) }
+        }
+    }
+    let main = (1..count).filter(|i| uses[*i].hi.max_element() < 1.02).max_by(|a, b| uses[*a].area.total_cmp(&uses[*b].area));
+    let shrink = |i: image::RgbaImage, k: f32| if k < 0.99 { image::imageops::resize(&i, ((i.width() as f32 * k).round() as u32).max(2), ((i.height() as f32 * k).round() as u32).max(2), image::imageops::FilterType::Triangle) } else { i };
+    let mut out = vec![whole(0)];
+    // (where each went: which picture, what is added and what it is multiplied by)
+    let mut to: Vec<(u32, Vec2, Vec2)> = vec![(0, Vec2::ZERO, Vec2::ONE); count];
+    if let Some(m) = main {
+        let i = whole(m);
+        let k = most as f32 / i.width().max(i.height()) as f32;
+        out.push(shrink(i, k));
+        to[m] = (1, Vec2::ZERO, Vec2::ONE);
+    }
+    let mut small: Vec<(usize, image::RgbaImage, Vec2, Vec2)> = Vec::new();
+    for i in 1..count {
+        if Some(i) == main || uses[i].area <= 0.0 { continue }
+        let pic = whole(i);
+        let size = Vec2::new(pic.width() as f32, pic.height() as f32);
+        // (a hundred pixels a metre is plenty from the pavement across the street)
+        let dense = (uses[i].own * size.x * size.y / uses[i].area.max(1e-6)).sqrt();
+        let k = (110.0 / dense.max(1.0)).min(1.0);
+        if uses[i].hi.max_element() > 1.02 {
+            let k = k.max(8.0 / size.max_element()).min(256.0 / size.max_element()).min(1.0);
+            to[i] = (out.len() as u32, Vec2::ZERO, Vec2::ONE);
+            out.push(shrink(pic, k));
+            continue;
+        }
+        let (lo, hi) = (uses[i].lo.clamp(Vec2::ZERO, Vec2::ONE), uses[i].hi.clamp(Vec2::ZERO, Vec2::ONE));
+        let (x0, y0) = ((lo.x * size.x).floor().min(size.x - 1.0), (lo.y * size.y).floor().min(size.y - 1.0));
+        let (w, h) = (((hi.x * size.x).ceil() - x0).max(1.0), ((hi.y * size.y).ceil() - y0).max(1.0));
+        let cut = image::imageops::crop_imm(&pic, x0 as u32, y0 as u32, (w as u32).min(pic.width() - x0 as u32), (h as u32).min(pic.height() - y0 as u32)).to_image();
+        let k = k.min(500.0 / w.max(h));
+        small.push((i, shrink(cut, k), Vec2::new(x0, y0) / size, Vec2::new(w, h) / size));
+    }
+    if !small.is_empty() {
+        small.sort_by_key(|s| std::cmp::Reverse(s.1.height()));
+        let sheet = out.len() as u32;
+        for side in [256u32, 512, 1024, 2048] {
+            // (rows of them, two pixels apart)
+            let (mut x, mut y, mut row) = (0u32, 0u32, 0u32);
+            let mut at = Vec::new();
+            for s in &small {
+                let (w, h) = (s.1.width() + 4, s.1.height() + 4);
+                if x + w > side { (x, y, row) = (0, y + row, 0) }
+                at.push((x + 2, y + 2));
+                x += w;
+                row = row.max(h);
+            }
+            if y + row > side && side < 2048 { continue }
+            let mut page = image::RgbaImage::from_pixel(side, side, image::Rgba([90, 90, 90, 255]));
+            for (s, (x, y)) in small.iter().zip(at) {
+                let (w, h) = s.1.dimensions();
+                // (its edge drawn on beyond it, for the smaller copies the card makes)
+                for j in 0..h + 4 { for i in 0..w + 4 { let (px, py) = (x + i, y + j); if px >= 2 && py >= 2 && px - 2 < side && py - 2 < side { page.put_pixel(px - 2, py - 2, *s.1.get_pixel(i.saturating_sub(2).min(w - 1), j.saturating_sub(2).min(h - 1))) } } }
+                let k = Vec2::new(w as f32, h as f32) / side as f32 / s.3;
+                to[s.0] = (sheet, Vec2::new(x as f32, y as f32) / side as f32 - s.2 * k, k);
+            }
+            out.push(page);
+            break;
+        }
+    }
+    for m in &mut all {
+        for f in &mut m.faces {
+            let (slot, add, by) = to[f.material as usize];
+            f.material = slot;
+            f.uvs.iter_mut().for_each(|u| *u = *u * by + add);
+        }
+    }
+    out
 }
 
 /// Which triangles are seen from outside, and from which side: looked at from all round and
@@ -377,8 +595,21 @@ fn outside(tris: &[Tri]) -> Vec<Option<Vec3>> {
     hits.into_iter().map(|(n, d)| (n >= 2).then_some(d)).collect()
 }
 
-/// The copy of `rel` in paint `paint`, made and written as a vehicle unless it is there.
+/// The paint of `list` that is the line's own: its number stands in the paint's name.
+pub fn paint_of(list: &[String], line: &str) -> Option<usize> {
+    let number: String = line.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if number.is_empty() { return None }
+    list.iter().position(|n| {
+        let mut words = n.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty());
+        words.next().is_some_and(|w| w.trim_start_matches('0') == number)
+    })
+}
+
+/// The copy of `rel` in paint `paint`, made and written as a vehicle.
 pub fn vehicle(roots: &Roots, rel: &str, paint: Option<usize>) -> Result<(String, Saved), String> {
+    if rel.eq_ignore_ascii_case(crate::ugarte::REL) {
+        return crate::ugarte::write(&roots.content, paint).map(|f| (f, Saved::default())).map_err(|e| format!("{e:#}"));
+    }
     let l = Light::of(roots, rel, paint, Options::default())?;
     let f = l.write_vehicle(&roots.content).map_err(|e| format!("{e:#}"))?;
     Ok((f, l.saved))
@@ -431,5 +662,60 @@ mod tests {
             let _ = std::fs::remove_dir_all(dir);
         }
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// A real bus (`REAL_BUS=folder that holds Vehicles`, `LOOK_OUT=dir`): every paint asked for
+    /// (`PAINTS=0,3`) made light and drawn from in front and behind.
+    #[test]
+    fn a_real_bus_to_look_at() {
+        let (Ok(root), Ok(out)) = (std::env::var("REAL_BUS"), std::env::var("LOOK_OUT")) else { return };
+        let root = PathBuf::from(root);
+        let roots = Roots { omsi: root.clone(), content: root.clone() };
+        for v in crate::traffic::catalogue::Catalogue::scan(&[root.clone()]).vehicles.iter().filter(|v| v.rel.ends_with(".bus") && !v.rel.contains("OpenAgus")) {
+            let names = paints(&roots, &v.rel);
+            println!("REAL {} {} paints {names:?}", v.rel, names.len());
+            let (mut ed, mut a, dir) = crate::editor::rehearse_tests::troubled("realbus");
+            let to = dir.join("content");
+            let mut x = 120.0;
+            let which: Vec<Option<usize>> = std::env::var("PAINTS").ok().map(|p| p.split(',').map(|n| n.parse().ok()).collect()).unwrap_or(vec![None]);
+            for (i, paint) in which.into_iter().enumerate() {
+                let t = std::time::Instant::now();
+                let l = Light::of(&roots, &v.rel, paint, Options::default()).unwrap();
+                println!("REAL medium {} far {}", l.fewer(12_000, 0.03).faces.len(), l.fewer(3_000, 0.12).faces.len());
+                println!("REAL {paint:?} {:?} {} pictures {} wheels in {:?}, size {:?}", l.saved, l.pictures.len(), l.wheels.len(), t.elapsed(), l.size());
+                let f = l.write_object(&to).unwrap();
+                let made = std::env::var("MADE").map(PathBuf::from).unwrap_or(to.clone());
+                l.write_vehicle(&made).unwrap();
+                if std::env::var("LODS").is_ok() {
+                    for (k, m) in [l.fewer(12_000, 0.03), l.fewer(3_000, 0.12)].into_iter().enumerate() {
+                        let (g, h) = (f.replace(".sco", &format!("_l{k}.sco")), format!("{}_l{k}.o3d", l.stem()));
+                        let p = omsi_cfg::resolve_path(&to, &g);
+                        std::fs::write(p.parent().unwrap().join("model").join(&h), openmapper_mesh::export::to_o3d(&m, &l.materials(&l.stem())).0).unwrap();
+                        std::fs::write(&p, format!("[friendlyname]\nx\n\n[mesh]\n{h}\n")).unwrap();
+                        let doc = ed.doc.as_mut().unwrap();
+                        let id = doc.new_id();
+                        let t = doc.tiles.get_mut(&(0, 0)).unwrap();
+                        t.tile.objects.push(omsi_map::MapObject { file: g, id, pos: [x, 105.0, 0.0], rot: [0.0; 3], ..Default::default() });
+                        t.touch_content();
+                        x += 5.5;
+                    }
+                }
+                for turn in [0.0, 180.0] {
+                    let doc = ed.doc.as_mut().unwrap();
+                    let id = doc.new_id();
+                    let t = doc.tiles.get_mut(&(0, 0)).unwrap();
+                    t.tile.objects.push(omsi_map::MapObject { file: f.clone(), id, pos: [x, 105.0 - i as f64 * 0.0, 0.0], rot: [turn, 0.0, 0.0], ..Default::default() });
+                    t.touch_content();
+                    x += 5.5;
+                }
+            }
+            ed.set_tool(crate::editor::Tool::Select);
+            ed.select(None);
+            let mid = (120.0 + x - 5.5) * 0.5;
+            for (n, yaw, pitch, far) in [("a", 215.0, 14.0, 19.0), ("b", 145.0, 14.0, 19.0), ("c", 30.0, 35.0, 24.0)] {
+                crate::editor::look_tests::look(&mut ed, &mut a, &dir, &format!("{out}/real-{n}.png"), glam::DVec3::new(mid, 105.0, 1.4), far, yaw, pitch, 11.0);
+            }
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }

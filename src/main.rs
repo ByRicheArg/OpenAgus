@@ -8,6 +8,7 @@
 
 mod ai_cube;
 mod ai_try;
+mod ambience;
 mod app;
 mod assets;
 mod autopaint;
@@ -41,8 +42,11 @@ mod green_wave;
 mod heightmap;
 mod landmarks;
 mod lidar;
+#[cfg(test)]
 mod light_bus;
 mod light_copy;
+mod ugarte;
+mod light_people;
 mod level_crossing;
 mod lidar_fit;
 mod terrain_shape;
@@ -97,6 +101,7 @@ mod facade;
 mod ui_facade;
 mod ui_area;
 mod ui_ai_try;
+mod ui_ambience;
 mod ui_blocks;
 mod ui_erase;
 mod ui_crossings;

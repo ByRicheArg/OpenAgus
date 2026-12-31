@@ -468,6 +468,7 @@ impl App {
                     self.cam.target = p;
                     self.cam.distance = self.cam.distance.min(120.0);
                 }
+                self.ambience.window(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
                 self.ai.window(&ctx, &self.ed, self.view);
                 self.ai.tick(&ctx, &self.ed, dt as f32, &mut self.cam);
                 self.erase.window(&ctx, &self.ed);

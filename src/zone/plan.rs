@@ -19,19 +19,61 @@ use crate::geo::Georef;
 pub const LARGEST: f64 = 1.0e6;
 
 /// A rectangle marked on the map, its sides along the view it was drawn in.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Zone {
     pub at: DVec2,
     /// The unit way its first side runs; the second runs to the left of it.
     pub along: DVec2,
     /// How far it reaches both ways (either may be negative while it is drawn).
     pub size: DVec2,
+    /// Not the rectangle, only what lies along this line (a bus line's way).
+    pub line: Option<Arc<Strip>>,
+}
+
+/// A stretch of a line and how far to both sides of it something reaches.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Strip {
+    pub pts: Vec<DVec2>,
+    pub reach: f64,
+}
+
+impl Strip {
+    pub fn long(&self) -> f64 {
+        self.pts.windows(2).map(|w| w[0].distance(w[1])).sum()
+    }
+
+    fn holds(&self, p: DVec2) -> bool {
+        self.pts.windows(2).any(|w| crate::roads::dist_to_segment(p, w[0], w[1]) <= self.reach)
+    }
+}
+
+/// The part of a line from `a` to `b` metres along it.
+pub fn stretch(line: &[DVec2], a: f64, b: f64) -> Vec<DVec2> {
+    let mut out: Vec<DVec2> = Vec::new();
+    let mut s = 0.0;
+    for w in line.windows(2) {
+        let l = w[0].distance(w[1]);
+        if l < 1e-6 { continue }
+        let (t0, t1) = (((a - s) / l).clamp(0.0, 1.0), ((b - s) / l).clamp(0.0, 1.0));
+        if t1 > t0 {
+            let (p, q) = (w[0].lerp(w[1], t0), w[0].lerp(w[1], t1));
+            if out.last().is_none_or(|o| o.distance(p) > 1e-6) { out.push(p) }
+            out.push(q);
+        }
+        s += l;
+    }
+    out
 }
 
 impl Zone {
+    pub fn along(pts: Vec<DVec2>, reach: f64) -> Zone {
+        let (lo, hi) = pts.iter().fold((DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)), |e, p| (e.0.min(*p), e.1.max(*p)));
+        Zone { at: lo - DVec2::splat(reach), along: DVec2::X, size: hi - lo + DVec2::splat(reach * 2.0), line: Some(Arc::new(Strip { pts, reach })) }
+    }
+
     pub fn new(a: DVec2, b: DVec2, along: DVec2) -> Zone {
         let d = b - a;
-        Zone { at: a, along, size: DVec2::new(d.dot(along), d.dot(along.perp())) }
+        Zone { at: a, along, size: DVec2::new(d.dot(along), d.dot(along.perp())), line: None }
     }
 
     pub fn corners(&self) -> [DVec2; 4] {
@@ -42,11 +84,11 @@ impl Zone {
     pub fn holds(&self, p: DVec2) -> bool {
         let d = p - self.at;
         let on = |v: f64, s: f64| v >= s.min(0.0) && v <= s.max(0.0);
-        on(d.dot(self.along), self.size.x) && on(d.dot(self.along.perp()), self.size.y)
+        on(d.dot(self.along), self.size.x) && on(d.dot(self.along.perp()), self.size.y) && self.line.as_ref().is_none_or(|l| l.holds(p))
     }
 
     pub fn area(&self) -> f64 {
-        (self.size.x * self.size.y).abs()
+        self.line.as_ref().map_or((self.size.x * self.size.y).abs(), |l| l.long() * l.reach * 2.0)
     }
 
     pub fn bounds(&self) -> (DVec2, DVec2) {
@@ -88,6 +130,11 @@ pub struct Options {
     pub own: u32,
     /// Filling stations where OpenStreetMap has them, of the user's own models.
     pub stations: bool,
+    /// How many of a hundred houses give way to an empty plot, besides the real ones.
+    pub vacant: u32,
+    /// What was painted on the map, and how many of a hundred plots there follow it.
+    pub uses: Arc<super::uses::Uses>,
+    pub strict: u32,
 }
 
 /// The corner of a block.
@@ -102,7 +149,7 @@ pub enum Corners {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { shops: 12, two_floors: 25, heights: true, smallest: 15.0, seed: 1, to_street: true, reach: 12.0, rows: true, anew: true, deep: 11.0, gardens: 20, corners: Corners::Mixed, tall_behind: true, own: 70, stations: true }
+        Options { shops: 12, two_floors: 25, heights: true, smallest: 15.0, seed: 1, to_street: true, reach: 12.0, rows: true, anew: true, deep: 11.0, gardens: 20, corners: Corners::Mixed, tall_behind: true, own: 70, stations: true, vacant: 0, uses: Default::default(), strict: 90 }
     }
 }
 
@@ -145,6 +192,9 @@ pub struct Found {
     /// Filling stations put where they are; those there was no room or no model for.
     pub stations: usize,
     pub no_station: usize,
+    /// Plots with nothing on them but weeds, and with flats being built.
+    pub vacant: usize,
+    pub works: usize,
     /// How many heights were measured or tagged, estimated by Google, guessed by kind.
     pub known: usize,
     pub estimated: usize,

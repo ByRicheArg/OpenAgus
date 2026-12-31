@@ -13,6 +13,7 @@ pub mod site;
 pub mod look;
 pub mod plan;
 pub mod rows;
+pub mod uses;
 
 use std::collections::HashSet;
 
@@ -105,10 +106,53 @@ pub fn put(ed: &mut Editor, site: &mut site::Site, lots: &[Lot], files: &[Option
     n
 }
 
-/// The buildings openMapper made that stand in the zone (their ids).
+/// The buildings openMapper made that stand in the zone (their ids); not those changed by hand.
 fn made_in(ed: &Editor, z: &plan::Zone) -> HashSet<i64> {
     let Some(doc) = ed.doc.as_ref() else { return HashSet::new() };
-    doc.tiles.iter().flat_map(|(k, t)| { let org = tile_origin(*k); t.tile.objects.iter().filter(move |o| z.holds(org + DVec2::new(o.pos[0], o.pos[1])) && crate::building_gen::is_generated(&o.file)) }).map(|o| o.id).collect()
+    let kept = uses::Uses::load(&doc.dir).kept;
+    doc.tiles.iter().flat_map(|(k, t)| { let org = tile_origin(*k); t.tile.objects.iter().filter(move |o| z.holds(org + DVec2::new(o.pos[0], o.pos[1])) && crate::building_gen::is_generated(&o.file)) }).map(|o| o.id).filter(|id| !kept.contains(id)).collect()
+}
+
+/// A building made here changed into another where it stands, one undo step; it is left alone
+/// from then on when its zone is made anew. An error to tell.
+pub fn change(ed: &mut Editor, assets: &mut Assets, roots: &Roots, id: i64, to: uses::Change) -> Result<(), String> {
+    let Some(doc) = ed.doc.as_ref() else { return Ok(()) };
+    let Some((k, file)) = doc.tiles.iter().find_map(|(k, t)| t.tile.objects.iter().find(|o| o.id == id).map(|o| (*k, o.file.clone()))) else { return Ok(()) };
+    let map = doc.dir.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| "Shared".into());
+    let dir = doc.dir.clone();
+    let not = || tr("This building was made by an earlier version: make its zone anew to be able to change it", "This building was made by an earlier version: make its zone anew to be able to change it").to_string();
+    let was = crate::editable::load(roots, &file).and_then(|s| s.house).ok_or_else(not)?;
+    let new = to.of(&was, id as u64);
+    let rel = match &new {
+        Some(h) => {
+            look::write_pictures(roots, &map).map_err(|e| e.to_string())?;
+            Some(look::make(roots, &map, h).map_err(|e| e.to_string())?)
+        }
+        None => None,
+    };
+    let name = tr("Building changed", "Building changed");
+    let mark = ed.history.mark();
+    let had = ed.take_driveways_of(roots, &[id]);
+    ed.history.begin(name);
+    let Some(doc) = ed.doc.as_mut() else { return Ok(()) };
+    ed.history.touch_tile(doc, k);
+    if let Some(t) = doc.tiles.get_mut(&k) {
+        match &rel {
+            Some(rel) => for o in t.tile.objects.iter_mut().filter(|o| o.id == id) { o.file = rel.clone() },
+            None => t.tile.objects.retain(|o| o.id != id),
+        }
+        t.touch_content();
+    }
+    ed.history.commit();
+    if had > 0 && rel.is_some() {
+        ed.driveways_at_gates(assets, roots, Some(&[id]));
+    }
+    ed.history.merge_since(mark, name);
+    if new.is_some() {
+        let mut u = uses::Uses::load(&dir);
+        if u.kept.insert(id) { u.save(&dir) }
+    }
+    Ok(())
 }
 
 /// The buildings openMapper made in the zone taken away, their garage entrances with them (a

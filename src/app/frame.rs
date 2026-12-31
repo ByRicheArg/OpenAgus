@@ -439,6 +439,14 @@ impl App {
                     self.osm.open = true;
                 }
                 self.zone.know(&self.lib);
+                // (the bus lines loaded, for a zone along one of them)
+                if self.zone.open && self.zone.along.on || self.streets.open && self.streets.along.on {
+                    let t = self.trace.on_map();
+                    for a in [&mut self.zone.along, &mut self.streets.along] {
+                        if a.tracks != t { a.tracks = t.clone() }
+                        self.trace.open |= std::mem::take(&mut a.want_tracks);
+                    }
+                }
                 if self.zone.window(&ctx, &self.ed, self.geo.georef()) {
                     self.geo.open = true;
                 }

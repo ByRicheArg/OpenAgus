@@ -1650,6 +1650,13 @@ impl App {
                 self.streets.toggle();
                 self.zone.open &= !self.streets.open;
             }
+            Action::ChangeBuilding(id, to) => {
+                let (Some(a), Some(roots)) = (self.assets.as_mut(), self.roots.as_ref()) else { return };
+                match crate::zone::change(&mut self.ed, a, roots, id, to) {
+                    Ok(()) => self.zone.uses_again(),
+                    Err(e) => self.ed.toast(e),
+                }
+            }
             Action::Facade(sel) => self.photos_on(sel, false),
             Action::FacadePaste(sel) => self.photos_on(sel, true),
             Action::PhotosDone => self.photos_done(),

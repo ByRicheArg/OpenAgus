@@ -136,6 +136,7 @@ pub enum Action {
     /// The street of the roundabout of Texalar alone, the map's streets there joined to it.
     Texalar,
     /// Photos on the walls of this object.
+    ChangeBuilding(i64, crate::zone::uses::Change),
     Facade(crate::doc::Sel),
     /// The same, the picture copied from the screen put on the wall seen.
     FacadePaste(crate::doc::Sel),

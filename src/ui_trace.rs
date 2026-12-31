@@ -100,6 +100,11 @@ impl TraceWindow {
         self.boxes.1.clone()
     }
 
+    /// The tracks shown, by name, in map metres.
+    pub fn on_map(&self) -> Vec<(String, Vec<DVec2>)> {
+        self.traces.iter().zip(&self.worlds).filter(|(t, w)| t.shown && w.0.len() > 1).map(|(t, w)| (t.name.clone(), w.0.clone())).collect()
+    }
+
     pub fn window(&mut self, ctx: &egui::Context, ed: &mut Editor, lib: &Library, georef: Option<Georef>, assets: Option<&mut crate::assets::Assets>) {
         let map = self.map_boxes(ed, georef);
         let more = self.lines.window(ctx, &map);

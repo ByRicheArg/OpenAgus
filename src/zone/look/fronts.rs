@@ -6,10 +6,10 @@ use super::{Front, Role::*};
 /// The sheets' sides in texels.
 pub const SIDE: [f32; 8] = [4096.0, 2048.0, 4096.0, 4096.0, 4096.0, 4096.0, 4096.0, 4096.0];
 /// How many photographs the fronts are from.
-pub const PHOTOS: usize = 378;
+pub const PHOTOS: usize = 387;
 
 #[rustfmt::skip]
-pub const FRONTS: [Front; 518] = [
+pub const FRONTS: [Front; 528] = [
     Front { name: "oficinas", sheet: 0, at: [8, 8, 885, 1035], w: 8.85, h: 10.35, role: Offices, gate: None, text: false, photo: 0 },
     Front { name: "fabrica_roja", sheet: 0, at: [909, 8, 1560, 770], w: 15.60, h: 7.70, role: Works, gate: Some((4.9, 1.6)), text: false, photo: 1 },
     Front { name: "casa_boedo", sheet: 0, at: [2485, 8, 535, 640], w: 5.35, h: 6.40, role: House, gate: None, text: false, photo: 2 },
@@ -501,16 +501,26 @@ pub const FRONTS: [Front; 518] = [
     Front { name: "fabrica_blanca_larga", sheet: 7, at: [1713, 3330, 1380, 760], w: 13.80, h: 7.60, role: Works, gate: None, text: false, photo: 365 },
     Front { name: "deposito_hierros_chapas", sheet: 7, at: [6, 2778, 1217, 680], w: 12.17, h: 6.80, role: Works, gate: Some((6.3, 4.1)), text: true, photo: 366 },
     Front { name: "galpon_bloques", sheet: 7, at: [1235, 2499, 1118, 819], w: 11.18, h: 8.19, role: Works, gate: None, text: false, photo: 367 },
-    Front { name: "deposito_ladrillo_oficina", sheet: 7, at: [3105, 3350, 871, 740], w: 8.71, h: 7.40, role: Works, gate: Some((2.15, 4.2)), text: false, photo: 368 },
-    Front { name: "fabrica_dos_pisos_gris", sheet: 7, at: [3105, 2538, 866, 800], w: 8.66, h: 8.00, role: Works, gate: Some((7.7, 1.7)), text: false, photo: 369 },
-    Front { name: "panaderia_dos_pisos", sheet: 7, at: [2365, 2478, 551, 840], w: 5.51, h: 8.40, role: Shop, gate: None, text: false, photo: 370 },
-    Front { name: "fabrica_blanca_vidrios", sheet: 7, at: [2928, 1791, 805, 735], w: 8.05, h: 7.35, role: Works, gate: None, text: false, photo: 371 },
-    Front { name: "grimoldi_frente", sheet: 7, at: [6, 2006, 468, 760], w: 4.68, h: 7.60, role: Works, gate: None, text: false, photo: 372 },
-    Front { name: "vidriera_negra", sheet: 7, at: [486, 2376, 656, 390], w: 6.56, h: 3.90, role: Shop, gate: None, text: false, photo: 373 },
-    Front { name: "electricidad_automovil", sheet: 7, at: [1154, 2017, 635, 470], w: 6.35, h: 4.70, role: Shop, gate: Some((1.85, 3.1)), text: true, photo: 374 },
-    Front { name: "panaderia_fideeria", sheet: 7, at: [1801, 1867, 492, 620], w: 4.92, h: 6.20, role: Shop, gate: None, text: true, photo: 375 },
-    Front { name: "almacen_viejo", sheet: 7, at: [2305, 1866, 449, 600], w: 4.49, h: 6.00, role: Shop, gate: None, text: false, photo: 376 },
-    Front { name: "gomeria_chapa", sheet: 7, at: [486, 1764, 431, 600], w: 4.31, h: 6.00, role: Works, gate: Some((2.25, 3.6)), text: false, photo: 377 },
+    Front { name: "negra_deheza_pb", sheet: 7, at: [6, 2416, 1040, 350], w: 10.40, h: 3.50, role: Entrance, gate: Some((3.65, 5.2)), text: false, photo: 368 },
+    Front { name: "negra_deheza_piso", sheet: 7, at: [2365, 3028, 1040, 290], w: 10.40, h: 2.90, role: Storey, gate: None, text: false, photo: 368 },
+    Front { name: "taller_viejo_frente", sheet: 7, at: [2365, 2097, 840, 919], w: 8.40, h: 9.19, role: Works, gate: None, text: false, photo: 369 },
+    Front { name: "balcon_velez_piso", sheet: 7, at: [3105, 3800, 910, 290], w: 9.10, h: 2.90, role: Storey, gate: None, text: false, photo: 370 },
+    Front { name: "casa_ciudadela_crema", sheet: 7, at: [1058, 1782, 883, 705], w: 8.83, h: 7.05, role: House, gate: Some((6.9, 3.85)), text: false, photo: 371 },
+    Front { name: "taller_viejo_porton", sheet: 7, at: [3217, 2134, 770, 882], w: 7.70, h: 8.82, role: Works, gate: Some((2.75, 5.0)), text: false, photo: 372 },
+    Front { name: "deposito_ladrillo_oficina", sheet: 7, at: [3217, 1382, 871, 740], w: 8.71, h: 7.40, role: Works, gate: Some((2.15, 4.2)), text: false, photo: 373 },
+    Front { name: "fabrica_dos_pisos_gris", sheet: 7, at: [6, 1604, 866, 800], w: 8.66, h: 8.00, role: Works, gate: Some((7.7, 1.7)), text: false, photo: 374 },
+    Front { name: "panaderia_dos_pisos", sheet: 7, at: [6, 530, 551, 840], w: 5.51, h: 8.40, role: Shop, gate: None, text: false, photo: 375 },
+    Front { name: "fabrica_blanca_vidrios", sheet: 7, at: [1953, 1350, 805, 735], w: 8.05, h: 7.35, role: Works, gate: None, text: false, photo: 376 },
+    Front { name: "taller_chapa_pintura", sheet: 7, at: [6, 59, 800, 459], w: 8.00, h: 4.59, role: Shop, gate: None, text: true, photo: 377 },
+    Front { name: "hormigon_donado_piso", sheet: 7, at: [3105, 3488, 775, 300], w: 7.75, h: 3.00, role: Storey, gate: None, text: false, photo: 378 },
+    Front { name: "grimoldi_frente", sheet: 7, at: [569, 578, 468, 760], w: 4.68, h: 7.60, role: Works, gate: None, text: false, photo: 379 },
+    Front { name: "vidriera_negra", sheet: 7, at: [3417, 3086, 656, 390], w: 6.56, h: 3.90, role: Shop, gate: None, text: false, photo: 380 },
+    Front { name: "ladrillo_medrano_piso", sheet: 7, at: [884, 1480, 645, 290], w: 6.45, h: 2.90, role: Storey, gate: None, text: false, photo: 381 },
+    Front { name: "electricidad_automovil", sheet: 7, at: [818, 96, 635, 470], w: 6.35, h: 4.70, role: Shop, gate: Some((1.85, 3.1)), text: true, photo: 382 },
+    Front { name: "panaderia_fideeria", sheet: 7, at: [1049, 718, 492, 620], w: 4.92, h: 6.20, role: Shop, gate: None, text: true, photo: 383 },
+    Front { name: "almacen_viejo", sheet: 7, at: [1465, 106, 449, 600], w: 4.49, h: 6.00, role: Shop, gate: None, text: false, photo: 384 },
+    Front { name: "gomeria_chapa", sheet: 7, at: [2770, 1485, 431, 600], w: 4.31, h: 6.00, role: Works, gate: Some((2.25, 3.6)), text: false, photo: 385 },
+    Front { name: "residencia_pb", sheet: 7, at: [1553, 1028, 515, 310], w: 5.15, h: 3.10, role: Entrance, gate: None, text: false, photo: 386 },
     Front { name: "arcos_ladrillo_dos_alto", sheet: 6, at: [1493, 3444, 594, 297], w: 6.60, h: 3.30, role: Upper, gate: None, text: false, photo: 314 },
     Front { name: "rosa_persianas_alto", sheet: 6, at: [3360, 1737, 437, 257], w: 4.85, h: 2.85, role: Upper, gate: None, text: false, photo: 329 },
     Front { name: "celeste_gris_alto", sheet: 6, at: [1973, 132, 307, 257], w: 3.40, h: 2.85, role: Upper, gate: None, text: false, photo: 357 },
@@ -520,14 +530,14 @@ pub const FRONTS: [Front; 518] = [
     Front { name: "taller_gris_ochava_alto", sheet: 6, at: [615, 2075, 531, 243], w: 5.90, h: 2.70, role: Upper, gate: None, text: false, photo: 324 },
     Front { name: "pintureria_gris_alto", sheet: 6, at: [2098, 2376, 792, 207], w: 8.80, h: 2.30, role: Upper, gate: None, text: false, photo: 321 },
     Front { name: "oliva_piso_alto", sheet: 6, at: [3128, 368, 882, 256], w: 9.80, h: 2.85, role: Upper, gate: None, text: false, photo: 362 },
-    Front { name: "panaderia_dos_pisos_alto", sheet: 7, at: [2365, 2578, 550, 275], w: 5.50, h: 2.75, role: Upper, gate: None, text: false, photo: 370 },
-    Front { name: "fabrica_dos_pisos_gris_alto", sheet: 7, at: [3105, 2663, 866, 300], w: 8.66, h: 3.00, role: Upper, gate: None, text: false, photo: 369 },
+    Front { name: "panaderia_dos_pisos_alto", sheet: 7, at: [6, 630, 550, 275], w: 5.50, h: 2.75, role: Upper, gate: None, text: false, photo: 375 },
+    Front { name: "fabrica_dos_pisos_gris_alto", sheet: 7, at: [6, 1729, 866, 300], w: 8.66, h: 3.00, role: Upper, gate: None, text: false, photo: 374 },
     Front { name: "fondo_c", sheet: 2, at: [2624, 931, 120, 112], w: 1.60, h: 1.50, role: Rear, gate: None, text: false, photo: 96 },
     Front { name: "fondo_d", sheet: 3, at: [2645, 389, 165, 101], w: 2.20, h: 1.35, role: Rear, gate: None, text: false, photo: 129 },
     Front { name: "fondo_e", sheet: 4, at: [1743, 1482, 184, 112], w: 2.55, h: 1.55, role: Rear, gate: None, text: false, photo: 157 },
     Front { name: "fondo_f", sheet: 5, at: [3147, 854, 140, 117], w: 1.95, h: 1.63, role: Rear, gate: None, text: false, photo: 297 },
     Front { name: "fondo_g", sheet: 6, at: [2037, 219, 158, 114], w: 1.75, h: 1.26, role: Rear, gate: None, text: false, photo: 357 },
-    Front { name: "fondo_h", sheet: 7, at: [2379, 2653, 98, 147], w: 0.98, h: 1.47, role: Rear, gate: None, text: false, photo: 370 },
+    Front { name: "fondo_h", sheet: 7, at: [20, 705, 98, 147], w: 0.98, h: 1.47, role: Rear, gate: None, text: false, photo: 375 },
 ];
 
 /// The blind walls and the roofs, on each of the sheets.
@@ -553,5 +563,5 @@ pub const BLANKS: [[[u32; 4]; 9]; 8] = [
     [[2649, 962, 400, 320], [2079, 935, 400, 320], [876, 779, 400, 320], [1288, 779, 400, 320], [3150, 366, 252, 252], [3305, 650, 252, 252], [3390, 102, 252, 252], [3414, 386, 252, 252], [3569, 664, 252, 252]],
     [[1886, 480, 400, 320], [2045, 827, 400, 320], [1769, 1627, 400, 320], [2181, 1627, 400, 320], [2672, 3286, 252, 252], [2268, 2162, 252, 252], [2532, 2162, 252, 252], [2795, 2627, 252, 252], [2910, 3022, 252, 252]],
     [[3684, 970, 400, 320], [3684, 638, 400, 320], [2002, 731, 400, 320], [2414, 620, 400, 320], [3816, 2537, 252, 252], [821, 693, 252, 252], [3830, 3109, 252, 252], [3830, 2845, 252, 252], [3569, 104, 252, 252]],
-    [[6, 1674, 400, 320], [929, 1685, 400, 320], [1341, 1685, 400, 320], [418, 1432, 400, 320], [3745, 2274, 252, 252], [3745, 2010, 252, 252], [3745, 1746, 252, 252], [6, 1410, 252, 252], [1753, 1603, 252, 252]],
+    [[1953, 2167, 400, 320], [1541, 1450, 400, 320], [2770, 1153, 400, 320], [2080, 1018, 400, 320], [2492, 1086, 252, 252], [1553, 754, 252, 252], [1817, 754, 252, 252], [1926, 490, 252, 252], [2081, 754, 252, 252]],
 ];

@@ -197,6 +197,9 @@ pub struct Source {
     /// made from (paths, helpers, scripts...).
     #[serde(default)]
     pub extra: String,
+    /// The building it is, as the generator of zones made it: to be changed into another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub house: Option<crate::zone::look::House>,
     /// A custom shape's strips, texture and fit (`shape`): its mesh is made from them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<crate::shape::CustomShape>,

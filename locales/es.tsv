@@ -7026,3 +7026,48 @@ Filling stations where they really are	Estaciones de servicio en su lugar real
 OpenStreetMap says where each is and its brand; the ones you have installed (YPF, Shell, Axion...) are put there	OpenStreetMap dice dónde está cada una y de qué marca es; ahí se ponen las que tienes instaladas (YPF, Shell, Axion...)
 Filling stations	Estaciones de servicio
 Filling stations there is no room for	Estaciones de servicio sin lugar o sin modelo
+Along a bus line	A lo largo de una línea
+The blocks a line runs by, stretch by stretch, instead of a rectangle	Las cuadras por donde pasa una línea, tramo por tramo, en vez de un rectángulo
+The streets a line runs on, stretch by stretch, instead of a rectangle	Las calles por donde pasa una línea, tramo por tramo, en vez de un rectángulo
+more empty plots, besides the real ones	más terrenos baldíos, además de los reales
+Where the data has a gap in a row there is one already: behind a wall, iron sheets or wire, with weeds, or with flats being built	Donde los datos tienen un hueco ya hay uno: detrás de un paredón, chapas o alambrado, con yuyos, o con una obra en construcción
+Empty plots	Terrenos baldíos
+Flats being built	Obras en construcción
+What goes where	Qué va en cada lugar
+Paint on the map what is to be built there. Where nothing is painted the real data decides. It is kept with the map; the game does not see it	Pinta en el mapa lo que se construye en cada lugar. Donde no hay nada pintado deciden los datos reales. Se guarda con el mapa; el juego no lo ve
+Wipe	Borrar
+Brush	Pincel
+Drag over the map	Arrastra sobre el mapa
+A whole side of a block	Una vereda entera
+Click on a footway: that side, from corner to corner	Haz clic en una vereda: ese lado, de esquina a esquina
+of the plots follow it	de los lotes lo siguen
+The rest are what the real data says, so that a street of shops has a house here and there	El resto es lo que dicen los datos reales, para que una calle de comercios tenga alguna casa
+Wipe all	Borrar todo
+There is no footway there: click nearer to one	Ahí no hay vereda: haz clic más cerca de una
+This building was made by an earlier version: make its zone anew to be able to change it	Este edificio lo hizo una versión anterior: vuelve a generar su zona para poder cambiarlo
+Building changed	Edificio cambiado
+Low houses	Casas bajas
+Two-storey houses	Casas de dos plantas
+Shops	Comercios
+Factories and warehouses	Fábricas y depósitos
+Blocks of flats	Edificios
+Nothing at all	Nada
+Another one like it	Otro parecido
+In its place and as large; it stays so when its zone is made anew	En su lugar y del mismo tamaño; queda así cuando se vuelve a generar la zona
+Change the building for	Cambiar el edificio por
+Another one, or of another kind, in its place	Otro, o de otro tipo, en su lugar
+No line is loaded yet: find yours by its number, or open a GPS file of your own.	Todavía no hay ninguna línea cargada: busca la tuya por su número o abre un archivo GPS propio.
+Find a line…	Buscar una línea…
+Another line…	Otra línea…
+from km	desde el km
+a stretch of	un tramo de
+The stretch before	El tramo anterior
+The next stretch	El tramo siguiente
+Its streets and their corners	Sus calles y las esquinas
+1 block to each side	1 cuadra a cada lado
+2 blocks	2 cuadras
+3 blocks	3 cuadras
+Tiles the map lacks there:	Cuadros que le faltan al mapa ahí:
+Add them	Agregarlos
+Tiles added:	Cuadros agregados:
+Tiles under a bus line	Cuadros debajo de una línea

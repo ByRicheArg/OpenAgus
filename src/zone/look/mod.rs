@@ -8,6 +8,7 @@
 mod fronts;
 pub mod old;
 mod places;
+mod plot;
 mod rich;
 
 use std::path::Path;
@@ -54,6 +55,7 @@ const PICTURES: [(&[u8], &[u8]); 8] = [
 /// Walls to the neighbours, roofs and what stands on them, for all of them.
 const DETAIL: &str = "barrio_paredes_v1.dds";
 const DETAIL_PICTURE: &[u8] = include_bytes!("../../../assets/barrio/detalle.jpg");
+const WEEDS_PICTURE: &[u8] = include_bytes!("../../../assets/barrio/yuyos.png");
 /// Who took the photographs, written beside them.
 const AUTHORS: (&str, &str) = ("barrio_autores.txt", include_str!("../../../assets/barrio/AUTORES.txt"));
 /// (changes when what is made changes: part of every building's name)
@@ -97,16 +99,20 @@ pub struct Front {
     pub photo: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     House,
     Shop,
     Flats,
     Shed,
+    /// A plot with nothing on it but weeds, closed to the street or not.
+    Empty,
+    /// Flats being built.
+    Works,
 }
 
 /// What a wall looks onto.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Side {
     /// The street.
     Front,
@@ -119,7 +125,7 @@ pub enum Side {
 }
 
 /// Everything a building of this look is made from.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct House {
     /// Its footprint (local metres; outer ring counter-clockwise, courtyards clockwise).
     pub rings: Vec<Vec<DVec2>>,
@@ -290,12 +296,14 @@ impl House {
     pub(crate) fn sheet(&self) -> usize {
         let share: [f64; 8] = match self.kind {
             Kind::Shop if self.floors > 2 => [0.1, 0.0, 0.16, 0.16, 0.15, 0.15, 0.24, 0.04],
-            Kind::Shop => [0.09, 0.04, 0.14, 0.14, 0.09, 0.09, 0.27, 0.14],
+            Kind::Shop => [0.09, 0.04, 0.14, 0.14, 0.09, 0.09, 0.26, 0.15],
+            Kind::House if self.floors == 2 && self.height > 5.4 => [0.09, 0.03, 0.2, 0.2, 0.23, 0.23, 0.0, 0.02],
             Kind::House => [0.09, 0.03, 0.2, 0.2, 0.24, 0.24, 0.0, 0.0],
             Kind::Shed => [0.1, 0.0, 0.07, 0.07, 0.08, 0.08, 0.2, 0.4],
             // (the ground floors of most are broad ones)
-            Kind::Flats if self.broadest() >= 7.5 => [0.12, 0.0, 0.1, 0.12, 0.31, 0.31, 0.04, 0.0],
+            Kind::Flats if self.broadest() >= 7.5 => [0.11, 0.0, 0.09, 0.11, 0.27, 0.27, 0.04, 0.11],
             Kind::Flats if self.broadest() >= 5.0 => [0.3, 0.0, 0.0, 0.0, 0.35, 0.35, 0.0, 0.0],
+            Kind::Empty | Kind::Works => [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             Kind::Flats => [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         };
         let mut at = mix(self.seed, 31);
@@ -341,6 +349,7 @@ impl House {
             (0..n).map(|k| (row.clone(), (g + up * k as f64, g + up * (k + 1) as f64), (0.0, 1.0))).collect()
         };
         match self.kind {
+            Kind::Empty | Kind::Works => Vec::new(),
             Kind::Shed => whole(self.list(Role::Works, h, sheet)),
             Kind::Flats if n == 3 && sheet == 0 && (7.4..11.2).contains(&len) && pick(seed, 41, 3) > 0 => whole(self.list(Role::Offices, h, 0)),
             Kind::Flats => {
@@ -402,8 +411,8 @@ impl House {
                     return whole(list);
                 }
                 // two storeys from one photograph, more often than not
-                let tall: Vec<usize> = self.list(role, h, sheet).into_iter().filter(|f| (0.76..1.3).contains(&(h / FRONTS[*f].h))).collect();
-                if !tall.is_empty() && mix(seed, 45) < 0.68 {
+                let tall: Vec<usize> = self.list(role, h, sheet).into_iter().filter(|f| (0.76..1.3).contains(&(h / FRONTS[*f].h)) || sheet == 7 && role == Role::House).collect();
+                if !tall.is_empty() && (mix(seed, 45) < 0.68 || sheet == 7 && role == Role::House) {
                     return whole(tall);
                 }
                 let g = (h - 2.75 * (n - 1) as f64).clamp(2.9, 4.0);
@@ -524,11 +533,11 @@ impl House {
 
 /// Whether a file is one of the pictures `write_into` makes.
 pub(crate) fn is_sheet(name: &str) -> bool {
-    FILES.iter().any(|(d, n)| name.eq_ignore_ascii_case(d) || name.eq_ignore_ascii_case(n)) || name.eq_ignore_ascii_case(DETAIL)
+    FILES.iter().any(|(d, n)| name.eq_ignore_ascii_case(d) || name.eq_ignore_ascii_case(n)) || name.eq_ignore_ascii_case(DETAIL) || name.eq_ignore_ascii_case(plot::WEEDS)
 }
 
 fn there(tex: &Path) -> bool {
-    FILES.iter().all(|(d, n)| tex.join(d).is_file() && tex.join(n).is_file()) && tex.join(DETAIL).is_file()
+    FILES.iter().all(|(d, n)| tex.join(d).is_file() && tex.join(n).is_file()) && tex.join(DETAIL).is_file() && tex.join(plot::WEEDS).is_file()
 }
 
 /// One at a time: a map being opened may have its houses renewed while others are made.
@@ -537,7 +546,7 @@ static PAINTER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The sheets as files.
 fn sheets() -> anyhow::Result<Vec<(&'static str, Vec<u8>)>> {
     std::thread::scope(|s| {
-        let jobs: Vec<_> = FILES.iter().zip(PICTURES).flat_map(|((d, n), (day, night))| [(*d, day), (*n, night)]).chain([(DETAIL, DETAIL_PICTURE)]).map(|(name, jpg)| s.spawn(move || -> anyhow::Result<_> { Ok((name, crate::import3d::textures::dds_dxt(&image::load_from_memory(jpg)?.to_rgba8(), 0))) })).collect();
+        let jobs: Vec<_> = FILES.iter().zip(PICTURES).flat_map(|((d, n), (day, night))| [(*d, day), (*n, night)]).chain([(DETAIL, DETAIL_PICTURE), (plot::WEEDS, WEEDS_PICTURE)]).map(|(name, jpg)| s.spawn(move || -> anyhow::Result<_> { Ok((name, crate::import3d::textures::dds_dxt(&image::load_from_memory(jpg)?.to_rgba8(), u8::from(name == plot::WEEDS)))) })).collect();
         jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(anyhow::anyhow!("a picture of the houses")))).collect()
     })
 }
@@ -569,7 +578,7 @@ pub(crate) fn write_into(tex: &Path) -> anyhow::Result<()> {
 }
 
 pub(crate) fn source(name: &str, h: &House) -> editable::Source {
-    editable::Source { name: name.into(), model: h.model(), collision: true, ..Default::default() }
+    editable::Source { name: name.into(), model: h.model(), collision: true, house: Some(h.clone()), ..Default::default() }
 }
 
 /// As the first photographed ones were: all of it on its fronts' sheet.

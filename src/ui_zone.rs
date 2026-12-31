@@ -19,6 +19,7 @@ use crate::icons::{self, Icon};
 use crate::install::Roots;
 use crate::theme::pal;
 use crate::ui_area::Area;
+use crate::zone::uses::{Use, Uses, CELL};
 use crate::zone::plan::{self, Corners, Found, Lot, Options, Progress, Zone};
 use crate::zone::shelf::{self, Front, Shelf};
 use crate::zone::{self, site::Site};
@@ -59,6 +60,19 @@ pub struct ZoneUi {
     gates: bool,
     /// The buildings there already brought up to their streets.
     line_up: bool,
+    /// Along a bus line instead of a rectangle, and how many tiles the map lacks there.
+    pub along: crate::ui_area::AlongLine,
+    lacks: usize,
+    /// What goes where, painted on the map; the brush in the hand (none; what it paints, or
+    /// wipes), how broad it is, whether a click takes a whole side of a block, whether its
+    /// button is down.
+    pub uses: Uses,
+    brush: Option<Option<Use>>,
+    broad: f64,
+    side: bool,
+    down: bool,
+    /// Where a side was clicked (the app has the assets).
+    sided: Option<DVec2>,
     /// The filling stations among the installation's objects, and out of how many they were looked for.
     pumps: (usize, Vec<String>),
 }
@@ -83,12 +97,23 @@ impl ZoneUi {
 
     /// Esc: the rectangle being drawn is let go. Whether there was one.
     pub fn cancel(&mut self) -> bool {
+        if self.open && self.brush.take().is_some() { return true }
         self.open && self.area.cancel()
     }
 
     /// The left button went down on the map (see [`Area::press`]). Whether the zone takes it.
     pub fn press(&mut self, p: Option<DVec3>, along: DVec2, near: impl Fn(DVec2) -> bool) -> bool {
-        if !self.open || self.job.is_some() || !self.area.press(p, along, near) {
+        if !self.open || self.job.is_some() {
+            return false;
+        }
+        if self.brush.is_some() {
+            self.down = true;
+            if let Some(p) = p.map(|p| p.truncate()) {
+                if self.side { self.sided = Some(p) } else { self.stroke(p) }
+            }
+            return true;
+        }
+        if !self.area.press(p, along, near) {
             return false;
         }
         self.found = None;
@@ -98,20 +123,50 @@ impl ZoneUi {
 
     /// The pointer moved to `p` on the map.
     pub fn moved(&mut self, p: Option<DVec3>) {
+        if let (true, false, Some(p)) = (self.down, self.side, p) { self.stroke(p.truncate()) }
         self.area.moved(p);
     }
 
     /// The button came up. Whether the drag was the zone's.
     pub fn release(&mut self) -> bool {
+        if std::mem::take(&mut self.down) {
+            self.keep_uses();
+            return true;
+        }
         self.area.release()
+    }
+
+    fn stroke(&mut self, p: DVec2) {
+        if let Some(what) = self.brush {
+            if self.uses.paint(p, self.broad.max(6.0) * 0.5, what) { self.found = None }
+        }
+    }
+
+    /// A building was changed by hand: those kept are read again.
+    pub fn uses_again(&mut self) {
+        if let Some(m) = &self.map { self.uses.kept = Uses::load(m).kept }
+    }
+
+    fn keep_uses(&mut self) {
+        if let Some(m) = &self.map { self.uses.save(m) }
+        self.opt.uses = Arc::new(self.uses.clone());
     }
 
     /// The rectangle over the view, and what was found in it.
     pub fn paint(&self, ctx: &egui::Context, ed: &Editor, cam: &crate::camera::Camera, view: egui::Rect) {
-        if !self.open || self.area.zone.is_none() {
+        if !self.open || (self.area.zone.is_none() && self.uses.is_empty()) {
             return;
         }
         self.area.paint(ctx, ed, cam, view, |painter, at| {
+            for (p, long, what) in self.uses.rows() {
+                let n = (long / 24.0).ceil().max(1.0) as usize;
+                let [r, g, b] = what.colour();
+                for i in 0..n {
+                    let (x0, x1) = (p.x + long * i as f64 / n as f64, p.x + long * (i + 1) as f64 / n as f64);
+                    let q: Vec<_> = [(x0, p.y), (x1, p.y), (x1, p.y + CELL), (x0, p.y + CELL)].iter().filter_map(|(x, y)| at(DVec2::new(*x, *y))).collect();
+                    if q.len() == 4 && q.iter().any(|p| view.contains(*p)) { painter.add(egui::Shape::convex_polygon(q, Color32::from_rgba_unmultiplied(r, g, b, 95), Stroke::NONE)); }
+                }
+            }
             if let Some(f) = &self.found {
                 for l in f.lots.iter().take(3000) {
                     for r in l.rings() {
@@ -131,7 +186,8 @@ impl ZoneUi {
         let map = ed.doc.as_ref().map(|d| d.dir.clone());
         if map != self.map {
             self.stop();
-            *self = ZoneUi { opt: self.opt.clone(), folder: self.folder.take(), front: self.front, open: self.open, area: Area { drawing: self.open, ..Default::default() }, map, ..Default::default() };
+            *self = ZoneUi { opt: self.opt.clone(), folder: self.folder.take(), front: self.front, open: self.open, area: Area { drawing: self.open, ..Default::default() }, along: self.along.clone(), broad: 24.0, uses: map.as_deref().map(Uses::load).unwrap_or_default(), map, ..Default::default() };
+            self.opt.uses = Arc::new(self.uses.clone());
         }
         if !self.open {
             return false;
@@ -153,14 +209,27 @@ impl ZoneUi {
                 if ui.add_enabled(!busy, egui::Button::new(icons::labelled(Icon::Polygon, text)).selected(self.area.drawing)).clicked() {
                     self.area.drawing = !self.area.drawing;
                 }
-                if let Some(z) = self.area.zone {
+                if let Some(z) = self.area.zone.as_ref().filter(|z| z.line.is_none()) {
                     let s = z.size.abs();
                     ui.label(format!("{:.0} × {:.0} m", s.x, s.y));
                 }
+                let was = self.along.on;
+                ui.add_enabled_ui(!busy, |ui| crate::ui::check(ui, &mut self.along.on, tr("Along a bus line", "Along a bus line"))).inner.on_hover_text(tr("The blocks a line runs by, stretch by stretch, instead of a rectangle", "The blocks a line runs by, stretch by stretch, instead of a rectangle"));
+                if was != self.along.on {
+                    self.found = None;
+                    self.brush = None;
+                    self.area.zone = if self.along.on { self.along.zone() } else { None };
+                    self.area.drawing = !self.along.on;
+                }
             });
+            if self.along.on && ui.add_enabled_ui(!busy, |ui| self.along.ui(ui, self.lacks)).inner {
+                self.found = None;
+                self.area.zone = self.along.zone();
+            }
             if self.area.drawing {
                 ui.label(RichText::new(tr("Drag a rectangle on the map. Buildings appear only inside it; its corners can be moved afterwards.", "Протяните прямоугольник на карте. Здания появятся только внутри него; потом можно подвинуть его углы.")).color(pal().accent));
             }
+            if self.opt.rows { ui.add_enabled_ui(!busy, |ui| self.painting(ui)); }
             ui.separator();
             // 2. where they come from, and how they look
             let before = (self.opt.clone(), self.folder.clone(), self.front);
@@ -188,6 +257,7 @@ impl ZoneUi {
                         });
                         ui.add(egui::Slider::new(&mut o.deep, 6.0..=20.0).fixed_decimals(0).suffix(" m").text(tr("how deep the houses are", "how deep the houses are")));
                         ui.add(egui::Slider::new(&mut o.gardens, 0..=100).suffix(" %").text(tr("houses with a garden before them, away from the centre", "houses with a garden before them, away from the centre")));
+                        ui.add(egui::Slider::new(&mut o.vacant, 0..=60).suffix(" %").text(tr("more empty plots, besides the real ones", "more empty plots, besides the real ones"))).on_hover_text(tr("Where the data has a gap in a row there is one already: behind a wall, iron sheets or wire, with weeds, or with flats being built", "Where the data has a gap in a row there is one already: behind a wall, iron sheets or wire, with weeds, or with flats being built"));
                         crate::ui::check(ui, &mut o.tall_behind, tr("Keep the tall buildings behind the row", "Keep the tall buildings behind the row")).on_hover_text(tr("Those of four storeys and more, that are seen over the houses", "Those of four storeys and more, that are seen over the houses"));
                         crate::ui::check(ui, &mut o.stations, tr("Filling stations where they really are", "Filling stations where they really are")).on_hover_text(tr("OpenStreetMap says where each is and its brand; the ones you have installed (YPF, Shell, Axion...) are put there", "OpenStreetMap says where each is and its brand; the ones you have installed (YPF, Shell, Axion...) are put there"));
                         crate::ui::check(ui, &mut o.anew, tr("Make those already made here anew", "Make those already made here anew")).on_hover_text(tr("The buildings Open Agus made in the zone go and new ones come, all in one undo step: for after a street was moved or widened. What you put by hand stays", "The buildings Open Agus made in the zone go and new ones come, all in one undo step: for after a street was moved or widened. What you put by hand stays"));
@@ -236,7 +306,7 @@ impl ZoneUi {
                 }
                 return;
             }
-            let area = self.area.zone.map(|z| z.area()).unwrap_or(0.0);
+            let area = self.area.zone.as_ref().map(|z| z.area()).unwrap_or(0.0);
             let too_big = area > plan::LARGEST;
             if ui.add_enabled(self.area.zone.is_some() && !too_big && self.found.is_none(), egui::Button::new(icons::labelled(Icon::Search, tr("Look for buildings", "Найти здания")))).clicked() {
                 self.look = true;
@@ -260,6 +330,12 @@ impl ZoneUi {
                     }
                     if f.no_station > 0 {
                         row(tr("Filling stations there is no room for", "Filling stations there is no room for"), f.no_station, false);
+                    }
+                    if f.vacant > 0 {
+                        row(tr("Empty plots", "Empty plots"), f.vacant, false);
+                    }
+                    if f.works > 0 {
+                        row(tr("Flats being built", "Flats being built"), f.works, false);
                     }
                     if f.open > 0 {
                         row(tr("Left open: yards, squares, car parks", "Left open: yards, squares, car parks"), f.open, false);
@@ -285,7 +361,7 @@ impl ZoneUi {
                     self.make = true;
                 }
             }
-            if let (Some(z), Some(g)) = (self.area.zone, place) {
+            if let (Some(z), Some(g)) = (self.area.zone.clone(), place) {
                 if ui.button(icons::labelled(Icon::Satellite, tr("See the place in Google Earth", "See the place in Google Earth"))).on_hover_text(tr("Opens in your browser, to compare", "Opens in your browser, to compare")).clicked() {
                     let (lo, hi) = z.bounds();
                     let (la, lo2) = g.lat_lon((lo + hi) * 0.5);
@@ -310,11 +386,50 @@ impl ZoneUi {
         });
         if !open {
             self.open = false;
+            self.brush = None;
             self.area.drawing = false;
             self.area.drag = None;
             self.stop();
         }
         place_window
+    }
+
+    /// What goes where: the brush and what it paints with.
+    fn painting(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        ui.label(RichText::new(tr("What goes where", "What goes where")).strong()).on_hover_text(tr("Paint on the map what is to be built there. Where nothing is painted the real data decides. It is kept with the map; the game does not see it", "Paint on the map what is to be built there. Where nothing is painted the real data decides. It is kept with the map; the game does not see it"));
+        ui.horizontal_wrapped(|ui| {
+            for u in Use::ALL {
+                let [r, g, b] = u.colour();
+                let on = self.brush == Some(Some(u));
+                let text = RichText::new(u.name()).color(Color32::BLACK);
+                if ui.add(egui::Button::new(text).fill(Color32::from_rgb(r, g, b)).stroke(Stroke::new(if on { 3.0 } else { 0.0 }, pal().text_strong))).clicked() {
+                    self.brush = if on { None } else { Some(Some(u)) };
+                    self.area.drawing = false;
+                }
+            }
+            if ui.selectable_label(self.brush == Some(None), icons::labelled(Icon::Delete, tr("Wipe", "Wipe"))).clicked() {
+                self.brush = if self.brush == Some(None) { None } else { Some(None) };
+                self.area.drawing = false;
+            }
+        });
+        if self.brush.is_some() {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.side, false, tr("Brush", "Brush")).on_hover_text(tr("Drag over the map", "Drag over the map"));
+                ui.selectable_value(&mut self.side, true, tr("A whole side of a block", "A whole side of a block")).on_hover_text(tr("Click on a footway: that side, from corner to corner", "Click on a footway: that side, from corner to corner"));
+                if !self.side { ui.add(egui::Slider::new(&mut self.broad, 8.0..=120.0).fixed_decimals(0).suffix(" m")); }
+            });
+        }
+        if !self.uses.is_empty() {
+            ui.horizontal(|ui| {
+                if ui.add(egui::Slider::new(&mut self.opt.strict, 40..=100).suffix(" %").text(tr("of the plots follow it", "of the plots follow it"))).on_hover_text(tr("The rest are what the real data says, so that a street of shops has a house here and there", "The rest are what the real data says, so that a street of shops has a house here and there")).changed() { self.found = None }
+                if ui.button(tr("Wipe all", "Wipe all")).clicked() {
+                    self.uses.wipe();
+                    self.keep_uses();
+                    self.found = None;
+                }
+            });
+        }
     }
 
     /// The folders chosen (kept as one text, a bar between them: no path has one).
@@ -442,6 +557,22 @@ impl ZoneUi {
                 self.take_folder(roots, &d);
             }
         }
+        if self.open && self.along.on {
+            if std::mem::take(&mut self.along.want_tiles) {
+                let n = self.along.add_tiles(ed);
+                self.status = Some((format!("{} {n}", tr("Tiles added:", "Tiles added:")), false));
+            }
+            if self.area.zone.is_none() { self.area.zone = self.along.zone() }
+            self.lacks = self.along.missing(ed).len();
+        }
+        if let (Some(p), Some(what), Some(doc)) = (self.sided.take(), self.brush, ed.doc.as_ref()) {
+            let r = DVec2::splat(170.0);
+            let site = Site::read(doc, assets, p - r, p + r);
+            match zone::rows::side_at(&site, p) {
+                Some(ring) => { if self.uses.fill(&ring, what) { self.found = None } self.keep_uses() }
+                None => self.status = Some((tr("There is no footway there: click nearer to one", "There is no footway there: click nearer to one").into(), true)),
+            }
+        }
         if self.folder.is_some() && self.held.as_ref().map(|h| &h.0) != self.folder.as_ref() {
             self.held = self.folder.clone().map(|f| (f, self.files(roots).len()));
         }
@@ -506,7 +637,7 @@ impl ZoneUi {
             }
             Some(Job::Read(left, next)) => {
                 let line_up = matches!(next, Next::LineUp);
-                let (Some(z), Some(doc)) = (self.area.zone, ed.doc.as_ref()) else {
+                let (Some(z), Some(doc)) = (self.area.zone.clone(), ed.doc.as_ref()) else {
                     self.job = None;
                     return;
                 };
@@ -561,7 +692,7 @@ impl ZoneUi {
 impl ZoneUi {
     /// The window as it is once a zone was looked up, to look at.
     pub fn sample() -> ZoneUi {
-        let found = Found { lots: vec![Lot { at: DVec2::ZERO, house: zone::look::House { rings: vec![vec![DVec2::ZERO, DVec2::X, DVec2::Y]], sides: vec![], kind: zone::look::Kind::House, floors: 1, height: 3.0, seed: 1 }, object: None }; 214], open: 0, taken: 17, road: 3, small: 9, empty: 0, shelf: None, known: 12, estimated: 197, guessed: 5, stations: 0, no_station: 0, no_heights: None };
+        let found = Found { lots: vec![Lot { at: DVec2::ZERO, house: zone::look::House { rings: vec![vec![DVec2::ZERO, DVec2::X, DVec2::Y]], sides: vec![], kind: zone::look::Kind::House, floors: 1, height: 3.0, seed: 1 }, object: None }; 214], open: 0, taken: 17, road: 3, small: 9, empty: 0, shelf: None, known: 12, estimated: 197, guessed: 5, stations: 0, no_station: 0, vacant: 0, works: 0, no_heights: None };
         ZoneUi { open: true, area: Area { zone: Some(Zone::new(DVec2::ZERO, DVec2::new(312.0, 188.0), DVec2::X)), ..Default::default() }, found: Some(found), ..Default::default() }
     }
 }
@@ -582,15 +713,15 @@ mod tests {
         assert!(z.press(p(10.0, 10.0), DVec2::X, |_| false));
         z.moved(p(110.0, 60.0));
         assert!(z.release());
-        assert_eq!(z.area.zone.unwrap().size, DVec2::new(100.0, 50.0));
+        assert_eq!(z.area.zone.as_ref().unwrap().size, DVec2::new(100.0, 50.0));
         // drawn: a click elsewhere is the map's again, one on a corner drags that corner
         assert!(!z.press(p(50.0, 30.0), DVec2::X, |_| false));
         assert!(!z.release());
         assert!(z.press(p(110.0, 60.0), DVec2::X, |c| c.distance(DVec2::new(110.0, 60.0)) < 1.0));
         z.moved(p(60.0, 90.0));
         z.release();
-        assert_eq!(z.area.zone.unwrap().size, DVec2::new(50.0, 80.0));
-        assert_eq!(z.area.zone.unwrap().at, DVec2::new(10.0, 10.0));
+        assert_eq!(z.area.zone.as_ref().unwrap().size, DVec2::new(50.0, 80.0));
+        assert_eq!(z.area.zone.as_ref().unwrap().at, DVec2::new(10.0, 10.0));
     }
 
     /// The window, to look at (`LOOK_OUT=dir`).

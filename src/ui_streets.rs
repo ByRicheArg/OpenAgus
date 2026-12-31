@@ -61,6 +61,9 @@ impl Default for Opt {
 pub struct StreetsUi {
     pub open: bool,
     pub area: Area,
+    /// Along a line instead of a rectangle, and how many tiles the map lacks there.
+    pub along: crate::ui_area::AlongLine,
+    lacks: usize,
     /// All of the map instead of a zone.
     whole: bool,
     map: Option<PathBuf>,
@@ -250,7 +253,7 @@ impl StreetsUi {
         let map = ed.doc.as_ref().map(|d| d.dir.clone());
         if map != self.map {
             self.stop();
-            *self = StreetsUi { opt: self.opt.clone(), open: self.open, area: Area { drawing: self.open, ..Default::default() }, map, ..Default::default() };
+            *self = StreetsUi { opt: self.opt.clone(), along: self.along.clone(), open: self.open, area: Area { drawing: self.open && !self.along.on, ..Default::default() }, map, ..Default::default() };
         }
         if !self.open {
             return false;
@@ -280,7 +283,7 @@ impl StreetsUi {
             if ui.add_enabled(!busy && !self.whole, egui::Button::new(icons::labelled(Icon::Polygon, tr("Mark a zone", "Выделить участок"))).selected(self.area.drawing)).clicked() {
                 self.area.drawing = !self.area.drawing;
             }
-            if let Some(z) = self.area.zone.filter(|_| !self.whole) {
+            if let Some(z) = self.area.zone.as_ref().filter(|z| !self.whole && z.line.is_none()) {
                 let s = z.size.abs();
                 ui.label(format!("{:.0} × {:.0} m", s.x, s.y));
             }
@@ -288,9 +291,22 @@ impl StreetsUi {
             ui.add_enabled_ui(!busy, |ui| crate::ui::check(ui, &mut self.whole, tr("The whole map", "The whole map")));
             if was != self.whole {
                 self.forget();
+                self.along.on = false;
                 self.area.drawing = !self.whole && self.area.zone.is_none();
             }
+            let was = self.along.on;
+            ui.add_enabled_ui(!busy, |ui| crate::ui::check(ui, &mut self.along.on, tr("Along a bus line", "Along a bus line"))).inner.on_hover_text(tr("The streets a line runs on, stretch by stretch, instead of a rectangle", "The streets a line runs on, stretch by stretch, instead of a rectangle"));
+            if was != self.along.on {
+                self.forget();
+                self.whole = false;
+                self.area.zone = if self.along.on { self.along.zone() } else { None };
+                self.area.drawing = !self.along.on;
+            }
         });
+        if self.along.on && ui.add_enabled_ui(!busy, |ui| self.along.ui(ui, self.lacks)).inner {
+            self.forget();
+            self.area.zone = self.along.zone();
+        }
         if self.area.drawing {
             ui.label(RichText::new(tr("Drag a rectangle on the map. Streets appear only inside it; its corners can be moved afterwards.", "Drag a rectangle on the map. Streets appear only inside it; its corners can be moved afterwards.")).color(pal().text_dim));
         }
@@ -326,7 +342,7 @@ impl StreetsUi {
             }
             return false;
         }
-        let area = self.area.zone.map(|z| z.area()).unwrap_or(0.0);
+        let area = self.area.zone.as_ref().map(|z| z.area()).unwrap_or(0.0);
         let too_big = !self.whole && area > LARGEST;
         if too_big {
             ui.colored_label(pal().error, tr("Too large: mark a zone of up to 9 km².", "Too large: mark a zone of up to 9 km²."));
@@ -522,11 +538,19 @@ impl StreetsUi {
     /// The work asked for, and what came of it.
     pub fn tick(&mut self, ctx: &egui::Context, ed: &mut Editor, assets: Option<&mut Assets>, roots: Option<&Roots>, place: Option<Georef>, picture: Option<(Source, GeoPrefs)>) {
         let (Some(assets), Some(roots)) = (assets, roots) else { return };
+        if self.open && self.along.on {
+            if std::mem::take(&mut self.along.want_tiles) {
+                let n = self.along.add_tiles(ed);
+                self.status = Some((format!("{} {n}", tr("Tiles added:", "Tiles added:")), false));
+            }
+            if self.area.zone.is_none() { self.area.zone = self.along.zone() }
+            self.lacks = self.along.missing(ed).len();
+        }
         if std::mem::take(&mut self.look) {
             if let (Some(g), Some(doc)) = (place, ed.doc.as_ref()) {
                 let (lo, hi) = doc.tiles.keys().fold((DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)), |(a, b), k| (a.min(tile_origin(*k)), b.max(tile_origin(*k) + DVec2::splat(tile_size()))));
-                let zone: Option<Zone> = self.area.zone.filter(|_| !self.whole);
-                let clip = zone.map(|z| z.bounds()).map(|(a, b)| (a.max(lo), b.min(hi))).unwrap_or((lo, hi));
+                let zone: Option<Zone> = self.area.zone.clone().filter(|_| !self.whole);
+                let clip = zone.as_ref().map(|z| z.bounds()).map(|(a, b)| (a.max(lo), b.min(hi))).unwrap_or((lo, hi));
                 let left_hand = doc.global.left_hand_traffic;
                 let have = if self.opt.keep { lines_of(ed, assets) } else { Vec::new() };
                 let req = Request { zone, clip, place: g, left_hand, have, service: self.opt.service };

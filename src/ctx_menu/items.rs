@@ -131,6 +131,8 @@ pub enum Do {
     Looks(String),
     /// A photo on each of a building's walls.
     WallPhotos(Sel),
+    /// A building the generator made, into another.
+    ChangeBuilding(i64, crate::zone::uses::Change),
     /// The picture copied from the screen on the wall that is seen.
     WallPaste(Sel),
     /// A made building out as OBJ, or (true) its UV layout to paint on.
@@ -226,6 +228,8 @@ impl Do {
             Do::Reveal(_) => Icon::Folder,
             Do::Looks(_) => Icon::Texture,
             Do::WallPhotos(_) => Icon::Building,
+            Do::ChangeBuilding(_, crate::zone::uses::Change::Alike) => Icon::Swap,
+            Do::ChangeBuilding(..) => Icon::Building,
             Do::WallPaste(_) => Icon::Paste,
             Do::ExportBuilding(_, _) => Icon::UploadFile,
             Do::Reverse => Icon::Reverse,
@@ -302,6 +306,8 @@ impl Do {
             Do::CrossingEditor => tr("Paths through this junction…", "Пути через этот перекрёсток…").into(),
             Do::Reveal(_) => tr("Open its folder", "Открыть его папку").into(),
             Do::Looks(_) => tr("Textures and looks…", "Текстуры и облики…").into(),
+            Do::ChangeBuilding(_, crate::zone::uses::Change::Alike) => tr("Another one like it", "Another one like it").into(),
+            Do::ChangeBuilding(_, crate::zone::uses::Change::Into(u)) => u.name().into(),
             Do::WallPhotos(_) => tr("Photos on its walls…", "Фото на стенах…").into(),
             Do::WallPaste(_) => tr("Paste a screenshot on its wall", "Paste a screenshot on its wall").into(),
             Do::ExportBuilding(_, false) => tr("Export the building (OBJ)…", "Экспорт здания (OBJ)…").into(),
@@ -417,6 +423,7 @@ impl Do {
             Do::CrossingEditor => tr("The paths of a crossing or junction object, its blocking and its traffic light program, edited on the map", "Пути объекта перекрёстка, блокировки и программа светофора правятся на карте"),
             Do::Reveal(_) => tr("Its file shown in the file manager", "Его файл показывается в файловом менеджере"),
             Do::Looks(_) => tr("Its looks (texture variants) side by side; one click puts one on, or change a picture of it", "Его облики (варианты текстур) рядом; один клик надевает, или поменяйте его картинку"),
+            Do::ChangeBuilding(..) => tr("In its place and as large; it stays so when its zone is made anew", "In its place and as large; it stays so when its zone is made anew"),
             Do::WallPhotos(_) => tr("A photo of your own on each wall of a building, stretched and moved until it fits", "Своё фото на каждой стене здания: растянуть и подвинуть, пока не подойдёт"),
             Do::WallPaste(_) => tr("What you copied with Print Screen goes on the wall that is seen, to be stretched and moved there", "What you copied with Print Screen goes on the wall that is seen, to be stretched and moved there"),
             Do::ExportBuilding(_, false) => tr("The made building as a Wavefront OBJ with its textures (PNG)", "Сгенерированное здание в Wavefront OBJ с текстурами (PNG)"),
@@ -694,6 +701,11 @@ pub fn items(t: &Target, f: &Facts) -> Vec<Item> {
                     if let Sel::Object(_, id) = sel {
                         v.push(Item::Do(Do::DrivewayAtGate(id), None));
                     }
+                }
+                if let (Sel::Object(_, id), true) = (sel, crate::building_gen::is_generated(file)) {
+                    use crate::zone::uses::{Change, Use};
+                    let into = std::iter::once(Change::Alike).chain(Use::ALL.into_iter().map(Change::Into)).map(|c| ok(Do::ChangeBuilding(id, c))).collect();
+                    v.push(Item::Sub(tr("Change the building for", "Change the building for"), Icon::Building, tr("Another one, or of another kind, in its place", "Another one, or of another kind, in its place"), into));
                 }
                 if crate::building_gen::is_generated(file) {
                     v.push(ok(Do::ExportBuilding(file.clone(), false)));

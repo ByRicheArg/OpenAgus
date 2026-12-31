@@ -31,12 +31,12 @@ pub struct Request {
 
 impl Request {
     pub fn holds(&self, p: DVec2) -> bool {
-        p.cmpge(self.clip.0).all() && p.cmple(self.clip.1).all() && self.zone.is_none_or(|z| z.holds(p))
+        p.cmpge(self.clip.0).all() && p.cmple(self.clip.1).all() && self.zone.as_ref().is_none_or(|z| z.holds(p))
     }
 
     /// The box of latitudes and longitudes round it (south, west, north, east).
     pub fn lat_lon_box(&self) -> [f64; 4] {
-        let z = self.zone.unwrap_or(Zone { at: self.clip.0, along: DVec2::X, size: self.clip.1 - self.clip.0 });
+        let z = self.zone.clone().unwrap_or(Zone { at: self.clip.0, along: DVec2::X, size: self.clip.1 - self.clip.0, line: None });
         z.lat_lon_box(&self.place)
     }
 }

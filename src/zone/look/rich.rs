@@ -68,8 +68,8 @@ const SIGNS: [(&str, [f64; 4], f64); 49] = [
 /// How thick a parapet is (m).
 const THICK: f64 = 0.15;
 
-struct Maker {
-    mesh: Mesh,
+pub(super) struct Maker {
+    pub(super) mesh: Mesh,
 }
 
 impl Maker {
@@ -80,9 +80,11 @@ impl Maker {
     }
 
     /// A flat polygon laid with a photograph at its true size, over and over (every other
-    /// one mirrored, so that no seam shows): `on` gives a corner's place on it (m).
-    fn laid(&mut self, pts: &[DVec3], on: &[DVec2], (r, wide): at::Place) {
+    /// one mirrored where a seam would show): `on` gives a corner's place on it (m).
+    pub(super) fn laid(&mut self, pts: &[DVec3], on: &[DVec2], (r, wide): at::Place) {
         let size = DVec2::new(wide, wide * (r[3] / r[2]) as f64);
+        // (most of the pictures run on into themselves)
+        let turned = [at::BLANCA, at::PAREDON, at::PORTON, at::VALLADO, at::VISTO, at::CLARO, at::CEMENTO, at::NEGRO, at::METAL].iter().any(|p| p.0 == r);
         let (lo, hi) = on.iter().fold((DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)), |(a, b), p| (a.min(*p), b.max(*p)));
         let (i0, i1) = (((lo + 1e-6) / size).floor(), ((hi - 1e-6) / size).floor());
         let all: Vec<(DVec3, DVec2)> = pts.iter().copied().zip(on.iter().copied()).collect();
@@ -99,8 +101,8 @@ impl Maker {
                 let (o, s) = (DVec2::new(r[0] as f64 + 1.0, r[1] as f64 + 1.0), DVec2::new(r[2] as f64 - 2.0, r[3] as f64 - 2.0));
                 let uv: Vec<DVec2> = part.iter().map(|(_, p)| {
                     let mut t = ((*p - c) / size).clamp(DVec2::ZERO, DVec2::ONE);
-                    if i.rem_euclid(2) == 1 { t.x = 1.0 - t.x }
-                    if k.rem_euclid(2) == 1 { t.y = 1.0 - t.y }
+                    if turned && i.rem_euclid(2) == 1 { t.x = 1.0 - t.x }
+                    if turned && k.rem_euclid(2) == 1 { t.y = 1.0 - t.y }
                     o + t * s
                 }).collect();
                 let p: Vec<DVec3> = part.iter().map(|p| p.0).collect();
@@ -110,7 +112,7 @@ impl Maker {
     }
 
     /// An upright wall a → b from `z.0` to `z.1`, its photograph hung from `top`.
-    fn wall(&mut self, a: DVec2, b: DVec2, z: (f64, f64), top: f64, from: f64, what: at::Place) {
+    pub(super) fn wall(&mut self, a: DVec2, b: DVec2, z: (f64, f64), top: f64, from: f64, what: at::Place) {
         let l = a.distance(b);
         if l < 1e-3 || z.1 - z.0 < 1e-3 {
             return;
@@ -118,13 +120,18 @@ impl Maker {
         self.laid(&[a.extend(z.0), b.extend(z.0), b.extend(z.1), a.extend(z.1)], &[DVec2::new(from, top - z.0), DVec2::new(from + l, top - z.0), DVec2::new(from + l, top - z.1), DVec2::new(from, top - z.1)], what);
     }
 
+    /// What of a plot's walls is under the ground, on a slope.
+    pub(super) fn wall_foot(&mut self, r: &[DVec2]) {
+        for i in 0..r.len() { self.wall(r[i], r[(i + 1) % r.len()], (-SINK, 0.0), 0.0, 0.0, at::GRIS) }
+    }
+
     /// A flat polygon facing up (counter-clockwise from above), laid along `u`.
-    fn floor(&mut self, pts: &[DVec3], u: DVec2, what: at::Place) {
+    pub(super) fn floor(&mut self, pts: &[DVec3], u: DVec2, what: at::Place) {
         self.laid(pts, &pts.iter().map(|p| DVec2::new(p.truncate().dot(u) + 400.0, p.truncate().dot(u.perp()) + 400.0)).collect::<Vec<_>>(), what);
     }
 
     /// A box standing at `c` turned to `u`; its sides and its top.
-    fn stand(&mut self, c: DVec2, u: DVec2, size: DVec2, z: (f64, f64), side: at::Place, top: at::Place) {
+    pub(super) fn stand(&mut self, c: DVec2, u: DVec2, size: DVec2, z: (f64, f64), side: at::Place, top: at::Place) {
         let r = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)].map(|(x, y)| c + u * (x * size.x) + u.perp() * (y * size.y));
         for i in 0..4 {
             self.wall(r[i], r[(i + 1) % 4], z, z.1, i as f64 * 1.3, side);
@@ -261,6 +268,7 @@ impl House {
 
     /// The building with all its parts: its fronts' sheet first, the walls' and roofs' next.
     pub(crate) fn model(&self) -> Model {
+        if self.is_plot() { return self.plot() }
         let (day, night) = FILES[self.sheet()];
         let mat = |name: &str, t: &str, n: Option<&str>| Material { name: name.into(), color: [1.0; 4], texture: Some(t.into()), night_map: n.map(Into::into), specular: [0.03; 3], ..Default::default() };
         Model { parts: vec![Part::new("Building", self.whole())], materials: vec![mat("Building", day, Some(night)), mat("Walls", super::DETAIL, None)] }

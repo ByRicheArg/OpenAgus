@@ -136,6 +136,7 @@ pub fn run(d: &Do, t: Target, at: Option<DVec3>, r: &mut Run) {
         }
         Do::CrossingEditor => r.actions.push(Action::CrossingPaths),
         Do::Reveal(rel) => r.actions.push(Action::RevealAsset(rel.clone())),
+        Do::ChangeBuilding(id, to) => r.actions.push(Action::ChangeBuilding(*id, *to)),
         Do::WallPhotos(sel) => r.actions.push(Action::Facade(*sel)),
         Do::WallPaste(sel) => r.actions.push(Action::FacadePaste(*sel)),
         Do::Looks(rel) => r.actions.push(Action::Retexture(Some(rel.clone()))),

@@ -87,6 +87,9 @@ barrio_paredes_v1.dds (paredes medianeras, techos y tanques / walls, roofs and t
 (https://creativecommons.org/licenses/by-sa/4.0/)
   Bastian Greshake Tzovaras, Panoramax Argentina:
     Lujan, https://panoramax.libre.net.ar/sequence/419fb726-943c-4f28-8160-733cf65b984e
+  Just a Man, CC BY 4.0 (paredones, porton y vallado / walls, gate and hoarding):
+    https://commons.wikimedia.org/wiki/File:Entrada_de_la_planta_de_Sherwin-Williams_en_Ciudadela.jpg
+    https://commons.wikimedia.org/wiki/File:Edificio_en_construcción_sobre_la_Calle_Andrés_Ferreyra_en_Caseros.jpg
   y fotos de Poly Haven (https://polyhaven.com), dominio publico / and photographs from Poly Haven, CC0:
     concrete_wall_006, concrete_wall_008, brick_wall_006, red_brick_plaster_patch_02, damaged_plaster,
     white_rough_plaster, clay_roof_tiles_03, corrugated_iron_02, brushed_concrete_2,
@@ -106,3 +109,15 @@ CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), de estas fotos /
   Sergio Moises Panei Pitrau, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Golpón_de_fábrica_abandonada_en_Florencio_Varela,_provincia_de_Buenos_Aires,_Argentina.jpg
   Carlosdisogra, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Viejo_almacén,_Barrio_Alberdi,_Córdoba,_Argentina.jpg
   Horacio Cambeiro, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Panadería_centenaria_Posceres_en_Posadas_Misiones_Argentina.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Taller_de_chapa_y_pintura_en_Caseros,_Provincia_de_Buenos_Aires.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Taller_de_Omar_Bonomo_(Bonomo_Racing)_en_Villa_Devoto.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Casa_en_Ciudadela,_Provincia_de_Buenos_Aires.jpg
+  Just a Man, CC BY 4.0: https://commons.wikimedia.org/wiki/File:Residencia_geriátrica_Manfredi_Jesús_en_Ciudadela.jpg
+  Fernando Martello, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Deheza_4868_saavedra_caba.jpg
+  Ministerio de Desarrollo Urbano y Transporte, GCBA, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Viviendas_Donado_Holmberg_2018_(01).jpg
+  nikof78, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Edificio_Velez_Sarsfield_161_-_panoramio.jpg
+  Elsapucai, dominio publico / public domain: https://commons.wikimedia.org/wiki/File:Edificio_Medrano_172.JPG
+
+barrio_yuyos_v1.dds (pasto y yuyos de los terrenos baldios / the weeds of empty plots): de plantas escaneadas de
+Poly Haven, dominio publico / from plants scanned by Poly Haven, CC0: grass_medium_01, grass_medium_02,
+    nettle_plant, wild_rooibos_bush

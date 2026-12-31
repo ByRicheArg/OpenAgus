@@ -13,6 +13,7 @@ use glam::DVec2;
 use super::look::{House, Kind, Side};
 use super::plan::{kind_of, storeys, Corners, Found, Ground, Lot, Near, Object, Options, Zone};
 use super::shelf::Shelf;
+use super::uses::Use;
 use super::site::{samples, Site};
 use crate::building_gen::poly;
 
@@ -440,6 +441,11 @@ impl Town<'_> {
         (bow < 0.25 && self.room(m, line.inward(s + i.wide * 0.5), i.deep + 5.0) >= i.deep + 4.0).then_some(k)
     }
 
+    /// What was painted there, if this plot is one of those that follow it.
+    fn painted(&self, p: DVec2, seed: u64) -> Option<Use> {
+        self.opt.uses.at(p).filter(|_| chance(seed, 21) * 100.0 < self.opt.strict as f64)
+    }
+
     /// The plots of a stretch between corners.
     fn row(&mut self, l: usize, run: (f64, f64), shelf: Option<&Shelf>, used: &mut Vec<(usize, DVec2)>) {
         let mut big = self.large(l, run);
@@ -485,12 +491,41 @@ impl Town<'_> {
                     }
                 }
             }
-            let mut w = PLOT * (0.86 + 0.34 * chance(seed, 2));
+            let painted = self.painted(self.lines[l].at(s + 3.0) + self.lines[l].inward(s + 3.0) * 6.0, seed);
+            let mut w = PLOT * (0.86 + 0.34 * chance(seed, 2)) * match painted { Some(Use::Works) => 1.9, Some(Use::Flats) => 1.35, _ => 1.0 };
             if left < w + LEAST { w = if left > 12.5 { left * 0.5 } else { left } }
             if let Some(p) = self.shape(l, (s, s + w), self.opt.deep * (0.88 + 0.24 * chance(seed, 3))) { self.add(p); }
             s += w;
         }
     }
+}
+
+/// The side of a block a place on the map is nearest to: a ring round its plots, from corner to
+/// corner, as deep as a house. None: there is no footway about.
+pub fn side_at(site: &Site, p: DVec2) -> Option<Vec<DVec2>> {
+    let r = DVec2::splat(165.0);
+    let lines = edges(site, p - r, p + r);
+    let mut best: Option<(f64, usize, f64)> = None;
+    for (i, l) in lines.iter().enumerate() {
+        let n = (l.len() / 1.5).ceil() as usize;
+        for k in 0..=n {
+            let s = l.len() * k as f64 / n.max(1) as f64;
+            let d = l.at(s).distance(p);
+            if d < 24.0 && best.is_none_or(|b| d < b.0) { best = Some((d, i, s)) }
+        }
+    }
+    let (_, i, s) = best?;
+    let l = &lines[i];
+    let c = corners(l);
+    let mid = |c: &(f64, f64)| (c.0 + c.1) * 0.5;
+    let before = c.iter().map(mid).filter(|m| *m <= s).fold(None, |a: Option<f64>, m| Some(a.map_or(m, |a| a.max(m)))).unwrap_or_else(|| if l.closed { c.last().map_or(0.0, |c| mid(c) - l.len()) } else { 0.0 });
+    let after = c.iter().map(mid).filter(|m| *m > s).fold(None, |a: Option<f64>, m| Some(a.map_or(m, |a| a.min(m)))).unwrap_or_else(|| if l.closed { c.first().map_or(l.len(), |c| mid(c) + l.len()) } else { l.len() });
+    if after - before < 6.0 { return None }
+    let n = ((after - before) / 4.0).ceil() as usize;
+    let at = |k: usize| before + (after - before) * k as f64 / n as f64;
+    let front: Vec<DVec2> = (0..=n).map(|k| l.at(at(k)) - l.inward(at(k)) * 1.0).collect();
+    let back: Vec<DVec2> = (0..=n).rev().map(|k| l.at(at(k)) + l.inward(at(k)) * 13.0).collect();
+    Some(front.into_iter().chain(back).collect())
 }
 
 /// One of the user's that is a place of its own: put by hand where it is, not by chance.
@@ -547,12 +582,16 @@ fn finish(mut t: Town, zone: &Zone, shelf: Option<&Shelf>) -> Found {
     let tall: Vec<DVec2> = t.ground.iter().filter(|g| g.floors.is_some_and(|f| f >= 4) || g.height.or(g.estimate).is_some_and(|h| h > 11.0)).map(|g| poly::centroid(&g.rings[0])).collect();
     let mut houses: Vec<Option<House>> = Vec::with_capacity(t.plots.len());
     let mut empty: Vec<usize> = Vec::new();
+    let mut forced: std::collections::HashSet<usize> = Default::default();
     for i in 0..t.plots.len() {
         let r = t.rings[i].clone();
         let mid = (t.plots[i].front[0] + t.plots[i].front[t.plots[i].front.len() - 1]) * 0.5;
         if !zone.holds(mid) { houses.push(None); continue }
         let (g, share) = t.under(&r);
-        if share < 0.12 {
+        let painted = t.painted(mid + (poly::centroid(&r) - mid).normalize_or_zero() * 6.0, seed_at(mid, opt.seed));
+        if painted == Some(Use::Nothing) { houses.push(None); continue }
+        if painted == Some(Use::Vacant) { forced.insert(i); empty.push(i); houses.push(None); continue }
+        if share < 0.12 && painted.is_none() {
             if t.built(mid) { empty.push(i) }
             houses.push(None);
             continue;
@@ -570,6 +609,14 @@ fn finish(mut t: Town, zone: &Zone, shelf: Option<&Shelf>) -> Found {
         let front: f64 = p.front.windows(2).map(|w| w[0].distance(w[1])).sum();
         let mut kind = kind_of(&plot, area, floors, front, chance(seed, 13) * 100.0 < opt.shops as f64 * if p.corner { 3.5 } else { 1.0 });
         if p.big.is_some() && floors < 4 && area > 240.0 && kind == Kind::House { kind = Kind::Shed }
+        let (mut floors, mut height) = (floors, height);
+        if let Some(as_painted) = painted.and_then(|u| u.shape(floors, height, front, chance(seed, 18))) { (kind, floors, height) = as_painted }
+        if kind == Kind::House && painted.is_none() && !p.corner && p.item.is_none() && chance(seed, 22) * 100.0 < opt.vacant as f64 {
+            forced.insert(i);
+            empty.push(i);
+            houses.push(None);
+            continue;
+        }
         // a garden before a house of the quiet streets, never at a corner
         let quiet = !tall.iter().any(|q| q.distance(mid) < 110.0);
         if kind == Kind::House && floors <= 2 && !p.corner && p.big.is_none() && p.item.is_none() && p.front.len() == 2 && p.sides.0 > 9.0 && quiet && chance(seed, 14) * 100.0 < opt.gardens as f64 {
@@ -648,10 +695,24 @@ fn finish(mut t: Town, zone: &Zone, shelf: Option<&Shelf>) -> Found {
         let mut e = k;
         while e + 1 < empty.len() && t.plots[empty[e]].line == t.plots[empty[e + 1]].line && (t.plots[empty[e + 1]].s.0 - t.plots[empty[e]].s.1).abs() < 0.06 { e += 1 }
         let wide = t.plots[empty[e]].s.1 - t.plots[empty[k]].s.0;
-        for i in empty[k..=e].iter().filter(|_| wide <= WALLED) {
-            for w in t.plots[*i].front.windows(2) { out.lots.push(wall(w[0], w[1], (w[1] - w[0]).perp().normalize_or_zero(), 2.35, seed_at(w[0], opt.seed))) }
+        // (those of one gap are closed alike)
+        let run = seed_at(t.plots[empty[k]].front[0], opt.seed) & !0xff;
+        let mut open = false;
+        for i in &empty[k..=e] {
+            if wide > WALLED && !forced.contains(i) { open = true; continue }
+            let p = &t.plots[*i];
+            let front: f64 = p.front.windows(2).map(|w| w[0].distance(w[1])).sum();
+            let seed = run | (seed_at(p.front[0], opt.seed) >> 9 & 0xff);
+            let mut sides = vec![Side::Party; p.front.len() + p.back.len()];
+            for s in sides.iter_mut().take(p.front.len() - 1) { *s = Side::Front }
+            sides[p.front.len()] = Side::Back;
+            // (here and there one with flats going up)
+            let works = front > 7.4 && chance(seed, 23) < 0.12;
+            let (kind, floors, height) = if works { (Kind::Works, 3 + (chance(seed, 24) * 4.0) as u32, 9.0) } else { (Kind::Empty, 1, 2.2) };
+            if works { out.works += 1 } else { out.vacant += 1 }
+            out.lots.push(lot(p.ring(), sides, kind, floors, height, seed));
         }
-        out.open += usize::from(wide > WALLED);
+        out.open += usize::from(open);
         k = e + 1;
     }
     // blocks of flats behind the row, that are seen over it

@@ -223,3 +223,86 @@ fn the_new_fronts_to_look_at() {
     for i in 0..4 { shot(&format!("new_{i}"), (44.0 + 34.0 * i as f64, 177.0, 3.4), 27.0, 12.0, 4.0) }
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// What is painted is what is built, sides and all; the rest is as the data has it.
+#[test]
+fn painted_places_get_what_was_painted() {
+    use crate::zone::uses::{Use, Uses};
+    let (ed, mut a, d, _) = town("rowsuses");
+    let mut u = Uses::default();
+    // (stretches between the cross streets)
+    let at = [88.0, 124.0, 160.0, 212.0, 252.0, 292.0, 352.0];
+    for (x, what) in at.into_iter().zip(Use::ALL) {
+        u.fill(&[DVec2::new(x, 176.0), DVec2::new(x + 32.0, 176.0), DVec2::new(x + 32.0, 200.0), DVec2::new(x, 200.0)], Some(what));
+    }
+    let (f, _) = made(&ed, &mut a, &Options { uses: std::sync::Arc::new(u), strict: 100, tall_behind: false, ..Default::default() });
+    let mut seen = std::collections::BTreeMap::<usize, Vec<Kind>>::new();
+    for l in &f.lots {
+        let r = &l.rings()[0];
+        let m = (r[0] + r[1]) * 0.5;
+        if (176.0..179.5).contains(&m.y) && l.house.sides[0] == Side::Front {
+            if let Some(k) = at.iter().position(|x| m.x > x + 5.0 && m.x < x + 24.0) { seen.entry(k).or_default().push(l.house.kind) }
+        }
+    }
+    println!("SHOW painted: {seen:?}; {} empty plots, {} with works", f.vacant, f.works);
+    for (k, kinds) in &seen {
+        let ok = |q: &Kind| match k { 0 | 1 => *q == Kind::House, 2 => *q == Kind::Shop, 3 => *q == Kind::Shed, 4 => *q == Kind::Flats, 5 => matches!(q, Kind::Empty | Kind::Works), _ => false };
+        assert!(kinds.iter().all(ok), "{k}: {kinds:?}");
+    }
+    assert!((0..6).all(|k| seen.contains_key(&k)) && !seen.contains_key(&6));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Empty plots and flats going up, seen from the street (LOOK_OUT).
+#[test]
+#[ignore]
+fn empty_plots_to_look_at() {
+    let Ok(out) = std::env::var("LOOK_OUT") else { return };
+    let (mut ed, mut a, d, roots) = town("rowsempty");
+    let (mut f, mut site) = made(&ed, &mut a, &Options { ..Default::default() });
+    f.lots.clear();
+    let mut x = 24.0;
+    let mut n = 0u64;
+    while x < 390.0 {
+        n += 1;
+        let kind = match n % 5 { 0 => Kind::House, 1 | 3 => Kind::Empty, 2 => Kind::Empty, _ => if n % 10 == 4 { Kind::Works } else { Kind::Flats } };
+        let w = [8.6, 9.8, 11.5, 17.0, 14.0][(n % 5) as usize];
+        let ring = vec![DVec2::ZERO, DVec2::new(w, 0.0), DVec2::new(w, 16.0), DVec2::new(0.0, 16.0)];
+        f.lots.push(crate::zone::plan::Lot { at: DVec2::new(x, 177.6), house: crate::zone::look::House { rings: vec![ring], sides: vec![Side::Front, Side::Party, Side::Back, Side::Party], kind, floors: if kind == Kind::House { 1 } else { 5 }, height: if kind == Kind::House { 3.4 } else { 14.6 }, seed: n * 7919 << 8 | n }, object: None });
+        x += w;
+    }
+    let files = crate::zone::make_all(&roots, "Town", &f.lots, &Default::default()).unwrap();
+    crate::zone::put(&mut ed, &mut site, &f.lots, &files);
+    ed.select(None);
+    let mut shot = |n: &str, at: (f64, f64, f64), far, yaw, pitch| super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/{n}.png"), DVec3::new(at.0, at.1, at.2), far, yaw, pitch, 11.5);
+    for i in 0..6 { shot(&format!("vacio_{i}"), (44.0 + 52.0 * i as f64, 177.0, 3.0), 30.0, 14.0, 6.0) }
+    shot("vacio_alto", (110.0, 185.0, 2.0), 70.0, 25.0, 32.0);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// One building changed by hand stands where it stood, stays when the zone is made anew, and
+/// comes back with an undo.
+#[test]
+fn a_building_is_changed_and_stays_so() {
+    use crate::zone::uses::{Change, Use};
+    let (mut ed, mut a, d, roots) = town("rowschange");
+    let (f, mut site) = made(&ed, &mut a, &Default::default());
+    let files = crate::zone::make_all(&roots, "Town", &f.lots, &Default::default()).unwrap();
+    crate::zone::put(&mut ed, &mut site, &f.lots, &files);
+    let all = |ed: &Editor| -> Vec<(i64, String, [f64; 3])> { ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| t.tile.objects.iter().filter(|o| crate::building_gen::is_generated(&o.file)).map(|o| (o.id, o.file.clone(), o.pos))).collect() };
+    let kind = |f: &str| crate::editable::load(&roots, f).unwrap().house.unwrap().kind;
+    let before = all(&ed);
+    let one = before.iter().find(|o| kind(&o.1) == Kind::House).unwrap().clone();
+    for (to, is) in [(Change::Alike, Kind::House), (Change::Into(Use::Shops), Kind::Shop), (Change::Into(Use::Flats), Kind::Flats), (Change::Into(Use::Works), Kind::Shed), (Change::Into(Use::Vacant), Kind::Empty), (Change::Into(Use::High), Kind::House)] {
+        let was = all(&ed).into_iter().find(|o| o.0 == one.0).unwrap();
+        crate::zone::change(&mut ed, &mut a, &roots, one.0, to).unwrap();
+        let now = all(&ed).into_iter().find(|o| o.0 == one.0).unwrap();
+        assert!(now.1 != was.1 && now.2 == one.2 && kind(&now.1) == is, "{to:?}: {:?}", kind(&now.1));
+    }
+    ed.undo();
+    assert_eq!(kind(&all(&ed).into_iter().find(|o| o.0 == one.0).unwrap().1), Kind::Empty);
+    let z = Zone::new(DVec2::new(-50.0, -50.0), DVec2::new(700.0, 350.0), DVec2::X);
+    let gone = crate::zone::clear(&mut ed, &roots, &z);
+    assert_eq!((gone, all(&ed).len()), (before.len() - 1, 1), "the one changed is left");
+    let _ = std::fs::remove_dir_all(d);
+}

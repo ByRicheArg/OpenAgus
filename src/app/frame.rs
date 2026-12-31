@@ -399,6 +399,7 @@ impl App {
             self.blocks.paint(&ctx, &self.ed, &self.cam, self.view);
             self.streets.paint(&ctx, &self.ed, &self.cam, self.view);
             self.erase.paint(&ctx, &self.ed, &self.cam, self.view);
+            self.parked.paint(&ctx, &self.ed, &self.cam, self.view);
             self.crossings.paint(&ctx, &self.ed, &self.cam, self.view);
             self.facade.paint(&ctx, &self.ed, &self.cam, self.view);
             self.trace.paint(&ctx, &self.ed, self.geo.georef(), &self.cam, self.view);
@@ -472,6 +473,11 @@ impl App {
                 self.ai.window(&ctx, &self.ed, self.view);
                 self.ai.tick(&ctx, &self.ed, dt as f32, &mut self.cam);
                 self.erase.window(&ctx, &self.ed);
+                self.parked.window(&ctx, self.roots.as_ref());
+                self.parked.tick(&mut self.ed, self.assets.as_mut());
+                if let Some(r) = self.roots.as_ref() {
+                    for f in std::mem::take(&mut self.parked.news) { self.lib.add_file(&r.content, &omsi_cfg::resolve_path(&r.content, &f), crate::library::Kind::Object); }
+                }
                 self.erase.tick(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), &self.lib);
                 if self.streets.open {
                     let air = self.geo.from_air(&self.prefs.geo);

@@ -21,9 +21,27 @@ const MARK: &[u8] = b"UgarteIV_XXX";
 
 /// The bus in paint `paint` (none: white) written into the content folder: its file.
 pub fn write(content: &Path, paint: Option<usize>) -> anyhow::Result<String> {
+    let own = unpack(content, crate::light_copy::FOLDER, paint)?;
+    Ok(format!("{}\\{own}.bus", crate::light_copy::FOLDER))
+}
+
+/// The same as an object that stands still.
+pub fn object(content: &Path, paint: Option<usize>) -> anyhow::Result<crate::parked::Bus> {
+    use crate::light_copy::{still, STILL};
+    let own = unpack(content, STILL, paint)?;
+    let (lo, hi) = (glam::Vec3::new(-1.6, -5.02, 0.0), glam::Vec3::new(1.57, 5.96, 3.15));
+    let file = format!("{STILL}\\{own}.sco");
+    let name = format!("Ugarte Europeo IV OH1618 {}", paint.and_then(|i| SKINS.get(i)).map_or("Blanco".into(), |s| format!("Linea {}", s.0)));
+    std::fs::write(omsi_cfg::resolve_path(content, &file), still(&name, &own, &["_r0", "_r1", "_r2", "_r3"], (lo, hi)))?;
+    Ok(crate::parked::Bus { file, lo: lo.truncate().as_dvec2(), hi: hi.truncate().as_dvec2() })
+}
+
+/// Its files written into `folder` of the content folder: their stem.
+fn unpack(content: &Path, folder: &str, paint: Option<usize>) -> anyhow::Result<String> {
     let code = paint.and_then(|i| SKINS.get(i)).map_or(PLAIN, |s| s.0);
     let own = format!("UgarteIV_{code}");
-    let dir = omsi_cfg::resolve_path(content, crate::light_copy::FOLDER);
+    let dir = omsi_cfg::resolve_path(content, folder);
+    let stands = folder == crate::light_copy::STILL;
     let mut z = zip::ZipArchive::new(Cursor::new(FILES))?;
     for i in 0..z.len() {
         let mut f = z.by_index(i)?;
@@ -31,6 +49,8 @@ pub fn write(content: &Path, paint: Option<usize>) -> anyhow::Result<String> {
         // (each lies in a folder with the numbers of the paints it is for)
         let Some((of, name)) = name.split_once('/') else { continue };
         if f.is_dir() || !of.split('-').any(|c| c == code) { continue }
+        // (what only a vehicle has)
+        if stands && [".bus", ".cfg"].iter().any(|e| name.ends_with(e)) { continue }
         let mut data = Vec::new();
         f.read_to_end(&mut data)?;
         let mut from = 0;
@@ -43,7 +63,7 @@ pub fn write(content: &Path, paint: Option<usize>) -> anyhow::Result<String> {
         if let Some(p) = to.parent() { std::fs::create_dir_all(p)? }
         std::fs::write(&to, &data)?;
     }
-    Ok(format!("{}\\{own}.bus", crate::light_copy::FOLDER))
+    Ok(own)
 }
 
 #[cfg(test)]

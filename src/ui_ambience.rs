@@ -48,6 +48,14 @@ pub struct AmbienceUi {
     error: Option<String>,
 }
 
+/// The buses to choose from: the one that comes with the program and those installed.
+pub fn fleet(roots: &Roots) -> Vec<Item> {
+    let own = crate::light_copy::FOLDER.to_lowercase();
+    let mut all = vec![Item { rel: crate::ugarte::REL.into(), name: crate::ugarte::NAME.into() }];
+    all.extend(crate::traffic::catalogue::Catalogue::scan(&[roots.content.clone(), roots.omsi.clone()]).vehicles.into_iter().filter(|v| { let r = v.rel.to_lowercase(); r.ends_with(".bus") && !r.starts_with(&own) }));
+    all
+}
+
 fn boxes(ed: &Editor, g: &Georef) -> Vec<[f64; 4]> {
     let Some(doc) = ed.doc.as_ref() else { return Vec::new() };
     let size = crate::doc::tile_size();
@@ -58,7 +66,7 @@ fn boxes(ed: &Editor, g: &Georef) -> Vec<[f64; 4]> {
 }
 
 /// A list of buses to choose one of. What was chosen, if anything was (None in it: none).
-fn bus_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, fleet: &[Item], find: &mut String, now: Option<&Bus>, none: &str) -> Option<Option<String>> {
+pub fn bus_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, fleet: &[Item], find: &mut String, now: Option<&Bus>, none: &str) -> Option<Option<String>> {
     let shown = now.and_then(|b| fleet.iter().find(|i| i.rel == b.0)).map_or(none.to_string(), |i| i.name.clone());
     let mut got = None;
     egui::ComboBox::from_id_salt(salt).selected_text(shown).width(250.0).height(320.0).show_ui(ui, |ui| {
@@ -76,7 +84,7 @@ fn bus_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, flee
 }
 
 /// The paints of a bus.
-fn paint_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, list: &[String], b: &mut Bus) {
+pub fn paint_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, list: &[String], b: &mut Bus) {
     if list.is_empty() { return }
     egui::ComboBox::from_id_salt(salt).selected_text(b.1.and_then(|i| list.get(i)).map_or(tr("Its own paint", "Its own paint"), |s| s.as_str())).height(320.0).show_ui(ui, |ui| {
         ui.selectable_value(&mut b.1, None, tr("Its own paint", "Its own paint"));
@@ -116,10 +124,7 @@ impl AmbienceUi {
                 }
                 self.here = Some((key, all));
             }
-            let fleet = self.fleet.get_or_insert_with(|| {
-                let own = crate::light_copy::FOLDER.to_lowercase();
-                crate::traffic::catalogue::Catalogue::scan(&[roots.content.clone(), roots.omsi.clone()]).vehicles.into_iter().filter(|v| { let r = v.rel.to_lowercase(); r.ends_with(".bus") && !r.starts_with(&own) }).fold(vec![Item { rel: crate::ugarte::REL.into(), name: crate::ugarte::NAME.into() }], |mut all, v| { all.push(v); all })
-            });
+            let fleet = self.fleet.get_or_insert_with(|| fleet(roots));
             // (the one that comes with the program, until another is chosen)
             if self.bus.is_none() && !fleet.is_empty() { self.bus = Some((fleet[0].rel.clone(), None)) }
             ui.label(RichText::new(tr("Real lines that run through your map: their track, their stops and their departures. The buses are the one that comes with Open Agus or any that you have installed.", "Real lines that run through your map: their track, their stops and their departures. The buses are the one that comes with Open Agus or any that you have installed.")).color(pal().text_dim));

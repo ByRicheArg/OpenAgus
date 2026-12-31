@@ -476,6 +476,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Bus, tr("Buses of the AI…", "Buses of the AI…"), "", true) {
                     actions.push(Action::Ambience);
                 }
+                if menu_item(ui, Icon::Bus, tr("Parked buses…", "Parked buses…"), "", true) {
+                    actions.push(Action::Parked);
+                }
                 if menu_item(ui, Icon::Terrain, tr("Import LiDAR…", "Импорт LiDAR…"), "", true) {
                     st.lidar.open = true;
                 }

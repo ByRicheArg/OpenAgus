@@ -1615,7 +1615,16 @@ impl App {
             Action::TryAi => self.ai.toggle(&self.ed, self.roots.as_ref(), self.cam.target),
             Action::MoveStreets => { let on = !self.ed.mover.on; self.ed.set_mover(on); }
             Action::LayJunctions(at) => self.crossings.choose(at),
+            Action::Parked => {
+                self.parked.toggle();
+                if self.parked.open {
+                    (self.zone.open, self.streets.open) = (false, false);
+                    self.blocks.close();
+                    self.erase.close();
+                }
+            }
             Action::EraseKinds => {
+                self.parked.close();
                 self.erase.toggle(&self.ed);
                 if self.erase.open {
                     (self.zone.open, self.streets.open) = (false, false);
@@ -1624,6 +1633,7 @@ impl App {
             }
             Action::ZoneBuildings => {
                 self.erase.close();
+                self.parked.close();
                 // (one window, whichever way it is on)
                 if self.blocks.open {
                     self.blocks.close();
@@ -1634,6 +1644,7 @@ impl App {
             }
             Action::ZoneBlocks => {
                 self.erase.close();
+                self.parked.close();
                 self.blocks.toggle();
                 self.zone.open &= !self.blocks.open;
                 self.streets.open &= !self.blocks.open;
@@ -1672,6 +1683,7 @@ impl App {
             }
             Action::ZoneStreets => {
                 self.erase.close();
+                self.parked.close();
                 self.streets.toggle();
                 self.zone.open &= !self.streets.open;
                 if self.streets.open {

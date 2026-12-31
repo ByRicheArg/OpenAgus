@@ -45,6 +45,8 @@ mod lidar;
 #[cfg(test)]
 mod light_bus;
 mod light_copy;
+mod parked;
+mod ui_parked;
 mod lessons;
 mod ugarte;
 mod light_people;

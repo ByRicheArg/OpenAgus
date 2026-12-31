@@ -370,22 +370,35 @@ impl Light {
         Ok(rel)
     }
 
-    /// Written as an object that stands where it is put: its file.
-    pub fn write_object(&self, content: &Path) -> anyhow::Result<String> {
+    /// Written as an object that stands where it is put: its file and its box.
+    pub fn write_object(&self, content: &Path) -> anyhow::Result<crate::parked::Bus> {
         let stem = self.stem();
         let rel = format!("{STILL}\\{stem}.sco");
         let path = omsi_cfg::resolve_path(content, &rel);
         let dir = path.parent().unwrap_or(content);
         std::fs::create_dir_all(dir.join("model"))?;
         self.write_pictures(&dir.join("texture"), &stem)?;
+        let materials = self.materials(&stem);
         let mut all = self.body.clone();
         for w in &self.wheels { all.append(&w.mesh, 0); }
-        std::fs::write(dir.join("model").join(format!("{stem}.o3d")), openmapper_mesh::export::to_o3d(&all, &self.materials(&stem)).0)?;
-        let (lo, hi) = self.size();
+        for (n, m) in [("", all), ("_medio", self.fewer(12_000, 0.03)), ("_lejos", self.fewer(3_000, 0.12))] {
+            std::fs::write(dir.join("model").join(format!("{stem}{n}.o3d")), openmapper_mesh::export::to_o3d(&m, &materials).0)?;
+        }
         let plain = |s: &str| s.chars().filter(|c| c.is_ascii() && *c != '[').collect::<String>();
-        std::fs::write(&path, format!("[friendlyname]\n{} {} {}\n\n[groups]\n2\nOpen Agus\nColectivos\n\n[boundingbox]\n{}\n{}\n{}\n{}\n{}\n{}\n\n[mesh]\n{stem}.o3d\n", plain(&self.ty.def.manufacturer), plain(&self.ty.def.type_name), plain(self.paint.as_deref().unwrap_or("")), hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, (hi.x + lo.x) * 0.5, (hi.y + lo.y) * 0.5, (hi.z + lo.z) * 0.5))?;
-        Ok(rel)
+        let name = format!("{} {} {}", plain(&self.ty.def.manufacturer), plain(&self.ty.def.type_name), plain(self.paint.as_deref().unwrap_or("")));
+        std::fs::write(&path, still(&name, &stem, &[], self.size()))?;
+        let (lo, hi) = self.size();
+        Ok(crate::parked::Bus { file: rel, lo: lo.truncate().as_dvec2(), hi: hi.truncate().as_dvec2() })
     }
+}
+
+/// The object file of a bus that stands: whole from near, simpler from farther off. `wheels`:
+/// models of its own that go with the near one.
+pub fn still(name: &str, stem: &str, wheels: &[&str], (lo, hi): (Vec3, Vec3)) -> String {
+    let mut t = format!("[friendlyname]\n{}\n\n[groups]\n2\nOpen Agus\nColectivos\n\n[fixed]\n\n[boundingbox]\n{}\n{}\n{}\n{}\n{}\n{}\n\n[LOD]\n0.25\n\n[mesh]\n{stem}.o3d\n\n", name.trim(), hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, (hi.x + lo.x) * 0.5, (hi.y + lo.y) * 0.5, (hi.z + lo.z) * 0.5);
+    for w in wheels { let _ = write!(t, "[mesh]\n{stem}{w}.o3d\n\n"); }
+    let _ = write!(t, "[LOD]\n0.06\n\n[mesh]\n{stem}_medio.o3d\n\n[LOD]\n0.008\n\n[mesh]\n{stem}_lejos.o3d\n");
+    t
 }
 
 /// The signs behind a window are brought just before it, now that it is black.
@@ -615,6 +628,12 @@ pub fn vehicle(roots: &Roots, rel: &str, paint: Option<usize>) -> Result<(String
     Ok((f, l.saved))
 }
 
+/// The same that stands still, as an object.
+pub fn object(roots: &Roots, rel: &str, paint: Option<usize>) -> Result<crate::parked::Bus, String> {
+    if rel.eq_ignore_ascii_case(crate::ugarte::REL) { return crate::ugarte::object(&roots.content, paint).map_err(|e| format!("{e:#}")) }
+    Light::of(roots, rel, paint, Options::default())?.write_object(&roots.content).map_err(|e| format!("{e:#}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -641,7 +660,7 @@ mod tests {
         let (lo, hi) = t.model_box().unwrap();
         assert!((hi.y - lo.y - 12.0).abs() < 0.3 && t.def.axles.len() == 2, "{lo} {hi}");
         assert!(t.model.meshes.iter().filter(|m| !m.animations.is_empty()).count() == 4);
-        let o = l.write_object(&d).unwrap();
+        let o = l.write_object(&d).unwrap().file;
         let m = crate::assets::load_object(&omsi_cfg::resolve_path(&d, &o), &d, &d).unwrap();
         assert!((m.hi.y - m.lo.y - 12.0).abs() < 0.3);
         if let Ok(out) = std::env::var("LOOK_OUT") {
@@ -649,7 +668,7 @@ mod tests {
             let to = dir.join("content");
             let roots = Roots { omsi: d.clone(), content: d.clone() };
             let l = Light::of(&roots, &rel, None, Options::default()).unwrap();
-            for (x, f) in [(120.0, l.write_object(&to).unwrap()), (126.0, l.write_object(&to).unwrap())] {
+            for (x, f) in [(120.0, l.write_object(&to).unwrap().file), (126.0, l.write_object(&to).unwrap().file)] {
                 let doc = ed.doc.as_mut().unwrap();
                 let id = doc.new_id();
                 let t = doc.tiles.get_mut(&(0, 0)).unwrap();
@@ -683,7 +702,7 @@ mod tests {
                 let l = Light::of(&roots, &v.rel, paint, Options::default()).unwrap();
                 println!("REAL medium {} far {}", l.fewer(12_000, 0.03).faces.len(), l.fewer(3_000, 0.12).faces.len());
                 println!("REAL {paint:?} {:?} {} pictures {} wheels in {:?}, size {:?}", l.saved, l.pictures.len(), l.wheels.len(), t.elapsed(), l.size());
-                let f = l.write_object(&to).unwrap();
+                let f = l.write_object(&to).unwrap().file;
                 let made = std::env::var("MADE").map(PathBuf::from).unwrap_or(to.clone());
                 l.write_vehicle(&made).unwrap();
                 if std::env::var("LODS").is_ok() {

@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	地面上のオブジェクトが自身のタイルの外にあります。ゲームでは表示されません。少し動かすか、置き直してください。
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfgにファイルのないタイルが記載されています。ゲームはそれらを省略します。開始地点と時刻表はリスト内の位置でタイルを数えるため、リストには残します。
 A tile has no height file: its ground is flat. Saving writes one.	タイルに高さファイルがないため、地面は平らです。保存すると作成されます。
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	この便の停留所を通る道路上の経路が見つからず、バスは走行できません。マップ > 系統と時刻表 で開いて、途切れる場所を確認してください。
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	この便の停留所を通る道路上の経路が見つからず、バスは走行できません。マップ > 系統と時刻表 で開いて、途切れる場所を確認してください。
 A tour (a bus's day on the line) has no trips, so no bus runs it.	行路（バスの1日の運行）に便がなく、走るバスがありません。
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	行路が車庫またはAIリストのグループを指定していません（または存在しません）。ゲームに送り出す車両がありません。系統ウィンドウで車庫を選ぶか、「修正」でマップの車庫（マップにない場合はOMSI 2のMANバスの車庫を追加）を割り当てます。
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	時刻表に載らない交通が、AIリストにないグループを指定しています。その車は出現しません。マップ > 交通とAI でグループを追加するか、「修正」でOMSI 2のマップにあれば、そこからコピーします。
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	時刻表に載らない交通が、AIリストにないグループを指定しています。その車は出現しません。マップ > 交通とAI でグループを追加するか、「修正」でOMSI 2のマップにあれば、そこからコピーします。
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	どの便も停車しない時刻表の停留所です。問題ありませんが、まだ使われていません。
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	クロノシナリオが、マップ上にもうないもの（削除済み、またはIDCode変更）を削除・タイプ変更・ラベル変更しています。この変更は何もしません。マップ > クロノシナリオ でシナリオのプロパティを開き、変更を削除してください。
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	タイルのオブジェクト数が標準マップのタイル（最大約600）よりはるかに多く、読み込み時や見渡した時にゲームがカクつく可能性があります。密集しすぎた森を間引く（植栽ブラシの「消去」）か、木の間隔を広げて植えてください。
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	オブジェクトが、マップにもうないオブジェクトから状態（[varparent]）を取得しています。信号灯器は消灯し、表示器は空白のままです。プロパティ（リンクされたオブジェクト）で別のものにリンクするか、「修正」でリンクを解除します。
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	信号灯器は交差点のプログラム（[varparent]）から点灯を取得しますが、これは何にもリンクされていません（同種は他にリンクあり）。ゲームでは消灯のままです。選択してプロパティ（リンクされたオブジェクト）でリンクしてください。
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	車庫ファイル（.hof）は、バスの行先、表示器の停留所名、IBISが知る経路を与えます。ないと表示は空になり、IBISは系統を認識しません。「修正」でマップの系統から作成するか、系統に必要なものをマップ自身のファイルに追加します（マップ > 車庫ファイル で確認・変更）。
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	信号経路が、マップにもうない信号または線路部分を指しています。信号が現示されない可能性があります。マップ > 信号経路 で線路を選び直すか、経路を削除してください。
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	信号経路が、マップにもうない信号または線路部分を指しています。信号が現示されない可能性があります。マップ > 信号経路 で線路を選び直すか、経路を削除してください。
 font	フォント
 used	使用中
 in	場所：
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	系統ウ�
 Buses for the tours	行路用のバス
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	行路がバスを受け取る車庫（行路：「車庫を追加」または「交通とAI」）。
 Checked	チェック済み
-Map > Check map: what would go wrong in the game, most of it put right with one click.	マップ > マップをチェック：ゲームで問題になる点を検出し、ほとんどはワンクリックで修正できます。
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	マップ > マップをチェック：ゲームで問題になる点を検出し、ほとんどはワンクリックで修正できます。
 Saved	保存済み
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S。マップはopenOMSIのコンテンツフォルダに保存されます。
 A test drive	テスト走行
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	新規マップで表示
 The map has no depot file.	マップに車庫ファイルがありません。
 Make one from the lines	系統から作成
-The map has no trips yet (Map > Lines and timetable)	マップにはまだ便がありません（マップ > 系統と時刻表）
+The map has no trips yet (Transit > Lines and timetable)	マップにはまだ便がありません（マップ > 系統と時刻表）
 Empty one	空のファイル
 New	新規
 A new depot file from the map's lines	マップの系統から新しい車庫ファイルを作成
@@ -1994,7 +1994,7 @@ Copy to	コピー先
 The same days a year later (feasts that move, like Easter, are to be set by hand)	1年後の同じ日（復活祭のような移動祝日は手動で設定してください）
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	マップに車庫（ailists.cfg）がありません：これらの行路はあなただけが運転し、AIバスは走りません。
 Add a depot with OMSI 2's MAN buses	OMSI 2のMANバスで車庫を追加
-Its buses run the tours (Map > Traffic and AI shows it)	そのバスが行路を運行します（マップ > 交通とAI で確認）
+Its buses run the tours (Transit > Traffic and AI shows it)	そのバスが行路を運行します（マップ > 交通とAI で確認）
 Tour	行路
 New tour	新規行路
 Pick a tour to see its departures.	行路を選ぶと出発時刻が表示されます。
@@ -5529,7 +5529,7 @@ not installed, in	未インストール、場所：
 Car parks openOMSI's cars cannot use	openOMSIの車が使えない駐車スペース
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	openOMSIの車がスペースに駐車し、再び出庫するのは、そのスペースが最も近い車線の右1.2～4.2 m（左側通行では左）にあり、車線の進む向きを向き（12°以内）、車線の始点から8 m以上後ろ、終点から4 m以上手前にあり、車線が車に開放されているときだけです。道路の各ピースはそれぞれ別の車線なので、2つのピースの継ぎ目のそばのスペースは車線の端にあります：数メートルずらしてください。車線上の車は交通の邪魔になります。隣に車線がないスペースは車をずっと置いたままにしますが、通りから離れた駐車場ならそれで問題ありません。「修正」はスペースを交通の向きに回すか、縁石に寄せます。
 Parking lists	駐車リスト
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	駐車スペースはマップの駐車リスト（parklist_p.txt、または最初の文字列がnの駐車スペースではparklist_p_n.txt）から車を取ります。リストがないか空なら駐車スペースは空のままです。リストにあってもインストールされていない車は除かれます。リストはマップ > 交通とAIで編集するか、「修正」でOMSI 2付属マップのリスト（インストール済みの車）をコピーします。
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	駐車スペースはマップの駐車リスト（parklist_p.txt、または最初の文字列がnの駐車スペースではparklist_p_n.txt）から車を取ります。リストがないか空なら駐車スペースは空のままです。リストにあってもインストールされていない車は除かれます。リストはマップ > 交通とAIで編集するか、「修正」でOMSI 2付属マップのリスト（インストール済みの車）をコピーします。
 Parking list from OMSI 2's maps	OMSI 2のマップの駐車リスト
 Contour lines	等高線
 Show contour lines	等高線を表示

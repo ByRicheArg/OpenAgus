@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	Obiekt stojący na gruncie leży poza swoim kafelkiem. Gra go nie pokaże. Przesuń go trochę lub postaw ponownie.
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg wymienia kafelki, których pliku nie ma. Gra je pomija; zostają na liście, bo punkty startu i rozkłady liczą kafelki według miejsca na liście.
 A tile has no height file: its ground is flat. Saving writes one.	Kafelek nie ma pliku wysokości: jego grunt jest płaski. Zapis go utworzy.
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	Nie znaleziono trasy po drogach przez przystanki tego kursu, więc autobusy nie mogą nim jechać. Otwórz go w Mapa > Linie i rozkład, aby zobaczyć, gdzie się urywa.
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	Nie znaleziono trasy po drogach przez przystanki tego kursu, więc autobusy nie mogą nim jechać. Otwórz go w Mapa > Linie i rozkład, aby zobaczyć, gdzie się urywa.
 A tour (a bus's day on the line) has no trips, so no bus runs it.	Brygada (dzień pracy autobusu na linii) nie ma kursów, więc nikt jej nie obsługuje.
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	Brygada nie wskazuje zajezdni ani grupy z list AI (lub wskazuje nieistniejącą): gra nie ma pojazdu, który mógłby ją obsłużyć. Wybierz dla niej zajezdnię w oknie linii lub „Napraw" przypisze jej zajezdnię mapy (a jeśli mapa jej nie ma, doda autobusy MAN z OMSI 2).
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Ruch poza rozkładem wskazuje grupę, której nie ma na listach AI: te auta się nie pojawią. Dodaj grupę w Mapa > Ruch i AI lub „Napraw" skopiuje ją z map OMSI 2, jeśli tam jest.
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Ruch poza rozkładem wskazuje grupę, której nie ma na listach AI: te auta się nie pojawią. Dodaj grupę w Mapa > Ruch i AI lub „Napraw" skopiuje ją z map OMSI 2, jeśli tam jest.
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	Przystanek rozkładu, na którym nie staje żaden kurs. Nic złego, po prostu jeszcze nie jest używany.
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	Scenariusz chrono usuwa, zmienia typ lub opisy czegoś, czego już nie ma na mapie (usunięto lub zmienił się IDCode): ta zmiana nic nie robi. Otwórz Mapa > Scenariusze chrono, właściwości scenariusza, i usuń zmianę.
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	Kafelek zawiera znacznie więcej obiektów niż kafelki map seryjnych (do ok. 600): gra może przycinać przy jego wczytaniu lub patrzeniu przez niego. Przerzedź zbyt gęsty las (pędzel roślin, Usuwanie) lub sadź rzadziej.
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	Obiekt pobiera stan ([varparent]) od obiektu, którego już nie ma na mapie: sygnalizator pozostaje ciemny, wyświetlacz pusty. Powiąż go z innym we właściwościach (Powiązane obiekty) lub „Napraw" usunie powiązanie.
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	Głowica sygnalizatora pobiera światło z programu skrzyżowania ([varparent]); ta nie jest powiązana z żadnym, choć podobne są, więc w grze nie świeci. Zaznacz ją i powiąż we właściwościach (Powiązane obiekty).
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	Plik zajezdni (.hof) daje autobusom kierunki, nazwy przystanków na wyświetlaczach i trasy znane IBIS. Bez niego tablice są puste, a IBIS nie zna żadnej linii. „Napraw" utworzy go z linii mapy lub doda do własnego pliku mapy to, czego linie potrzebują (Mapa > Pliki zajezdni, aby zobaczyć i zmienić).
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	Trasa sygnału wskazuje sygnał lub odcinki toru, których już nie ma na mapie: sygnał może nigdy nie otworzyć. Otwórz Mapa > Trasy sygnałów i wybierz tor ponownie lub usuń trasę.
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	Trasa sygnału wskazuje sygnał lub odcinki toru, których już nie ma na mapie: sygnał może nigdy nie otworzyć. Otwórz Mapa > Trasy sygnałów i wybierz tor ponownie lub usuń trasę.
 font	czcionka
 used	używane
 in	w
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	Okno „Li
 Buses for the tours	Autobusy dla brygad
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	Zajezdnia, z której brygady biorą autobusy (Brygady: „Dodaj zajezdnię" lub Ruch i AI).
 Checked	Sprawdzone
-Map > Check map: what would go wrong in the game, most of it put right with one click.	Mapa > Sprawdź mapę: co pójdzie źle w grze, większość naprawisz jednym kliknięciem.
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	Mapa > Sprawdź mapę: co pójdzie źle w grze, większość naprawisz jednym kliknięciem.
 Saved	Zapisano
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. Mapy zapisują się w folderze zawartości openOMSI.
 A test drive	Jazda próbna
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	Pokazuj to dla nowych map
 The map has no depot file.	Mapa nie ma pliku zajezdni.
 Make one from the lines	Utwórz z linii
-The map has no trips yet (Map > Lines and timetable)	Mapa nie ma jeszcze kursów (Mapa > Linie i rozkład)
+The map has no trips yet (Transit > Lines and timetable)	Mapa nie ma jeszcze kursów (Mapa > Linie i rozkład)
 Empty one	Pusty
 New	Nowy
 A new depot file from the map's lines	Nowy plik zajezdni z linii mapy
@@ -1994,7 +1994,7 @@ Copy to	Kopiuj do
 The same days a year later (feasts that move, like Easter, are to be set by hand)	Te same dni rok później (święta ruchome, jak Wielkanoc, ustaw ręcznie)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	Mapa nie ma zajezdni (ailists.cfg): te brygady jeździsz tylko ty, bez autobusów AI.
 Add a depot with OMSI 2's MAN buses	Dodaj zajezdnię z autobusami MAN z OMSI 2
-Its buses run the tours (Map > Traffic and AI shows it)	Jej autobusy jeżdżą na brygadach (pokazuje to Mapa > Ruch i AI)
+Its buses run the tours (Transit > Traffic and AI shows it)	Jej autobusy jeżdżą na brygadach (pokazuje to Mapa > Ruch i AI)
 Tour	Brygada
 New tour	Nowa brygada
 Pick a tour to see its departures.	Wybierz brygadę, aby zobaczyć odjazdy.
@@ -5529,7 +5529,7 @@ not installed, in	nie zainstalowany, w
 Car parks openOMSI's cars cannot use	Parkingi, z których samochody openOMSI nie korzystają
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	Samochody openOMSI wjeżdżają na miejsce i wyjeżdżają z niego tylko wtedy, gdy leży ono 1,2–4,2 m na prawo od najbliższego pasa (na lewo przy ruchu lewostronnym), jest zwrócone w kierunku pasa (do 12°), leży co najmniej 8 m za początkiem pasa i 4 m przed jego końcem, a pas jest otwarty dla samochodów. Każdy odcinek drogi to osobny pas, więc miejsce przy styku dwóch odcinków leży na końcu pasa: przesuń je o kilka metrów. Samochód na pasie blokuje ruch. Miejsce bez pasa obok zatrzymuje swój samochód na zawsze, co jest w porządku na parkingu z dala od ulicy. „Napraw” obraca miejsce zgodnie z ruchem lub przestawia je do krawężnika.
 Parking lists	Listy parkingowe
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Parking bierze samochód z listy parkingowej mapy (parklist_p.txt albo parklist_p_n.txt dla parkingu, którego pierwszy tekst to n). Bez listy lub z pustą listą parkingi pozostają puste; samochód z listy, który nie jest zainstalowany, jest pomijany. Edytuj listę w Mapa > Ruch i AI albo „Napraw” skopiuje listę z map OMSI 2 (zainstalowane samochody).
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Parking bierze samochód z listy parkingowej mapy (parklist_p.txt albo parklist_p_n.txt dla parkingu, którego pierwszy tekst to n). Bez listy lub z pustą listą parkingi pozostają puste; samochód z listy, który nie jest zainstalowany, jest pomijany. Edytuj listę w Mapa > Ruch i AI albo „Napraw” skopiuje listę z map OMSI 2 (zainstalowane samochody).
 Parking list from OMSI 2's maps	Lista parkingowa z map OMSI 2
 Contour lines	Poziomice
 Show contour lines	Pokaż poziomice

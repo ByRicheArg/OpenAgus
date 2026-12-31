@@ -34,6 +34,31 @@ const GRAB: f32 = 9.0;
 /// How far the roads are drawn out beyond the junction (m).
 const ROAD_OUT: f64 = 6.0;
 
+/// The connector by itself, for the junction clicked with the lanes' tool.
+pub fn alone(ui: &mut egui::Ui, ed: &mut Editor) {
+    let small = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).small().color(pal().text_dim));
+    let Some((k, id)) = ed.joined_junction() else {
+        small(ui, tr("Click on a junction: here you see which lane leads to which, and join them as you like", "Click on a junction: here you see which lane leads to which, and join them as you like"));
+        return;
+    };
+    let opts = match ed.junction_options.get(&id) {
+        Some(o) => o.clone(),
+        None => {
+            // (read from its file, as the properties do)
+            let Some(file) = ed.doc.as_ref().and_then(|d| d.object(k, id)).map(|o| o.file.clone()) else { return };
+            let o = ed.content_dir.as_ref().map(|c| Options::read(&omsi_cfg::resolve_path(c, &file))).unwrap_or_default();
+            ed.junction_options.insert(id, o.clone());
+            o
+        }
+    };
+    let (mut new, mut apply) = (opts.clone(), false);
+    section(ui, ed, k, id, &mut new, &mut apply);
+    if ed.lane_links.view.as_ref().is_some_and(|v| v.0 == id && v.1.arms.len() < 3) {
+        small(ui, tr("Two streets meet here: each lane goes on into the one before it", "Two streets meet here: each lane goes on into the one before it"));
+    }
+    if apply && new != opts { ed.set_junction_options(id, new) }
+}
+
 /// The lane connector, inside the junction's section: the ways chosen go into `new`, and
 /// `apply` is set when they change.
 pub fn section(ui: &mut egui::Ui, ed: &mut Editor, k: TileKey, id: i64, new: &mut Options, apply: &mut bool) {
@@ -57,7 +82,7 @@ pub fn section(ui: &mut egui::Ui, ed: &mut Editor, k: TileKey, id: i64, new: &mu
     let picked = pick.and_then(|(h, lane)| view.arms.iter().position(|a| (roads::norm_deg(a.out - h + 180.0) - 180.0).abs() < 1.0).map(|i| (i, lane))).filter(|(i, lane)| *lane < view.arms[*i].ins.len());
 
     // the drawing: the roads, the plate between them, the lanes' ends and the ways joining them
-    let w = ui.available_width().clamp(160.0, 320.0);
+    let w = ui.available_width().clamp(160.0, 420.0);
     let (resp, painter) = ui.allocate_painter(Vec2::new(w, w * 0.85), Sense::click());
     let rect = resp.rect;
     let mid = view.arms.iter().map(|a| a.end).sum::<DVec2>() / view.arms.len() as f64;

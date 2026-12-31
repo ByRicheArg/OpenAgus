@@ -1,4 +1,4 @@
-//! The window of Map > GPS tracks to trace: files of tracks loaded, each line shown in the
+//! The window of Streets and buildings > GPS tracks to trace: files of tracks loaded, each line shown in the
 //! view or not, and built into a road of the Roads tool's type (see `trace`).
 
 use egui::RichText;
@@ -101,6 +101,11 @@ impl TraceWindow {
     }
 
     /// The tracks shown, by name, in map metres.
+    /// The tracks as they were loaded.
+    pub fn loaded(&self) -> &[Trace] {
+        &self.traces
+    }
+
     pub fn on_map(&self) -> Vec<(String, Vec<DVec2>)> {
         self.traces.iter().zip(&self.worlds).filter(|(t, w)| t.shown && w.0.len() > 1).map(|(t, w)| (t.name.clone(), w.0.clone())).collect()
     }

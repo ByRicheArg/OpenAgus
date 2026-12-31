@@ -71,6 +71,15 @@ impl Editor {
         true
     }
 
+    /// Where a post stands at the kerb beside `p`, for traffic that goes `on`: its place and
+    /// heading. None: no road there.
+    pub(crate) fn sign_spot(&self, assets: &mut Assets, p: DVec2, on: DVec2) -> Option<(DVec3, f64)> {
+        let spot = self.stop_place(assets, p, 14.0, 0.2, false).ok()?;
+        let (kerb, _) = spot.at(0.0);
+        let out = roads::right(spot.line.heading(spot.mid)) * spot.out;
+        Some(((kerb.truncate() + out * 0.55).extend(kerb.z + spot.walk), roads::heading_of(on)))
+    }
+
     /// Another sign in the place of one that stands: one step to undo.
     pub fn swap_sign(&mut self, k: TileKey, id: i64, file: &str) -> bool {
         let Some(doc) = self.doc.as_mut() else { return false };

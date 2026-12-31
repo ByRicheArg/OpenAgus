@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	Objekt stojící na zemi leží mimo svou dlaždici. Hra ho nezobrazí. Trochu ho posuňte nebo umístěte znovu.
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg uvádí dlaždice, jejichž soubor chybí. Hra je vynechá; zůstanou v seznamu, protože startovní body a jízdní řády počítají dlaždice podle pořadí v něm.
 A tile has no height file: its ground is flat. Saving writes one.	Dlaždice nemá soubor výšek: její země je plochá. Uložení jej zapíše.
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	Přes zastávky tohoto spoje nebyla nalezena trasa po silnicích, takže jej autobusy nemohou jet. Otevřete jej v Mapa > Linky a jízdní řád a uvidíte, kde se přerušuje.
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	Přes zastávky tohoto spoje nebyla nalezena trasa po silnicích, takže jej autobusy nemohou jet. Otevřete jej v Mapa > Linky a jízdní řád a uvidíte, kde se přerušuje.
 A tour (a bus's day on the line) has no trips, so no bus runs it.	Turnus (den autobusu na lince) nemá žádné spoje, takže jej nejede žádný autobus.
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	Turnus neuvádí vozovnu ani skupinu ze seznamů AI (nebo uvádí neexistující): hra pro něj nemá žádné vozidlo. Vyberte mu vozovnu v okně linek, nebo mu „Opravit“ přiřadí vozovnu mapy (přidá autobusy MAN z OMSI 2, pokud ji mapa nemá).
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Nenaplánovaný provoz uvádí skupinu, kterou seznamy AI nemají: tato auta se nikdy neobjeví. Přidejte skupinu v Mapa > Provoz a AI, nebo ji „Opravit“ zkopíruje z map OMSI 2, kde ji mají.
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Nenaplánovaný provoz uvádí skupinu, kterou seznamy AI nemají: tato auta se nikdy neobjeví. Přidejte skupinu v Mapa > Provoz a AI, nebo ji „Opravit“ zkopíruje z map OMSI 2, kde ji mají.
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	Zastávka jízdního řádu, na které nezastavuje žádný spoj. Nic není špatně, jen se zatím nepoužívá.
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	Chrono scénář odebírá, přetypovává nebo přejmenovává něco, co už na mapě není (bylo smazáno nebo se změnil jeho IDCode): tato změna nic nedělá. Otevřete Mapa > Chrono scénáře, vlastnosti scénáře, a změnu odstraňte.
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	Dlaždice obsahuje mnohem víc objektů než dlaždice standardních map (až cca 600): hra může při jejím načítání nebo pohledu přes ni sekat. Prořeďte příliš hustě zasazený les (štětec Sázení, Mazat) nebo stromy sázejte řidčeji.
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	Objekt přebírá svůj stav ([varparent]) od objektu, který už na mapě není: návěstidlo zůstává tmavé, displej prázdný. Provažte jej s jiným v jeho vlastnostech (Provázané objekty), nebo „Opravit“ vazbu zapomene.
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	Hlava návěstidla přebírá světlo z programu křižovatky ([varparent]); tato není provázána s žádným, zatímco ostatní stejné ano, takže ve hře zůstává tmavá. Vyberte ji a provažte v jejích vlastnostech (Provázané objekty).
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	Soubor vozovny (.hof) dává autobusům cílové stanice, názvy zastávek na displejích a trasy, které zná jejich IBIS. Bez něj zůstávají tabule prázdné a IBIS nezná žádnou linku. „Opravit“ jej vytvoří z linek mapy nebo doplní do vlastního souboru mapy, co linky potřebují (Mapa > Soubory vozoven pro zobrazení a úpravu).
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	Signální cesta uvádí návěstidlo nebo úseky trati, které už na mapě nejsou: návěstidlo se nemusí nikdy uvolnit. Otevřete Mapa > Signální cesty a zvolte trať znovu, nebo cestu smažte.
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	Signální cesta uvádí návěstidlo nebo úseky trati, které už na mapě nejsou: návěstidlo se nemusí nikdy uvolnit. Otevřete Mapa > Signální cesty a zvolte trať znovu, nebo cestu smažte.
 font	písmo
 used	používá se
 in	v
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	Okno Linky
 Buses for the tours	Autobusy pro turnusy
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	Vozovna, ze které turnusy berou autobusy (Turnusy: Přidat vozovnu, nebo Provoz a AI).
 Checked	Zkontrolováno
-Map > Check map: what would go wrong in the game, most of it put right with one click.	Mapa > Zkontrolovat mapu: co by ve hře nefungovalo, většinu opravíte jedním kliknutím.
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	Mapa > Zkontrolovat mapu: co by ve hře nefungovalo, většinu opravíte jedním kliknutím.
 Saved	Uloženo
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. Mapy se ukládají do složky obsahu openOMSI.
 A test drive	Zkušební jízda
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	Zobrazovat u nových map
 The map has no depot file.	Mapa nemá soubor vozovny.
 Make one from the lines	Vytvořit podle linek
-The map has no trips yet (Map > Lines and timetable)	Mapa zatím nemá žádné spoje (Mapa > Linky a jízdní řád)
+The map has no trips yet (Transit > Lines and timetable)	Mapa zatím nemá žádné spoje (Mapa > Linky a jízdní řád)
 Empty one	Prázdný
 New	Nový
 A new depot file from the map's lines	Nový soubor vozovny podle linek mapy
@@ -1994,7 +1994,7 @@ Copy to	Kopírovat do
 The same days a year later (feasts that move, like Easter, are to be set by hand)	Stejné dny o rok později (pohyblivé svátky, jako Velikonoce, nastavte ručně)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	Mapa nemá vozovnu (ailists.cfg): tyto turnusy jezdíte jen vy, žádné autobusy AI.
 Add a depot with OMSI 2's MAN buses	Přidat vozovnu s autobusy MAN z OMSI 2
-Its buses run the tours (Map > Traffic and AI shows it)	Jeho autobusy jezdí turnusy (ukáže to Mapa > Provoz a AI)
+Its buses run the tours (Transit > Traffic and AI shows it)	Jeho autobusy jezdí turnusy (ukáže to Mapa > Provoz a AI)
 Tour	Turnus
 New tour	Nový turnus
 Pick a tour to see its departures.	Vyberte turnus, abyste viděli jeho odjezdy.
@@ -5529,7 +5529,7 @@ not installed, in	nenainstalováno, v
 Car parks openOMSI's cars cannot use	Parkoviště, která auta openOMSI nepoužijí
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	Auta openOMSI zaparkují na místo a znovu z něj vyjedou, jen když leží 1,2 až 4,2 m vpravo od nejbližšího pruhu (vlevo při levostranném provozu), míří ve směru pruhu (do 12°), leží aspoň 8 m za začátkem pruhu a 4 m před jeho koncem a pruh je otevřen pro auta. Každý úsek silnice je samostatný pruh, takže místo u spoje dvou úseků leží na konci pruhu: posuňte ho o pár metrů. Auto v pruhu překáží provozu. Místo bez pruhu vedle si své auto nechá navždy, což je v pořádku na parkovišti mimo ulici. „Opravit“ otočí místo po směru provozu nebo ho posune k obrubníku.
 Parking lists	Seznamy parkování
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Parkoviště bere auto ze seznamu parkování mapy (parklist_p.txt, nebo parklist_p_n.txt pro parkoviště, jehož první text je n). Bez seznamu nebo s prázdným zůstanou parkoviště prázdná; auto ze seznamu, které není nainstalováno, se vynechá. Upravte seznam v Mapa > Provoz a AI, nebo „Opravit“ zkopíruje seznam z map OMSI 2 (nainstalovaná auta).
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Parkoviště bere auto ze seznamu parkování mapy (parklist_p.txt, nebo parklist_p_n.txt pro parkoviště, jehož první text je n). Bez seznamu nebo s prázdným zůstanou parkoviště prázdná; auto ze seznamu, které není nainstalováno, se vynechá. Upravte seznam v Mapa > Provoz a AI, nebo „Opravit“ zkopíruje seznam z map OMSI 2 (nainstalovaná auta).
 Parking list from OMSI 2's maps	Seznam parkování z map OMSI 2
 Contour lines	Vrstevnice
 Show contour lines	Zobrazit vrstevnice

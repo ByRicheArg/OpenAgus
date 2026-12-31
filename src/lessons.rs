@@ -89,7 +89,7 @@ pub fn all() -> Vec<Block> {
             ], steps: vec![
                 step(tr("Draw a street that crosses another one, and look at the colour before you click.", "Draw a street that crosses another one, and look at the colour before you click."), Done::More(|s| s.junctions, 1), Go::Tool(Tool::Roads)),
                 step(tr("Select the junction and give it traffic lights, or change its crossings, in the properties on the right.", "Select the junction and give it traffic lights, or change its crossings, in the properties on the right."), Done::Made(&[|| tr("Traffic lights", "Traffic lights"), || tr("Edit junction", "Edit junction"), || tr("Zebra crossings", "Zebra crossings")]), Go::Tool(Tool::Select)),
-                step(tr("Open Map > Look over the junctions: it lists those that came out badly and puts them right.", "Open Map > Look over the junctions: it lists those that came out badly and puts them right."), Done::Hand, act(Action::LookOver)),
+                step(tr("Open Streets and buildings > Look over the junctions: it lists those that came out badly and puts them right.", "Open Streets and buildings > Look over the junctions: it lists those that came out badly and puts them right."), Done::Hand, act(Action::LookOver)),
             ] },
             Lesson { id: "move", title: tr("Moving and correcting", "Moving and correcting"), drawing: None, theory: vec![
                 tr("With Move streets you hold a street and pull: it bends there. If you take a junction, it goes whole with all its streets, and the houses at the side go with them.", "With Move streets you hold a street and pull: it bends there. If you take a junction, it goes whole with all its streets, and the houses at the side go with them."),
@@ -104,7 +104,7 @@ pub fn all() -> Vec<Block> {
                 tr("For a bus map it is better along a line: you choose the line, which part of it and up to what distance on each side. The tiles that are missing are added.", "For a bus map it is better along a line: you choose the line, which part of it and up to what distance on each side. The tiles that are missing are added."),
                 tr("OpenStreetMap has mistakes. Go over the zone afterwards with the satellite picture: directions, avenues with a median and odd corners are what fails most.", "OpenStreetMap has mistakes. Go over the zone afterwards with the satellite picture: directions, avenues with a median and odd corners are what fails most."),
             ], steps: vec![
-                step(tr("Open Map > Streets of a zone, mark a few blocks and make them.", "Open Map > Streets of a zone, mark a few blocks and make them."), Done::Made(&[|| tr("Streets of a zone", "Streets of a zone")]), act(Action::ZoneStreets)),
+                step(tr("Open Streets and buildings > Streets of a zone, mark a few blocks and make them.", "Open Streets and buildings > Streets of a zone, mark a few blocks and make them."), Done::Made(&[|| tr("Streets of a zone", "Streets of a zone")]), act(Action::ZoneStreets)),
                 step(tr("Look over the junctions of that zone.", "Look over the junctions of that zone."), Done::Hand, act(Action::LookOver)),
             ] },
         ] },
@@ -114,7 +114,7 @@ pub fn all() -> Vec<Block> {
                 tr("Buildings of a zone does it for you: it follows the footway, puts the corners with their cut or their point, and uses photographs of real fronts of Argentina.", "Buildings of a zone does it for you: it follows the footway, puts the corners with their cut or their point, and uses photographs of real fronts of Argentina."),
                 tr("Do it when the streets are ready. If you make the zone again, what you changed by hand is kept.", "Do it when the streets are ready. If you make the zone again, what you changed by hand is kept."),
             ], steps: vec![
-                step(tr("Open Map > Buildings of a zone, mark a block or two and make them.", "Open Map > Buildings of a zone, mark a block or two and make them."), Done::Made(&[|| tr("Buildings of a zone…", "Buildings of a zone…")]), act(Action::ZoneBuildings)),
+                step(tr("Open Streets and buildings > Buildings of a zone, mark a block or two and make them.", "Open Streets and buildings > Buildings of a zone, mark a block or two and make them."), Done::Made(&[|| tr("Buildings of a zone…", "Buildings of a zone…")]), act(Action::ZoneBuildings)),
             ] },
             Lesson { id: "what", title: tr("You choose what goes where", "You choose what goes where"), drawing: None, theory: vec![
                 tr("In the same window you paint the map with a brush, or a whole block with one click: low houses, houses of two floors, shops, factories, flats, empty plots or nothing.", "In the same window you paint the map with a brush, or a whole block with one click: low houses, houses of two floors, shops, factories, flats, empty plots or nothing."),
@@ -129,7 +129,7 @@ pub fn all() -> Vec<Block> {
                 tr("Signs with your text makes the road signs of Argentina, and the signs of all the corners of a zone with their real streets and numbers.", "Signs with your text makes the road signs of Argentina, and the signs of all the corners of a zone with their real streets and numbers."),
             ], steps: vec![
                 step(tr("Place an object: a tree, a bench, whatever you like.", "Place an object: a tree, a bench, whatever you like."), Done::Made(&[|| tr("Place object", "Place object"), || tr("Plant", "Plant"), || tr("Add object", "Add object")]), Go::Tool(Tool::Objects)),
-                step(tr("Open Map > Signs with your text and put a sign.", "Open Map > Signs with your text and put a sign."), Done::Hand, act(Action::Signs)),
+                step(tr("Open Streets and buildings > Signs with your text and put a sign.", "Open Streets and buildings > Signs with your text and put a sign."), Done::Hand, act(Action::Signs)),
             ] },
         ] },
         Block { title: tr("3. Stops, lines and timetables", "3. Stops, lines and timetables"), lessons: vec![
@@ -139,7 +139,7 @@ pub fn all() -> Vec<Block> {
                 tr("GPS tracks to trace has the real lines of Buenos Aires with their stops, and puts them all at the side of the street with one button.", "GPS tracks to trace has the real lines of Buenos Aires with their stops, and puts them all at the side of the street with one button."),
             ], steps: vec![
                 step(tr("With Game logic > Bus stops, put two stops on the same street, some blocks apart, and give them a name.", "With Game logic > Bus stops, put two stops on the same street, some blocks apart, and give them a name."), Done::More(|s| s.stops, 2), Go::Logic(LogicMode::Stops)),
-                step(tr("Open Map > GPS tracks to trace and look at the track of a line you know.", "Open Map > GPS tracks to trace and look at the track of a line you know."), Done::Hand, act(Action::Trace)),
+                step(tr("Open Streets and buildings > GPS tracks to trace and look at the track of a line you know.", "Open Streets and buildings > GPS tracks to trace and look at the track of a line you know."), Done::Hand, act(Action::Trace)),
             ] },
             Lesson { id: "start", title: tr("Where one starts", "Where one starts"), drawing: None, theory: vec![
                 tr("A start point is where your bus appears when you enter the map. Put one at each end of the line and one in the depot, on the lane and facing the way it drives.", "A start point is where your bus appears when you enter the map. Put one at each end of the line and one in the depot, on the lane and facing the way it drives."),
@@ -165,7 +165,7 @@ pub fn all() -> Vec<Block> {
                 tr("In a real avenue six or seven lines go by. Buses of the AI puts them for you: the lines that run through your map, with their stops and their real departures.", "In a real avenue six or seven lines go by. Buses of the AI puts them for you: the lines that run through your map, with their stops and their real departures."),
                 tr("Every bus that is driven costs the computer a lot: the inside, the sounds, the scripts. That is why they go as a light copy: the same model outside, with black windows and nothing inside. Yours, the one you drive, stays whole.", "Every bus that is driven costs the computer a lot: the inside, the sounds, the scripts. That is why they go as a light copy: the same model outside, with black windows and nothing inside. Yours, the one you drive, stays whole."),
             ], steps: vec![
-                step(tr("Open Map > Buses of the AI, choose a line and put it on the map.", "Open Map > Buses of the AI, choose a line and put it on the map."), Done::Made(&[|| tr("Buses of the AI", "Buses of the AI")]), act(Action::Ambience)),
+                step(tr("Open Transit > Buses of the AI, choose a line and put it on the map.", "Open Transit > Buses of the AI, choose a line and put it on the map."), Done::Made(&[|| tr("Buses of the AI", "Buses of the AI")]), act(Action::Ambience)),
             ] },
         ] },
         Block { title: tr("4. Checking, trying and publishing", "4. Checking, trying and publishing"), lessons: vec![
@@ -173,7 +173,7 @@ pub fn all() -> Vec<Block> {
                 tr("Check map looks for what goes wrong in the game: files that are missing, stops nobody reaches, trips without a way, junctions with a gap. Nearly all of it is put right with one click.", "Check map looks for what goes wrong in the game: files that are missing, stops nobody reaches, trips without a way, junctions with a gap. Nearly all of it is put right with one click."),
                 tr("Do it before each test drive. What is red breaks something; what is yellow is worth a look.", "Do it before each test drive. What is red breaks something; what is yellow is worth a look."),
             ], steps: vec![
-                step(tr("Run Map > Check map and leave no error.", "Run Map > Check map and leave no error."), Done::Checked, Go::Check),
+                step(tr("Run Try it > Check map and leave no error.", "Run Try it > Check map and leave no error."), Done::Checked, Go::Check),
             ] },
             Lesson { id: "try", title: tr("Trying the AI without leaving", "Trying the AI without leaving"), drawing: None, theory: vec![
                 tr("The button beside the one that opens openOMSI makes cars, buses and people move here, on your streets. In a minute you see what in the game would take you half an hour: a car that stops for nothing, a turn nobody takes, a bus that leaves its lane.", "The button beside the one that opens openOMSI makes cars, buses and people move here, on your streets. In a minute you see what in the game would take you half an hour: a car that stops for nothing, a turn nobody takes, a bus that leaves its lane."),

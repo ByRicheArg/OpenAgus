@@ -465,6 +465,9 @@ impl Editor {
                 if self.stops.on && !self.drawing_paths() {
                     self.stop_extras(&mut x, cam, w);
                 }
+                if self.street.on && !self.drawing_paths() {
+                    self.street_extras(&mut x, cam);
+                }
                 if self.flows.on && !self.drawing_paths() {
                     self.flow_extras(&mut x, cam, assets);
                 }

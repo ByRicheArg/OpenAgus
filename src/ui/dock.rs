@@ -4,6 +4,10 @@
 //! same for the other tools). The map has the rest of the window. A button goes back to the panel at
 //! the side, which has the one that comes here.
 
+use crate::editor::lane_buttons::Which;
+use crate::editor::street_tool::Does;
+use crate::junction::hump::Shape;
+use crate::ui_street_tool::{self as street, HUMPS, LANES};
 use super::*;
 use crate::editor::bridges::Build;
 use crate::editor::busway_tool::Place;
@@ -28,11 +32,29 @@ pub enum Tab {
     Stops,
     Poles,
     Ways,
+    Lanes,
+    Humps,
     Swap,
 }
 
+/// The tabs along the foot: each a place for things that belong together, with its parts
+/// over the cards.
+const GROUPS: [&[Tab]; 10] = [&[Tab::Favourites], &[Tab::Streets], &[Tab::Avenues], &[Tab::Paths], &[Tab::Tracks], &[Tab::Bridges], &[Tab::Boulevards, Tab::Lanes, Tab::Ways, Tab::Swap], &[Tab::Junctions, Tab::Barriers], &[Tab::Humps, Tab::Poles], &[Tab::Stops]];
+
 impl Tab {
-    const ALL: [Tab; 13] = [Tab::Favourites, Tab::Streets, Tab::Avenues, Tab::Paths, Tab::Tracks, Tab::Bridges, Tab::Boulevards, Tab::Junctions, Tab::Barriers, Tab::Stops, Tab::Poles, Tab::Ways, Tab::Swap];
+    /// The parts of the tab it is of.
+    fn group(self) -> &'static [Tab] {
+        GROUPS.into_iter().find(|g| g.contains(&self)).unwrap_or(GROUPS[0])
+    }
+
+    /// What the tab along the foot is called, by its first part.
+    fn group_name(self) -> &'static str {
+        match self {
+            Tab::Boulevards => tr("Boulevards and lanes", "Boulevards and lanes"),
+            Tab::Humps => tr("On the street", "On the street"),
+            t => t.name(),
+        }
+    }
 
     /// One with roads to choose, not a tool.
     fn shelf(self) -> bool {
@@ -53,6 +75,8 @@ impl Tab {
             Tab::Stops => tr("Bus stops", "Остановки"),
             Tab::Poles => tr("Posts", "Posts"),
             Tab::Ways => tr("Directions", "Directions"),
+            Tab::Lanes => tr("Lanes", "Полосы"),
+            Tab::Humps => tr("Humps and garages", "Humps and garages"),
             Tab::Swap => tr("Replace", "Замена"),
         }
     }
@@ -71,6 +95,8 @@ impl Tab {
             Tab::Stops => Icon::Bus,
             Tab::Poles => Icon::Light,
             Tab::Ways => Icon::BothWays,
+            Tab::Lanes => Icon::Junction,
+            Tab::Humps => Icon::Slope,
             Tab::Swap => Icon::Swap,
         }
     }
@@ -81,6 +107,7 @@ impl Tab {
             Tab::Barriers => tr("Click where a road crosses a track", "Click where a road crosses a track"),
             Tab::Poles => tr("Click on a side of a street", "Click on a side of a street"),
             Tab::Ways => tr("Click on a street to turn it", "Click on a street to turn it"),
+            Tab::Lanes | Tab::Humps => tr("Choose one and click on a street", "Choose one and click on a street"),
             Tab::Stops => tr("Choose one and click on the side of the street", "Choose one and click on the side of the street"),
             Tab::Junctions => tr("Choose one and click on the map", "Choose one and click on the map"),
             Tab::Swap => tr("Choose the new road and click on the old one", "Choose the new road and click on the old one"),
@@ -149,6 +176,8 @@ impl Dock {
             Some(Tab::Poles)
         } else if ed.flows.on {
             Some(Tab::Ways)
+        } else if ed.street.on {
+            Some(if ed.street.lanes() { Tab::Lanes } else { Tab::Humps })
         } else if ed.boulevard.on {
             Some(Tab::Boulevards)
         } else if ed.busway.on || ed.stops.on || ed.bus_pocket {
@@ -161,7 +190,7 @@ impl Dock {
         self.tab = match (tool, self.tab) {
             (Some(t), _) => t,
             // (the tool was let go of, by a right click or a key)
-            (None, Tab::Swap | Tab::Barriers | Tab::Poles | Tab::Ways | Tab::Boulevards) => self.shelf,
+            (None, Tab::Swap | Tab::Barriers | Tab::Poles | Tab::Ways | Tab::Boulevards | Tab::Lanes | Tab::Humps) => self.shelf,
             (None, t) => t,
         };
         self.tab
@@ -181,6 +210,8 @@ impl Dock {
             Tab::Barriers => ed.level.on = true,
             Tab::Poles => ed.poles.on = true,
             Tab::Ways => ed.flows.on = true,
+            Tab::Lanes => (ed.street.on, ed.street.does) = (true, if ed.street.lanes() { ed.street.does } else { Does::Join }),
+            Tab::Humps => (ed.street.on, ed.street.does) = (true, if ed.street.lanes() { Does::Hump(Shape::Hump) } else { ed.street.does }),
             Tab::Boulevards => ed.boulevard.on = true,
             Tab::Swap => {
                 if !ed.swapping() {
@@ -406,7 +437,7 @@ pub(super) fn show(ctx: &egui::Context, view: egui::Rect, st: &mut UiState, ed: 
     }).response.rect;
 
     let side = egui::Area::new(Id::new("roads dock settings")).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(egui::pos2(view.left() + GAP, foot)).order(egui::Order::Middle).constrain(false).show(ctx, |ui| {
-        let wide = if !roads { more::wide(ed.tool) } else if st.dock.more { SIDE + 90.0 } else { SIDE };
+        let wide = if !roads { more::wide(ed.tool) } else if st.dock.more { SIDE + 90.0 } else if tab == Tab::Lanes && ed.street.does == Does::Join { SIDE + 130.0 } else { SIDE };
         plate().inner_margin(Margin::same(12)).show(ui, |ui| {
             let high = (foot - view.top() - GAP * 2.0 - 30.0).max(120.0);
             ui.set_width(wide - 24.0);
@@ -430,6 +461,12 @@ fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, ta
         ui.spacing_mut().item_spacing.x = 7.0;
         let shelf = tab.shelf() || matches!(tab, Tab::Swap | Tab::Bridges);
         let narrow = ui.available_width() < 1160.0;
+        // (the parts of the tab)
+        let parts = tab.group();
+        if parts.len() > 1 {
+            for p in parts { if pill(ui, p.icon(), p.name(), *p == tab).clicked() { st.dock.go(*p, ed) } }
+            ui.add_space(6.0);
+        }
         plate().corner_radius(CornerRadius::same(9)).inner_margin(Margin::symmetric(10, 0)).show(ui, |ui| {
             ui.set_min_height(32.0);
             if tab.shelf() || tab == Tab::Swap {
@@ -462,6 +499,9 @@ fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, ta
         if matches!(tab, Tab::Favourites | Tab::Streets | Tab::Avenues) && pill(ui, Icon::Satellite, if narrow { "" } else { tr("Streets of a zone", "Streets of a zone") }, false).on_hover_text(tr("Mark a rectangle and make its real streets, measured on the satellite picture", "Mark a rectangle and make its real streets, measured on the satellite picture")).clicked() {
             actions.push(Action::ZoneStreets);
         }
+        if tab == Tab::Junctions && pill(ui, Icon::Check, if narrow { "" } else { tr("Look over the junctions", "Look over the junctions") }, false).on_hover_text(tr("Junctions that did not come out well are found, shown and put right", "Junctions that did not come out well are found, shown and put right")).clicked() {
+            actions.push(Action::LookOver);
+        }
         if tab == Tab::Barriers && pill(ui, Icon::Barrier, tr("Lay them all over the map", "Сделать по всей карте"), false).on_hover_text(tr("A level crossing like this wherever a road and a track cross on the ground. One undo takes them all away", "Такой переезд везде, где дорога и путь пересекаются на одном уровне. Одна отмена убирает все")).clicked() {
             actions.push(Action::LevelCrossings);
         }
@@ -470,9 +510,9 @@ fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, ta
 
 /// The kinds of road and the tools, along the foot.
 fn tabs(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, now: Tab, width: f32) {
-    let list: Vec<_> = Tab::ALL.into_iter().map(|t| (t.icon(), t.name(), t == now)).collect();
-    if let Some(i) = super::dock_tools::tab_row(ui, "dock tab", width, &list, Some(5)) {
-        st.dock.go(Tab::ALL[i], ed);
+    let list: Vec<_> = GROUPS.iter().map(|g| (g[0].icon(), g[0].group_name(), g.contains(&now))).collect();
+    if let Some(i) = super::dock_tools::tab_row(ui, "dock tab", width, &list, Some(5)) && !GROUPS[i].contains(&now) {
+        st.dock.go(GROUPS[i][0], ed);
     }
 }
 
@@ -526,6 +566,18 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
                     None => ed.boulevard.does = [Does::Turn, Does::Fill, Does::Remove][(i - ready.len()).min(2)],
                 }
             }
+        }
+        Tab::Lanes => {
+            let mut all = vec![Does::Join];
+            all.extend(LANES.into_iter().map(|(w, a)| Does::Lane(w, a)));
+            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Lane(w, a) => Picture::Lane(*w, *a), _ => Picture::Join })).collect();
+            if let Some(i) = cards(ui, "lanes", &list) { ed.street.does = all[i] }
+        }
+        Tab::Humps => {
+            let mut all: Vec<Does> = HUMPS.into_iter().map(Does::Hump).collect();
+            all.extend([Does::Garage, Does::End(false), Does::End(true)]);
+            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Hump(h) => Picture::Hump(*h), Does::End(r) => Picture::End(*r), _ => Picture::Garage })).collect();
+            if let Some(i) = cards(ui, "humps", &list) { ed.street.does = all[i] }
         }
         Tab::Ways => {
             let on = ed.flows.on_through;
@@ -772,6 +824,10 @@ fn settings(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library,
         }
         Tab::Poles => crate::ui_pole_tool::options(ui, ed),
         Tab::Boulevards => crate::ui_boulevard::rows(ui, ed),
+        Tab::Lanes | Tab::Humps => {
+            street::rows(ui, ed);
+            if tab == Tab::Lanes { switch_row(ui, &mut ed.show_lanes, tr("Show the AI's lanes on the map", "Show the AI's lanes on the map")); }
+        }
         Tab::Ways => {
             caption(ui, tr("Blue: both ways. Orange: one way, as the arrow points", "Blue: both ways. Orange: one way, as the arrow points"));
             caption(ui, tr("Each click: one way, the other way, both ways", "Each click: one way, the other way, both ways"));
@@ -845,6 +901,11 @@ pub(super) enum Picture {
     BusLanes,
     Station(Place),
     Way(bool),
+    Hump(Shape),
+    Garage,
+    End(bool),
+    Lane(Which, bool),
+    Join,
     Boulevard(crate::boulevard::Top, crate::boulevard::Paint, f32),
     Turn,
     Split,
@@ -900,6 +961,66 @@ impl Picture {
             p.add(egui::Shape::convex_polygon(vec![p1, p1 - d * 10.0 * k + n * 6.0 * k, p1 - d * 10.0 * k - n * 6.0 * k], c, Stroke::NONE));
         };
         match self {
+            Picture::Hump(h) => {
+                street(0.09);
+                let bump = |y0: f32, y1: f32, c: Color32| { let w = |y: f32| 0.13 + 0.20 * y; poly(&[(0.5 - w(y1), y1), (0.5 + w(y1), y1), (0.5 + w(y0), y0), (0.5 - w(y0), y0)], c) };
+                match h {
+                    Shape::Hump | Shape::Round => {
+                        let (a, b) = if h == Shape::Hump { (0.42, 0.68) } else { (0.52, 0.64) };
+                        bump(a, b, Color32::from_rgb(62, 64, 70));
+                        for i in 0..5 { let x = -0.8 + i as f32 * 0.4; let w = |y: f32| 0.13 + 0.20 * y; poly(&[(0.5 + (x - 0.1) * w(b), b), (0.5 + (x + 0.1) * w(b), b), (0.5 + (x + 0.1) * w(a), a), (0.5 + (x - 0.1) * w(a), a)], PAINT) }
+                    }
+                    Shape::Rubber => {
+                        for i in 0..8 { let (x, w) = (-1.0 + i as f32 * 0.25, 0.13 + 0.20 * 0.6); poly(&[(0.5 + x * w, 0.65), (0.5 + (x + 0.25) * w, 0.65), (0.5 + (x + 0.25) * w, 0.55), (0.5 + x * w, 0.55)], if i % 2 == 0 { YELLOW } else { Color32::from_rgb(24, 24, 26) }) }
+                        for x in [0.22, 0.78] { line((x, 0.62), (x, 0.36), 4.0, YELLOW) }
+                    }
+                    Shape::Studs => for r in 0..3 { let y = 0.46 + r as f32 * 0.09; for i in 0..9 { p.circle_filled(at(0.5 + (-0.88 + i as f32 * 0.22) * (0.13 + 0.20 * y), y), 2.6 * k, YELLOW); } },
+                    Shape::Table => {
+                        bump(0.36, 0.72, Color32::from_rgb(112, 114, 120));
+                        for i in 0..6 { let x = -0.86 + i as f32 * 0.34; let w = |y: f32| 0.13 + 0.20 * y; poly(&[(0.5 + (x - 0.08) * w(0.66), 0.66), (0.5 + (x + 0.08) * w(0.66), 0.66), (0.5 + (x + 0.08) * w(0.43), 0.43), (0.5 + (x - 0.08) * w(0.43), 0.43)], PAINT) }
+                    }
+                    Shape::Dip => { bump(0.44, 0.66, CONCRETE); bump(0.53, 0.57, Color32::from_rgb(96, 124, 140)) }
+                }
+            }
+            Picture::Garage => {
+                poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 0.52), (0.0, 0.52)], Color32::from_rgb(196, 178, 146));
+                poly(&[(0.30, 0.12), (0.70, 0.12), (0.70, 0.52), (0.30, 0.52)], Color32::from_rgb(92, 100, 108));
+                for i in 1..5 { line((0.30, 0.12 + i as f32 * 0.08), (0.70, 0.12 + i as f32 * 0.08), 1.0, Color32::from_rgb(64, 70, 78)) }
+                poly(&[(0.0, 0.52), (1.0, 0.52), (1.0, 0.76), (0.0, 0.76)], PAVING);
+                poly(&[(0.0, 0.76), (1.0, 0.76), (1.0, 1.0), (0.0, 1.0)], ASPHALT);
+                line((0.0, 0.76), (0.24, 0.76), 4.0, STEEL);
+                line((0.76, 0.76), (1.0, 0.76), 4.0, STEEL);
+                poly(&[(0.28, 0.52), (0.72, 0.52), (0.76, 0.80), (0.24, 0.80)], CONCRETE);
+            }
+            Picture::End(round) => {
+                poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], GRASS);
+                let c = at(0.62, 0.5);
+                if round { p.circle_filled(c, 36.0 * k, PAVING); }
+                poly(&[(0.0, 0.30), (0.66, 0.30), (0.66, 0.70), (0.0, 0.70)], PAVING);
+                if round { p.circle_filled(c, 28.0 * k, ASPHALT); }
+                poly(&[(0.0, 0.38), (if round { 0.60 } else { 0.58 }, 0.38), (if round { 0.60 } else { 0.58 }, 0.62), (0.0, 0.62)], ASPHALT);
+            }
+            Picture::Lane(which, add) => {
+                street(0.07);
+                line((0.5, 1.0), (0.5, 0.0), 1.8, YELLOW);
+                let c = if add { Color32::from_rgb(96, 190, 110) } else { RED };
+                for side in [-1.0f32, 1.0] {
+                    if which == Which::Right && side < 0.0 || which == Which::Left && side > 0.0 { continue }
+                    let q = |a: f32, b: f32| (0.5 + side * (b * 0.33 + (1.0 - b) * 0.13) * a, b);
+                    poly(&[q(0.52, 1.0), q(1.0, 1.0), q(1.0, 0.0), q(0.52, 0.0)], c.gamma_multiply(0.75));
+                    let m = q(0.76, 0.62);
+                    line((m.0 - 0.045, m.1), (m.0 + 0.045, m.1), 4.0, PAINT);
+                    if add { line((m.0, m.1 - 0.085), (m.0, m.1 + 0.085), 4.0, PAINT) }
+                }
+            }
+            Picture::Join => {
+                across(0.30, 0.70);
+                poly(&[(0.34, 0.0), (0.66, 0.0), (0.66, 1.0), (0.34, 1.0)], ASPHALT);
+                let c = Color32::from_rgb(104, 200, 240);
+                arrow((0.08, 0.60), (0.92, 0.60), c);
+                arrow((0.40, 0.60), (0.40, 0.95), Color32::from_rgb(255, 184, 60));
+                arrow((0.58, 0.95), (0.58, 0.08), Color32::from_rgb(150, 235, 130));
+            }
             Picture::Road(lanes) => {
                 street(0.07);
                 for i in 1..lanes.min(8) {
@@ -1321,13 +1442,18 @@ mod tests {
             assert!(!go(&mut st, &mut ed, p, false).1, "the map would get what is done at {p:?}");
         }
         // the tabs along its foot
-        let each = (dock.width() - 37.0) / 13.0;
-        go(&mut st, &mut ed, egui::pos2(dock.left() + 12.0 + 13.0 + each * 8.5, dock.bottom() - 30.0), true);
+        let each = ((dock.width() - 37.0) / GROUPS.len() as f32).min(132.0);
+        let foot = |i: usize| egui::pos2(dock.center().x - (each * GROUPS.len() as f32 + 13.0) * 0.5 + if i > 4 { 13.0 } else { 0.0 } + each * (i as f32 + 0.5), dock.bottom() - 30.0);
+        let of = |t: Tab| foot(GROUPS.iter().position(|g| g.contains(&t)).unwrap());
+        go(&mut st, &mut ed, of(Tab::Barriers), true);
+        assert!(st.dock.tab == Tab::Junctions);
+        // its second part, over the cards
+        for x in 0..60 { if st.dock.tab != Tab::Barriers { go(&mut st, &mut ed, egui::pos2(dock.left() + 60.0 + x as f32 * 8.0, dock.top() + 16.0), true); } }
         assert!(ed.level.on && st.dock.tab == Tab::Barriers);
         // the second card: one long arm
         go(&mut st, &mut ed, egui::pos2(dock.left() + 12.0 + CARD.x * 1.5 + 9.0, dock.bottom() - 160.0), true);
         assert_eq!(ed.level.settings.kind, Barrier::ALL[1]);
-        go(&mut st, &mut ed, egui::pos2(dock.left() + 12.0 + each * 1.5, dock.bottom() - 30.0), true);
+        go(&mut st, &mut ed, of(Tab::Streets), true);
         assert!(!ed.level.on);
         go(&mut st, &mut ed, egui::pos2(dock.left() + 60.0, dock.bottom() - 160.0), true);
         assert_eq!(ed.road_type.as_deref(), Some("Calle"));
@@ -1363,7 +1489,7 @@ mod tests {
     fn dock_to_look_at() {
         let Ok(out) = std::env::var("LOOK_OUT") else { return };
         crate::i18n::set(crate::i18n::from_code("es"));
-        for (name, tab, w, h, more) in [("dock_streets", Tab::Favourites, 1920u32, 1000u32, false), ("dock_barriers", Tab::Barriers, 1920, 1000, false), ("dock_stops", Tab::Stops, 1920, 1000, false), ("dock_poles", Tab::Poles, 1500, 900, false), ("dock_junctions", Tab::Junctions, 1920, 1000, false), ("dock_bridges", Tab::Bridges, 1920, 1000, false), ("dock_boulevards", Tab::Boulevards, 1920, 1000, false), ("dock_swap", Tab::Swap, 1280, 720, false), ("dock_more", Tab::Ways, 1366, 768, true), ("dock_off", Tab::Streets, 1366, 768, false)] {
+        for (name, tab, w, h, more) in [("dock_streets", Tab::Favourites, 1920u32, 1000u32, false), ("dock_barriers", Tab::Barriers, 1920, 1000, false), ("dock_stops", Tab::Stops, 1920, 1000, false), ("dock_poles", Tab::Poles, 1500, 900, false), ("dock_junctions", Tab::Junctions, 1920, 1000, false), ("dock_bridges", Tab::Bridges, 1920, 1000, false), ("dock_boulevards", Tab::Boulevards, 1920, 1000, false), ("dock_lanes", Tab::Lanes, 1920, 1000, false), ("dock_humps", Tab::Humps, 1920, 1000, false), ("dock_swap", Tab::Swap, 1280, 720, false), ("dock_more", Tab::Ways, 1366, 768, true), ("dock_off", Tab::Streets, 1366, 768, false)] {
             let (mut st, mut ed) = (UiState::default(), Editor::default());
             ed.open(crate::selection::tests::flat_map(2));
             ed.set_tool(Tool::Roads);

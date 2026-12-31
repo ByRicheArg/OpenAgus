@@ -333,7 +333,7 @@ impl OsmUi {
             // (a line asked for that is not there: said, not only left out)
             let gone: Vec<String> = crate::route_check::numbers(&self.only_lines).into_iter().filter(|n| of_lines(n, &[], &derived.lines).1.is_empty()).collect();
             if !gone.is_empty() {
-                ui.label(RichText::new(format!("{} {}", tr("Not through this map, as OpenStreetMap has it:", "Not through this map, as OpenStreetMap has it:"), gone.join(", "))).small().color(pal().warn)).on_hover_text(tr("Map > GPS tracks > Bus line tells how far from here it runs", "Map > GPS tracks > Bus line tells how far from here it runs"));
+                ui.label(RichText::new(format!("{} {}", tr("Not through this map, as OpenStreetMap has it:", "Not through this map, as OpenStreetMap has it:"), gone.join(", "))).small().color(pal().warn)).on_hover_text(tr("Streets and buildings > GPS tracks > Bus line tells how far from here it runs", "Streets and buildings > GPS tracks > Bus line tells how far from here it runs"));
             }
             ui.horizontal(|ui| {
                 crate::ui::check(ui, &mut self.with_stops, tr("Bus stops", "Остановки"));

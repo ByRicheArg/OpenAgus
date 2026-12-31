@@ -458,32 +458,8 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Satellite, tr("Real place: satellite, terrain, OSM…", "Реальное место: спутник, рельеф, OSM…"), &key(Cmd::Imagery), true) {
                     actions.push(Action::Geo);
                 }
-                if menu_item(ui, Icon::Road, tr("Streets of a zone…", "Streets of a zone…"), "", true) {
-                    actions.push(Action::ZoneStreets);
-                }
-                if menu_item(ui, Icon::Move, tr("Move streets", "Move streets"), "", true) {
-                    actions.push(Action::MoveStreets);
-                }
-                if menu_item(ui, Icon::Junction, tr("Look over the junctions…", "Look over the junctions…"), "", true) {
-                    actions.push(Action::LookOver);
-                }
-                if menu_item(ui, Icon::Building, tr("Buildings of a zone…", "Здания участка…"), "", true) {
-                    actions.push(Action::ZoneBuildings);
-                }
-                if menu_item(ui, Icon::Signpost, tr("Signs with your text…", "Signs with your text…"), "", true) {
-                    actions.push(Action::Signs);
-                }
-                if menu_item(ui, Icon::Bus, tr("Buses of the AI…", "Buses of the AI…"), "", true) {
-                    actions.push(Action::Ambience);
-                }
-                if menu_item(ui, Icon::Bus, tr("Parked buses…", "Parked buses…"), "", true) {
-                    actions.push(Action::Parked);
-                }
                 if menu_item(ui, Icon::Terrain, tr("Import LiDAR…", "Импорт LiDAR…"), "", true) {
                     st.lidar.open = true;
-                }
-                if menu_item(ui, Icon::Gps, tr("GPS tracks to trace…", "GPS-треки для обводки…"), "", true) {
-                    actions.push(Action::Trace);
                 }
                 if menu_item(ui, Icon::Merge, tr("Tiles from another map…", "Тайлы из другой карты…"), "", true) {
                     actions.push(Action::MergeTiles);
@@ -508,21 +484,76 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Code, tr("Scripts…", "Скрипты…"), "", true) {
                     actions.push(Action::Scripts);
                 }
-                ui.separator();
-                menu_caption(ui, tr("Check and fix", "Проверка и исправление"));
-                if menu_item(ui, Icon::FactCheck, tr("Check map…", "Проверить карту…"), "", true) {
-                    st.check.open = true;
-                    st.check.issues = None;
+            });
+            ui.menu_button(tr("Streets and buildings", "Streets and buildings"), |ui| {
+                menu_caption(ui, tr("Streets", "Streets"));
+                if menu_item(ui, Icon::Road, tr("Streets of a zone…", "Streets of a zone…"), "", true) {
+                    actions.push(Action::ZoneStreets);
                 }
-                if menu_item(ui, Icon::Road, tr("Road types from LiDAR…", "Типы дорог по LiDAR…"), "", true) {
-                    st.lidar.suggest_open = true;
+                if menu_item(ui, Icon::Gps, tr("GPS tracks to trace…", "GPS-треки для обводки…"), "", true) {
+                    actions.push(Action::Trace);
+                }
+                if menu_item(ui, Icon::Move, tr("Move streets", "Move streets"), "", true) {
+                    actions.push(Action::MoveStreets);
+                }
+                if menu_item(ui, Icon::Junction, tr("Look over the junctions…", "Look over the junctions…"), "", true) {
+                    actions.push(Action::LookOver);
                 }
                 if menu_item(ui, Icon::Junction, tr("Make the junctions again", "Перестроить перекрёстки"), "", true) {
                     let n = ed.remake_all_junctions();
                     ed.toast(format!("{} {n}", tr("Junctions made again:", "Перекрёстков перестроено:")));
                 }
+                if menu_item(ui, Icon::Road, tr("Road types from LiDAR…", "Типы дорог по LiDAR…"), "", true) {
+                    st.lidar.suggest_open = true;
+                }
                 ui.separator();
-                menu_caption(ui, tr("Drive it", "Проехать"));
+                menu_caption(ui, tr("Buildings and signs", "Buildings and signs"));
+                if menu_item(ui, Icon::Building, tr("Buildings of a zone…", "Здания участка…"), "", true) {
+                    actions.push(Action::ZoneBuildings);
+                }
+                if menu_item(ui, Icon::Signpost, tr("Signs with your text…", "Signs with your text…"), "", true) {
+                    actions.push(Action::Signs);
+                }
+            });
+            ui.menu_button(tr("Transit", "Транспорт"), |ui| {
+                menu_caption(ui, tr("Passengers", "Пассажиры"));
+                if menu_item(ui, Icon::Bus, tr("Lines and timetable…", "Линии и расписание…"), &key(Cmd::Lines), true) {
+                    actions.push(Action::Timetable);
+                }
+                if menu_item(ui, Icon::Bus, tr("Import GTFS (stops, lines, timetable)…", "Импорт GTFS (остановки, линии, расписание)…"), "", true) {
+                    actions.push(Action::Gtfs);
+                }
+                if menu_item(ui, Icon::Signpost, tr("Depot files (destinations)…", "Файлы депо (конечные)…"), "", true) {
+                    actions.push(Action::Depots);
+                }
+                ui.separator();
+                menu_caption(ui, tr("Buses that go by", "Buses that go by"));
+                if menu_item(ui, Icon::Bus, tr("Buses of the AI…", "Buses of the AI…"), "", true) {
+                    actions.push(Action::Ambience);
+                }
+                if menu_item(ui, Icon::Bus, tr("Parked buses…", "Parked buses…"), "", true) {
+                    actions.push(Action::Parked);
+                }
+                if menu_item(ui, Icon::Signpost, tr("Arrows of the route…", "Arrows of the route…"), "", true) {
+                    actions.push(Action::RouteArrows);
+                }
+                ui.separator();
+                menu_caption(ui, tr("On the road", "На дороге"));
+                if menu_item(ui, Icon::Car, tr("Traffic and AI…", "Трафик и ИИ…"), &key(Cmd::Traffic), true) {
+                    actions.push(Action::Traffic);
+                }
+                if menu_item(ui, Icon::Traffic, tr("Signal routes…", "Маршруты сигналов…"), "", true) {
+                    actions.push(Action::SignalRoutes);
+                }
+                if menu_item(ui, Icon::Cable, tr("Trolleybus wire…", "Контактная сеть троллейбуса…"), "", true) {
+                    actions.push(Action::Trolley);
+                }
+            });
+            ui.menu_button(tr("Try it", "Try it"), |ui| {
+                if menu_item(ui, Icon::FactCheck, tr("Check map…", "Проверить карту…"), "", true) {
+                    st.check.open = true;
+                    st.check.issues = None;
+                }
                 if menu_item(ui, Icon::Car, tr("Try the AI", "Try the AI"), "", true) {
                     actions.push(Action::TryAi);
                     ui.close();
@@ -540,29 +571,6 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 let which = if game_found { tr("Another openomsi.exe…", "Another openomsi.exe…") } else { tr("Choose openomsi.exe…", "Choose openomsi.exe…") };
                 if menu_item(ui, Icon::Folder, which, "", true) {
                     actions.push(Action::PickGame);
-                }
-            });
-            ui.menu_button(tr("Transit", "Транспорт"), |ui| {
-                menu_caption(ui, tr("Passengers", "Пассажиры"));
-                if menu_item(ui, Icon::Bus, tr("Lines and timetable…", "Линии и расписание…"), &key(Cmd::Lines), true) {
-                    actions.push(Action::Timetable);
-                }
-                if menu_item(ui, Icon::Bus, tr("Import GTFS (stops, lines, timetable)…", "Импорт GTFS (остановки, линии, расписание)…"), "", true) {
-                    actions.push(Action::Gtfs);
-                }
-                if menu_item(ui, Icon::Signpost, tr("Depot files (destinations)…", "Файлы депо (конечные)…"), "", true) {
-                    actions.push(Action::Depots);
-                }
-                ui.separator();
-                menu_caption(ui, tr("On the road", "На дороге"));
-                if menu_item(ui, Icon::Car, tr("Traffic and AI…", "Трафик и ИИ…"), &key(Cmd::Traffic), true) {
-                    actions.push(Action::Traffic);
-                }
-                if menu_item(ui, Icon::Traffic, tr("Signal routes…", "Маршруты сигналов…"), "", true) {
-                    actions.push(Action::SignalRoutes);
-                }
-                if menu_item(ui, Icon::Cable, tr("Trolleybus wire…", "Контактная сеть троллейбуса…"), "", true) {
-                    actions.push(Action::Trolley);
                 }
             });
             ui.menu_button(tr("Help", "Справка"), |ui| {

@@ -200,7 +200,7 @@ impl Editor {
     pub(super) fn plan_guides(&mut self, assets: &mut Assets) {
         self.guides = Guides::default();
         let drawing = self.acts_as() == Tool::Roads && self.cursor.is_some();
-        let other = self.multi.on || self.bus_pocket || self.fork_tool || self.roundabout || self.insert_crossing.on || self.level.on || self.stops.on || self.busway.on || self.poles.on || self.flows.on || self.boulevard.on;
+        let other = self.multi.on || self.bus_pocket || self.fork_tool || self.roundabout || self.insert_crossing.on || self.level.on || self.stops.on || self.busway.on || self.poles.on || self.flows.on || self.boulevard.on || self.street.on;
         if !self.draw_guides || !drawing || other { return }
         let (Some(c), Some(doc)) = (self.cursor, self.doc.as_ref()) else { return };
         let on_ground = |p: DVec2| p.extend(doc.ground(p));

@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	Một đối tượng đặt trên mặt đất nằm ngoài ô của nó. Trò chơi không hiển thị nó. Hãy dời nhẹ hoặc đặt lại.
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg liệt kê các ô mà tệp không có. Trò chơi bỏ qua chúng; chúng vẫn nằm trong danh sách vì điểm xuất phát và bảng giờ đếm ô theo vị trí trong danh sách.
 A tile has no height file: its ground is flat. Saving writes one.	Ô không có tệp độ cao: mặt đất phẳng. Khi lưu sẽ ghi một tệp.
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	Không tìm thấy đường đi qua các điểm dừng của chuyến này, nên xe buýt không chạy được. Mở nó trong Bản đồ > Tuyến và bảng giờ để xem chỗ đứt.
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	Không tìm thấy đường đi qua các điểm dừng của chuyến này, nên xe buýt không chạy được. Mở nó trong Bản đồ > Tuyến và bảng giờ để xem chỗ đứt.
 A tour (a bus's day on the line) has no trips, so no bus runs it.	Một lượt (ngày chạy của xe buýt trên tuyến) không có chuyến nào, nên không xe nào chạy nó.
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	Một lượt không nêu depot hoặc nhóm trong danh sách AI (hoặc nhóm không tồn tại): trò chơi không có xe để điều đi. Hãy chọn depot cho nó trong cửa sổ Tuyến, hoặc "Sửa" sẽ gán depot của bản đồ (một xe buýt MAN của OMSI 2 được thêm nếu bản đồ chưa có).
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Giao thông không theo lịch nêu một nhóm mà danh sách AI không có: các xe đó sẽ không bao giờ xuất hiện. Hãy thêm nhóm trong Bản đồ > Giao thông và AI, hoặc "Sửa" sẽ sao chép từ các bản đồ của OMSI 2 nếu có.
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Giao thông không theo lịch nêu một nhóm mà danh sách AI không có: các xe đó sẽ không bao giờ xuất hiện. Hãy thêm nhóm trong Bản đồ > Giao thông và AI, hoặc "Sửa" sẽ sao chép từ các bản đồ của OMSI 2 nếu có.
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	Một điểm dừng của bảng giờ mà không chuyến nào ghé. Không có gì sai, chỉ là chưa được dùng.
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	Một kịch bản chrono gỡ bỏ, đổi loại hoặc đổi nhãn thứ không còn trên bản đồ (đã bị xóa hoặc đổi IDCode): thay đổi này không có tác dụng. Mở Bản đồ > Kịch bản chrono, thuộc tính của kịch bản, và bỏ thay đổi đó.
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	Một ô chứa nhiều đối tượng hơn hẳn các ô của bản đồ gốc (tối đa khoảng 600): trò chơi có thể giật khi tải hoặc nhìn ngang qua nó. Hãy làm thưa khu rừng trồng quá dày (cọ Trồng, Xóa) hoặc trồng cây cách xa nhau hơn.
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	Một đối tượng lấy trạng thái ([varparent]) từ một đối tượng không còn trên bản đồ: đèn tín hiệu vẫn tối, màn hình trống. Hãy liên kết nó với đối tượng khác trong thuộc tính (Đối tượng liên kết), hoặc "Sửa" sẽ bỏ liên kết.
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	Đèn tín hiệu của đèn giao thông lấy ánh sáng từ chương trình của ngã tư ([varparent]); cái này không liên kết với cái nào trong khi các cái khác thì có, nên nó vẫn tối trong trò chơi. Hãy chọn nó và liên kết trong thuộc tính (Đối tượng liên kết).
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	Tệp depot (.hof) cho xe buýt biết điểm đến, tên điểm dừng trên màn hình và các tuyến mà IBIS biết. Không có nó thì biển trống và IBIS không biết tuyến nào. "Sửa" sẽ tạo nó từ các tuyến của bản đồ, hoặc thêm phần các tuyến cần vào tệp của bản đồ (Bản đồ > Tệp depot để xem và đổi).
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	Một tuyến tín hiệu nhắc tới tín hiệu hoặc đoạn ray không còn trên bản đồ: tín hiệu có thể không bao giờ mở. Mở Bản đồ > Tuyến tín hiệu và chọn lại đường ray, hoặc xóa tuyến.
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	Một tuyến tín hiệu nhắc tới tín hiệu hoặc đoạn ray không còn trên bản đồ: tín hiệu có thể không bao giờ mở. Mở Bản đồ > Tuyến tín hiệu và chọn lại đường ray, hoặc xóa tuyến.
 font	phông chữ
 used	đã dùng
 in	trong
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	Cửa sổ
 Buses for the tours	Xe buýt cho các lượt
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	Một depot mà các lượt lấy xe buýt (Lượt: Thêm depot, hoặc Giao thông và AI).
 Checked	Đã kiểm tra
-Map > Check map: what would go wrong in the game, most of it put right with one click.	Bản đồ > Kiểm tra bản đồ: những gì sẽ hỏng trong trò chơi, phần lớn sửa được bằng một cú nhấp.
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	Bản đồ > Kiểm tra bản đồ: những gì sẽ hỏng trong trò chơi, phần lớn sửa được bằng một cú nhấp.
 Saved	Đã lưu
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. Bản đồ được lưu vào thư mục nội dung của openOMSI.
 A test drive	Một chuyến lái thử
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	Hiện điều này cho bản đồ mới
 The map has no depot file.	Bản đồ chưa có tệp depot.
 Make one from the lines	Tạo từ các tuyến
-The map has no trips yet (Map > Lines and timetable)	Bản đồ chưa có chuyến nào (Bản đồ > Tuyến và bảng giờ)
+The map has no trips yet (Transit > Lines and timetable)	Bản đồ chưa có chuyến nào (Bản đồ > Tuyến và bảng giờ)
 Empty one	Tệp trống
 New	Mới
 A new depot file from the map's lines	Tệp depot mới từ các tuyến của bản đồ
@@ -1994,7 +1994,7 @@ Copy to	Sao chép tới
 The same days a year later (feasts that move, like Easter, are to be set by hand)	Cùng các ngày một năm sau (lễ di động như Phục sinh phải đặt thủ công)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	Bản đồ chưa có depot (ailists.cfg): chỉ bạn lái các lượt này, không có xe buýt AI.
 Add a depot with OMSI 2's MAN buses	Thêm depot với xe buýt MAN của OMSI 2
-Its buses run the tours (Map > Traffic and AI shows it)	Xe buýt của nó chạy các lượt (Bản đồ > Giao thông và AI hiển thị)
+Its buses run the tours (Transit > Traffic and AI shows it)	Xe buýt của nó chạy các lượt (Bản đồ > Giao thông và AI hiển thị)
 Tour	Lượt chạy
 New tour	Lượt mới
 Pick a tour to see its departures.	Chọn một lượt để xem giờ xuất bến.
@@ -5529,7 +5529,7 @@ not installed, in	chưa cài đặt, trong
 Car parks openOMSI's cars cannot use	Chỗ đỗ xe mà xe của openOMSI không dùng được
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	Xe của openOMSI chỉ đỗ vào một chỗ và lái ra lại khi chỗ đó nằm cách bên phải làn gần nhất 1,2 đến 4,2 m (bên trái nếu giao thông đi bên trái), hướng theo chiều làn (trong 12°), cách đầu làn ít nhất 8 m và cách cuối làn 4 m, và làn mở cho xe. Mỗi đoạn đường là một làn riêng, nên chỗ đỗ ở mối nối hai đoạn nằm ở cuối làn: dời nó đi vài mét. Xe trong làn cản đường giao thông. Chỗ không có làn bên cạnh giữ xe mãi mãi, điều này ổn với bãi đỗ xa đường. "Sửa" xoay chỗ đỗ theo chiều giao thông hoặc dời nó sát lề đường.
 Parking lists	Danh sách đỗ xe
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Chỗ đỗ xe lấy xe từ danh sách đỗ xe của bản đồ (parklist_p.txt, hoặc parklist_p_n.txt cho chỗ đỗ có chuỗi đầu tiên là n). Không có danh sách, hoặc danh sách trống, thì chỗ đỗ xe vẫn trống; xe trong danh sách chưa cài đặt sẽ bị bỏ qua. Sửa danh sách trong Bản đồ > Giao thông và AI, hoặc "Sửa" sao chép danh sách của các bản đồ gốc OMSI 2 (các xe đã cài đặt).
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Chỗ đỗ xe lấy xe từ danh sách đỗ xe của bản đồ (parklist_p.txt, hoặc parklist_p_n.txt cho chỗ đỗ có chuỗi đầu tiên là n). Không có danh sách, hoặc danh sách trống, thì chỗ đỗ xe vẫn trống; xe trong danh sách chưa cài đặt sẽ bị bỏ qua. Sửa danh sách trong Bản đồ > Giao thông và AI, hoặc "Sửa" sao chép danh sách của các bản đồ gốc OMSI 2 (các xe đã cài đặt).
 Parking list from OMSI 2's maps	Danh sách đỗ xe từ bản đồ OMSI 2
 Contour lines	Đường đồng mức
 Show contour lines	Hiện đường đồng mức

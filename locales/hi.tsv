@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	ज़मीन पर खड़ा ऑब्जेक्ट अपनी टाइल से बाहर है। गेम उसे नहीं दिखाएगा। उसे थोड़ा हिलाएँ या फिर से रखें।
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg में ऐसी टाइलें हैं जिनकी फ़ाइल नहीं है। गेम उन्हें छोड़ देता है; वे सूची में रहती हैं क्योंकि स्टार्ट पॉइंट और टाइमटेबल टाइलों को सूची में उनकी जगह से गिनते हैं।
 A tile has no height file: its ground is flat. Saving writes one.	टाइल की ऊँचाई फ़ाइल नहीं है: उसकी ज़मीन समतल है। सेव करने पर एक लिखी जाती है।
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	इस ट्रिप के स्टॉप से होकर सड़कों पर कोई रास्ता नहीं मिला, इसलिए बसें इस पर नहीं चल सकतीं। कहाँ टूटता है देखने के लिए इसे मैप > लाइनें और टाइमटेबल में खोलें।
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	इस ट्रिप के स्टॉप से होकर सड़कों पर कोई रास्ता नहीं मिला, इसलिए बसें इस पर नहीं चल सकतीं। कहाँ टूटता है देखने के लिए इसे मैप > लाइनें और टाइमटेबल में खोलें।
 A tour (a bus's day on the line) has no trips, so no bus runs it.	टूर (लाइन पर बस का एक दिन) में कोई ट्रिप नहीं है, इसलिए कोई बस इसे नहीं चलाती।
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	टूर किसी डिपो या AI सूची के ग्रुप का नाम नहीं देता (या जो है वह मौजूद नहीं): गेम के पास इसके लिए भेजने को वाहन नहीं है। लाइन विंडो में इसके लिए डिपो चुनें, या "ठीक करें" इसे मैप का डिपो दे देता है (जहाँ मैप में नहीं है वहाँ OMSI 2 की MAN बसें जोड़ी जाती हैं)।
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	बिना शेड्यूल का ट्रैफ़िक ऐसा ग्रुप बताता है जो AI सूचियों में नहीं है: वे कारें कभी नहीं आएँगी। ग्रुप मैप > ट्रैफ़िक और AI में जोड़ें, या "ठीक करें" उसे OMSI 2 के अपने मैप से कॉपी कर देता है जहाँ वह है।
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	बिना शेड्यूल का ट्रैफ़िक ऐसा ग्रुप बताता है जो AI सूचियों में नहीं है: वे कारें कभी नहीं आएँगी। ग्रुप मैप > ट्रैफ़िक और AI में जोड़ें, या "ठीक करें" उसे OMSI 2 के अपने मैप से कॉपी कर देता है जहाँ वह है।
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	टाइमटेबल का ऐसा स्टॉप जहाँ कोई ट्रिप नहीं रुकता। कुछ गलत नहीं है, बस अभी इस्तेमाल नहीं हो रहा।
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	क्रोनो परिदृश्य ऐसी चीज़ हटाता, बदलता या उसका नाम बदलता है जो अब मैप पर नहीं है (हटा दी गई या उसका IDCode बदल गया): वह बदलाव कुछ नहीं करता। मैप > क्रोनो परिदृश्य में परिदृश्य के गुण खोलें और वह बदलाव हटा दें।
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	टाइल में स्टॉक मैप की टाइलों (करीब 600 तक) से कहीं ज़्यादा ऑब्जेक्ट हैं: उसे लोड करते या उसके पार देखते समय गेम अटक सकता है। बहुत घने जंगल को विरल करें (प्लांट ब्रश, हटाएँ) या पेड़ दूर-दूर लगाएँ।
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	एक ऑब्जेक्ट अपनी स्थिति ([varparent]) ऐसे ऑब्जेक्ट से लेता है जो अब मैप पर नहीं है: सिग्नल हेड बुझा रहता है, डिस्प्ले खाली। इसके गुणों (जुड़े ऑब्जेक्ट) में इसे किसी दूसरे से जोड़ें, या "ठीक करें" लिंक हटा देता है।
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	ट्रैफ़िक लाइट का सिग्नल हेड अपनी रोशनी चौराहे के प्रोग्राम ([varparent]) से लेता है; यह किसी से जुड़ा नहीं है जबकि इसके जैसे दूसरे जुड़े हैं, इसलिए गेम में यह बुझा रहता है। इसे चुनें और गुणों (जुड़े ऑब्जेक्ट) में जोड़ें।
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	डिपो फ़ाइल (.hof) बसों को उनके गंतव्य, डिस्प्ले पर स्टॉप के नाम और वे रूट देती है जो उनका IBIS जानता है। इसके बिना बोर्ड खाली रहते हैं और IBIS कोई लाइन नहीं जानता। "ठीक करें" इसे मैप की लाइनों से बनाता है, या लाइनों को जो चाहिए उसे मैप की अपनी फ़ाइल में जोड़ता है (देखने और बदलने के लिए मैप > डिपो फ़ाइलें)।
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	सिग्नल रूट ऐसा सिग्नल या ट्रैक के हिस्से बताता है जो अब मैप पर नहीं हैं: सिग्नल शायद कभी न खुले। मैप > सिग्नल रूट खोलकर ट्रैक फिर से लें, या रूट हटाएँ।
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	सिग्नल रूट ऐसा सिग्नल या ट्रैक के हिस्से बताता है जो अब मैप पर नहीं हैं: सिग्नल शायद कभी न खुले। मैप > सिग्नल रूट खोलकर ट्रैक फिर से लें, या रूट हटाएँ।
 font	फ़ॉन्ट
 used	इस्तेमाल में
 in	में
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	लाइ�
 Buses for the tours	टूर के लिए बसें
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	वह डिपो जिससे टूर अपनी बसें लेते हैं (टूर: "डिपो जोड़ें", या ट्रैफ़िक और AI)।
 Checked	जाँचा गया
-Map > Check map: what would go wrong in the game, most of it put right with one click.	मैप > मैप जाँचें: गेम में क्या बिगड़ेगा; ज़्यादातर एक क्लिक में ठीक हो जाता है।
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	मैप > मैप जाँचें: गेम में क्या बिगड़ेगा; ज़्यादातर एक क्लिक में ठीक हो जाता है।
 Saved	सेव हुआ
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. मैप openOMSI के कंटेंट फ़ोल्डर में सेव होते हैं।
 A test drive	टेस्ट ड्राइव
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	नए मैप के लिए यह दिखाएँ
 The map has no depot file.	मैप में डिपो फ़ाइल नहीं है।
 Make one from the lines	लाइनों से बनाएँ
-The map has no trips yet (Map > Lines and timetable)	मैप में अभी कोई ट्रिप नहीं (मैप > लाइनें और टाइमटेबल)
+The map has no trips yet (Transit > Lines and timetable)	मैप में अभी कोई ट्रिप नहीं (मैप > लाइनें और टाइमटेबल)
 Empty one	खाली
 New	नया
 A new depot file from the map's lines	मैप की लाइनों से नई डिपो फ़ाइल
@@ -1994,7 +1994,7 @@ Copy to	इसमें कॉपी करें
 The same days a year later (feasts that move, like Easter, are to be set by hand)	वही दिन एक साल बाद (ईस्टर जैसे खिसकने वाले त्योहार हाथ से सेट करें)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	मैप में डिपो नहीं है (ailists.cfg): ये टूर सिर्फ़ आप चलाते हैं, AI बसें नहीं।
 Add a depot with OMSI 2's MAN buses	OMSI 2 की MAN बसों वाला डिपो जोड़ें
-Its buses run the tours (Map > Traffic and AI shows it)	इसकी बसें टूर चलाती हैं (मैप > ट्रैफ़िक और AI में दिखता है)
+Its buses run the tours (Transit > Traffic and AI shows it)	इसकी बसें टूर चलाती हैं (मैप > ट्रैफ़िक और AI में दिखता है)
 Tour	टूर
 New tour	नया टूर
 Pick a tour to see its departures.	डिपार्चर देखने के लिए टूर चुनें।
@@ -5529,7 +5529,7 @@ not installed, in	इंस्टॉल नहीं, यहाँ:
 Car parks openOMSI's cars cannot use	पार्किंग जिन्हें openOMSI की कारें इस्तेमाल नहीं करतीं
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	openOMSI की कारें किसी जगह में तभी पार्क होती हैं और फिर निकलती हैं जब वह सबसे नज़दीकी लेन के दाईं ओर 1.2 से 4.2 m पर हो (बाएँ चलने वाले ट्रैफ़िक में बाईं ओर), लेन की दिशा में मुँह किए हो (12° तक), लेन के शुरू से कम से कम 8 m बाद और अंत से 4 m पहले हो, और लेन कारों के लिए खुली हो। सड़क का हर टुकड़ा अपनी अलग लेन है, इसलिए दो टुकड़ों के जोड़ के पास की जगह लेन के सिरे पर होती है: उसे कुछ मीटर खिसकाएँ। लेन में खड़ी कार ट्रैफ़िक का रास्ता रोकती है। जिस जगह के बगल में लेन नहीं, वह अपनी कार हमेशा रखती है, जो सड़क से हटकर बनी पार्किंग में ठीक है। "ठीक करें" जगह को ट्रैफ़िक की दिशा में घुमाता है या कर्ब पर ले जाता है।
 Parking lists	पार्किंग सूचियाँ
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	पार्किंग नक्शे की पार्किंग सूची से कार लेती है (parklist_p.txt, या उस पार्किंग के लिए parklist_p_n.txt जिसकी पहली स्ट्रिंग n है)। सूची न हो या खाली हो तो पार्किंग खाली रहती हैं; सूची की जो कार इंस्टॉल नहीं है, वह छोड़ दी जाती है। सूची नक्शा > ट्रैफ़िक और AI में बदलें, या "ठीक करें" OMSI 2 के अपने नक्शों की सूची (इंस्टॉल की गई कारें) कॉपी करता है।
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	पार्किंग नक्शे की पार्किंग सूची से कार लेती है (parklist_p.txt, या उस पार्किंग के लिए parklist_p_n.txt जिसकी पहली स्ट्रिंग n है)। सूची न हो या खाली हो तो पार्किंग खाली रहती हैं; सूची की जो कार इंस्टॉल नहीं है, वह छोड़ दी जाती है। सूची नक्शा > ट्रैफ़िक और AI में बदलें, या "ठीक करें" OMSI 2 के अपने नक्शों की सूची (इंस्टॉल की गई कारें) कॉपी करता है।
 Parking list from OMSI 2's maps	OMSI 2 के नक्शों से पार्किंग सूची
 Contour lines	समोच्च रेखाएँ
 Show contour lines	समोच्च रेखाएँ दिखाएँ

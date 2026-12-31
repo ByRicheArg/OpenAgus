@@ -469,6 +469,12 @@ impl App {
                     self.cam.target = p;
                     self.cam.distance = self.cam.distance.min(120.0);
                 }
+                if self.ambience.open && self.ambience.tracks.len() != self.trace.loaded().len() { self.ambience.tracks = self.trace.loaded().to_vec() }
+                self.trace.open |= std::mem::take(&mut self.ambience.want_tracks);
+                self.route_arrows.window(&ctx, &mut self.ed, self.assets.as_mut());
+                if let Some(r) = self.roots.as_ref() {
+                    for f in std::mem::take(&mut self.route_arrows.news) { self.lib.add_file(&r.content, &omsi_cfg::resolve_path(&r.content, &f), crate::library::Kind::Object); }
+                }
                 self.ambience.window(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
                 self.ai.window(&ctx, &self.ed, self.view);
                 self.ai.tick(&ctx, &self.ed, dt as f32, &mut self.cam);

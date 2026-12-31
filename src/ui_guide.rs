@@ -148,7 +148,7 @@ impl Guide {
             (s.routed, tr("A line with a trip", "Линия с рейсом"), tr("Lines window: New line, New trip, then click the stops in order. The way is found along the roads.", "Окно «Линии»: новая линия, новый рейс, затем кликайте остановки по порядку. Путь найдётся по дорогам."), Some(Go::Lines)),
             (s.tour, tr("A tour with departures", "Выход с отправлениями"), tr("Lines window > Tours and times: New tour, then Fill from … to … .", "Окно «Линии» > Выходы и время: новый выход, затем «Заполнить с … до …»."), Some(Go::Lines)),
             (s.depot, tr("Buses for the tours", "Автобусы для выходов"), tr("A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).", "Депо, из которого выходы берут автобусы (Выходы: «Добавить депо» или «Трафик и ИИ»)."), Some(Go::Traffic)),
-            (checked, tr("Checked", "Проверено"), tr("Map > Check map: what would go wrong in the game, most of it put right with one click.", "Карта > Проверить карту: что пойдёт не так в игре; почти всё исправляется одним кликом."), Some(Go::Check)),
+            (checked, tr("Checked", "Проверено"), tr("Try it > Check map: what would go wrong in the game, most of it put right with one click.", "Карта > Проверить карту: что пойдёт не так в игре; почти всё исправляется одним кликом."), Some(Go::Check)),
             (saved, tr("Saved", "Сохранено"), tr("Ctrl+S. Maps are saved into openOMSI's content folder.", "Ctrl+S. Карты сохраняются в папку контента openOMSI."), Some(Go::Save)),
             (self.driven, tr("A test drive", "Тест-драйв"), tr("F5 saves and starts openOMSI on the map: pick line 1 and drive.", "F5 сохраняет и запускает openOMSI на карте: выберите линию и езжайте."), game_found.then_some(Go::Play)),
         ];

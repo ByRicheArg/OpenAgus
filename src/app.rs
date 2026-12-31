@@ -167,12 +167,13 @@ pub struct App {
     streets: crate::ui_streets::StreetsUi,
     erase: crate::ui_erase::EraseUi,
     parked: crate::ui_parked::ParkedUi,
+    route_arrows: crate::ui_route_arrows::RouteArrowsUi,
     crossings: crate::ui_crossings::CrossingsUi,
     ai: crate::ui_ai_try::AiTryUi,
     ambience: crate::ui_ambience::AmbienceUi,
     /// Photos on a building's walls.
     facade: crate::ui_facade::FacadeUi,
-    /// Map > GPS tracks to trace.
+    /// Streets and buildings > GPS tracks to trace.
     trace: crate::ui_trace::TraceWindow,
     /// The import dialog of models, pictures and drawings.
     importer: crate::import3d::dialog::Importer,
@@ -314,6 +315,7 @@ impl App {
             streets: Default::default(),
             erase: Default::default(),
             parked: Default::default(),
+            route_arrows: Default::default(),
             crossings: Default::default(),
             ai: Default::default(),
             ambience: Default::default(),

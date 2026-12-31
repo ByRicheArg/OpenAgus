@@ -96,6 +96,17 @@ impl Way {
         format!("Línea {}{city}{branch}: {} → {}", self.line, self.from, self.to)
     }
 
+    /// A track of the person's own as a line's way, with the stops known along it.
+    pub fn of_track(t: &Trace) -> Option<(Way, Vec<Stop>)> {
+        if t.points.len() < 2 { return None }
+        let stops = along(t).1;
+        let number = crate::bus_lines::number(&t.name, "");
+        let line = if number.is_empty() { t.name.trim().chars().take(24).collect() } else { number };
+        let end = |s: Option<&Stop>| s.map(|s| s.name.clone()).unwrap_or_default();
+        let b = t.points.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]);
+        Some((Way { line, from: end(stops.first()), to: end(stops.last()), path: t.points.clone(), bounds: b, ..Default::default() }, stops))
+    }
+
     pub fn trace(&self) -> Trace {
         let all = &known().stops;
         Trace { name: self.name(), points: self.path.clone(), shown: true, stops: self.stops.iter().map(|i| all[*i as usize].clone()).collect() }

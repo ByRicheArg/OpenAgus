@@ -474,7 +474,7 @@ pub fn list_label() -> &'static str {
 }
 
 pub fn list_help() -> &'static str {
-    tr("A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or \"Fix\" copies the list of OMSI 2's own maps (the cars that are installed).", "Парковка берёт машину из списка парковки карты (parklist_p.txt или parklist_p_n.txt для парковки с первой строкой n). Без списка или с пустым списком парковки остаются пустыми; машина из списка, которая не установлена, пропускается. Измените список в Карта > Трафик и ИИ или «Исправить» скопирует список карт OMSI 2 (установленные машины).")
+    tr("A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or \"Fix\" copies the list of OMSI 2's own maps (the cars that are installed).", "Парковка берёт машину из списка парковки карты (parklist_p.txt или parklist_p_n.txt для парковки с первой строкой n). Без списка или с пустым списком парковки остаются пустыми; машина из списка, которая не установлена, пропускается. Измените список в Карта > Трафик и ИИ или «Исправить» скопирует список карт OMSI 2 (установленные машины).")
 }
 
 /// Fill the map's parking list from the stock maps' (inside a step the caller has open).

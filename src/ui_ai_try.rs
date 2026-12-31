@@ -147,7 +147,7 @@ impl AiTryUi {
                 crate::ui::check(ui, &mut r.people, tr("People on foot", "People on foot"));
             });
             if r.buses && (r.lines() == 0 || !r.has_buses()) {
-                let why = if r.lines() == 0 { tr("The map has no lines yet: no buses. Put real ones with Map > Buses of the AI", "The map has no lines yet: no buses. Put real ones with Map > Buses of the AI") } else { tr("The buses of the map's lines are not installed", "The buses of the map's lines are not installed") };
+                let why = if r.lines() == 0 { tr("The map has no lines yet: no buses. Put real ones with Transit > Buses of the AI", "The map has no lines yet: no buses. Put real ones with Transit > Buses of the AI") } else { tr("The buses of the map's lines are not installed", "The buses of the map's lines are not installed") };
                 ui.label(RichText::new(why).small().color(pal().text_dim));
             }
             ui.horizontal(|ui| {

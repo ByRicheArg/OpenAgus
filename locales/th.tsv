@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	วัตถุที่ตั้งบนพื้นอยู่นอกไทล์ของตัวเอง เกมจะไม่แสดง ขยับเล็กน้อยหรือวางใหม่
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg ระบุไทล์ที่ไม่มีไฟล์ เกมจะข้ามไป แต่ยังคงอยู่ในรายการ เพราะจุดเริ่มต้นและตารางเวลานับไทล์ตามลำดับในรายการ
 A tile has no height file: its ground is flat. Saving writes one.	ไทล์ไม่มีไฟล์ความสูง: พื้นดินเรียบ การบันทึกจะเขียนให้
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	ไม่พบเส้นทางตามถนนผ่านป้ายของเที่ยวนี้ รถบัสจึงขับไม่ได้ เปิดใน แผนที่ > สายและตารางเวลา เพื่อดูว่าขาดตรงไหน
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	ไม่พบเส้นทางตามถนนผ่านป้ายของเที่ยวนี้ รถบัสจึงขับไม่ได้ เปิดใน แผนที่ > สายและตารางเวลา เพื่อดูว่าขาดตรงไหน
 A tour (a bus's day on the line) has no trips, so no bus runs it.	ทัวร์ (หนึ่งวันของรถบัสบนสาย) ไม่มีเที่ยว จึงไม่มีรถบัสวิ่ง
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	ทัวร์ไม่ระบุดีโปหรือกลุ่มในรายการ AI (หรือระบุอันที่ไม่มี): เกมไม่มียานพาหนะส่งไปวิ่ง เลือกดีโปให้ในหน้าต่างสาย หรือ "แก้ไข" จะกำหนดดีโปของแผนที่ให้ (เพิ่มรถบัส MAN ของ OMSI 2 ถ้าแผนที่ไม่มี)
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	การจราจรนอกตารางระบุกลุ่มที่ไม่มีในรายการ AI: รถเหล่านั้นจะไม่ปรากฏ เพิ่มกลุ่มใน แผนที่ > การจราจรและ AI หรือ "แก้ไข" จะคัดลอกจากแผนที่ของ OMSI 2 เองถ้ามี
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	การจราจรนอกตารางระบุกลุ่มที่ไม่มีในรายการ AI: รถเหล่านั้นจะไม่ปรากฏ เพิ่มกลุ่มใน แผนที่ > การจราจรและ AI หรือ "แก้ไข" จะคัดลอกจากแผนที่ของ OMSI 2 เองถ้ามี
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	ป้ายในตารางเวลาที่ไม่มีเที่ยวใดจอด ไม่มีอะไรผิด แค่ยังไม่ได้ใช้
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	ฉากตามเวลาลบ เปลี่ยนชนิด หรือเปลี่ยนป้ายของสิ่งที่ไม่อยู่บนแผนที่แล้ว (ถูกลบหรือ IDCode เปลี่ยน): การเปลี่ยนแปลงนั้นไม่ทำอะไร เปิด แผนที่ > ฉากตามเวลา คุณสมบัติของฉาก แล้วลบการเปลี่ยนแปลงออก
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	ไทล์มีวัตถุมากกว่าไทล์ของแผนที่มาตรฐานมาก (ราว 600): เกมอาจกระตุกตอนโหลดหรือมองข้าม ลดป่าที่หนาแน่นเกินไป (แปรงปลูก, ล้าง) หรือปลูกให้ห่างขึ้น
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	วัตถุรับสถานะ ([varparent]) จากวัตถุที่ไม่อยู่บนแผนที่แล้ว: หัวสัญญาณจะดับ จอแสดงผลว่าง เชื่อมกับอันอื่นในคุณสมบัติ (วัตถุที่เชื่อมโยง) หรือ "แก้ไข" จะลบลิงก์
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	หัวสัญญาณไฟจราจรรับไฟจากโปรแกรมของทางแยก ([varparent]); อันนี้ไม่ได้เชื่อมกับอะไร ขณะที่อันอื่นเชื่อมแล้ว ในเกมจึงดับอยู่ เลือกแล้วเชื่อมในคุณสมบัติ (วัตถุที่เชื่อมโยง)
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	ไฟล์ดีโป (.hof) ให้ปลายทาง ชื่อป้ายบนจอ และเส้นทางที่ IBIS รู้จักแก่รถบัส ถ้าไม่มี ป้ายปลายทางจะว่างและ IBIS ไม่รู้จักสายใดเลย "แก้ไข" จะสร้างจากสายของแผนที่ หรือเพิ่มสิ่งที่สายต้องการลงในไฟล์ของแผนที่เอง (แผนที่ > ไฟล์ดีโป เพื่อดูและแก้ไข)
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	เส้นทางสัญญาณอ้างถึงสัญญาณหรือชิ้นทางที่ไม่อยู่บนแผนที่แล้ว: สัญญาณอาจไม่เปิดเลย เปิด แผนที่ > เส้นทางสัญญาณ แล้วเลือกทางใหม่ หรือลบเส้นทาง
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	เส้นทางสัญญาณอ้างถึงสัญญาณหรือชิ้นทางที่ไม่อยู่บนแผนที่แล้ว: สัญญาณอาจไม่เปิดเลย เปิด แผนที่ > เส้นทางสัญญาณ แล้วเลือกทางใหม่ หรือลบเส้นทาง
 font	ฟอนต์
 used	ใช้อยู่
 in	ใน
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	หน้�
 Buses for the tours	รถบัสสำหรับทัวร์
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	ดีโปที่ทัวร์ใช้เอารถบัส (ทัวร์: เพิ่มดีโป หรือ การจราจรและ AI)
 Checked	ตรวจแล้ว
-Map > Check map: what would go wrong in the game, most of it put right with one click.	แผนที่ > ตรวจสอบแผนที่: สิ่งที่จะผิดพลาดในเกม ส่วนใหญ่แก้ได้ด้วยคลิกเดียว
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	แผนที่ > ตรวจสอบแผนที่: สิ่งที่จะผิดพลาดในเกม ส่วนใหญ่แก้ได้ด้วยคลิกเดียว
 Saved	บันทึกแล้ว
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S แผนที่จะถูกบันทึกในโฟลเดอร์เนื้อหาของ openOMSI
 A test drive	ทดลองขับ
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	แสดงสิ่งนี้สำหรับแผนที่ใหม่
 The map has no depot file.	แผนที่ไม่มีไฟล์ดีโป
 Make one from the lines	สร้างจากสาย
-The map has no trips yet (Map > Lines and timetable)	แผนที่ยังไม่มีเที่ยว (แผนที่ > สายและตารางเวลา)
+The map has no trips yet (Transit > Lines and timetable)	แผนที่ยังไม่มีเที่ยว (แผนที่ > สายและตารางเวลา)
 Empty one	ว่าง
 New	ใหม่
 A new depot file from the map's lines	ไฟล์ดีโปใหม่จากสายของแผนที่
@@ -1994,7 +1994,7 @@ Copy to	คัดลอกไปที่
 The same days a year later (feasts that move, like Easter, are to be set by hand)	วันเดียวกันในปีถัดไป (เทศกาลที่ย้ายวัน เช่น อีสเตอร์ ต้องตั้งเอง)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	แผนที่ไม่มีดีโป (ailists.cfg): มีแค่คุณที่ขับทัวร์เหล่านี้ ไม่มีรถบัส AI
 Add a depot with OMSI 2's MAN buses	เพิ่มดีโปพร้อมรถบัส MAN ของ OMSI 2
-Its buses run the tours (Map > Traffic and AI shows it)	รถบัสของมันวิ่งทัวร์ (แผนที่ > การจราจรและ AI แสดงไว้)
+Its buses run the tours (Transit > Traffic and AI shows it)	รถบัสของมันวิ่งทัวร์ (แผนที่ > การจราจรและ AI แสดงไว้)
 Tour	รอบเดินรถ
 New tour	ทัวร์ใหม่
 Pick a tour to see its departures.	เลือกทัวร์เพื่อดูเที่ยวออก
@@ -5529,7 +5529,7 @@ not installed, in	ไม่ได้ติดตั้ง, ใน
 Car parks openOMSI's cars cannot use	ที่จอดรถที่รถของ openOMSI ใช้ไม่ได้
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	รถของ openOMSI จะเข้าจอดและออกจากช่องจอดก็ต่อเมื่อช่องนั้นอยู่ห่างไปทางขวาของเลนที่ใกล้ที่สุด 1.2 ถึง 4.2 ม. (ทางซ้ายเมื่อขับชิดซ้าย) หันไปทางเดียวกับเลน (ไม่เกิน 12°) อยู่หลังจุดเริ่มเลนอย่างน้อย 8 ม. และก่อนปลายเลน 4 ม. และเลนเปิดให้รถวิ่ง ถนนแต่ละชิ้นเป็นเลนของตัวเอง ช่องจอดที่อยู่ตรงรอยต่อของสองชิ้นจึงอยู่ที่ปลายเลน: เลื่อนออกไปสักสองสามเมตร รถที่อยู่ในเลนจะขวางการจราจร ช่องจอดที่ไม่มีเลนข้าง ๆ จะเก็บรถไว้ตลอด ซึ่งไม่เป็นไรสำหรับลานจอดที่อยู่ห่างจากถนน "แก้ไข" จะหมุนช่องจอดให้หันตามการจราจร หรือย้ายไปชิดขอบทาง
 Parking lists	รายการที่จอดรถ
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	ที่จอดรถจะหยิบรถจากรายการที่จอดรถของแผนที่ (parklist_p.txt หรือ parklist_p_n.txt สำหรับที่จอดรถที่สตริงแรกเป็น n) ถ้าไม่มีรายการหรือรายการว่าง ที่จอดรถจะว่างอยู่ รถในรายการที่ไม่ได้ติดตั้งจะถูกข้าม แก้ไขรายการได้ใน แผนที่ > การจราจรและ AI หรือ "แก้ไข" จะคัดลอกรายการจากแผนที่ของ OMSI 2 เอง (รถที่ติดตั้งไว้)
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	ที่จอดรถจะหยิบรถจากรายการที่จอดรถของแผนที่ (parklist_p.txt หรือ parklist_p_n.txt สำหรับที่จอดรถที่สตริงแรกเป็น n) ถ้าไม่มีรายการหรือรายการว่าง ที่จอดรถจะว่างอยู่ รถในรายการที่ไม่ได้ติดตั้งจะถูกข้าม แก้ไขรายการได้ใน แผนที่ > การจราจรและ AI หรือ "แก้ไข" จะคัดลอกรายการจากแผนที่ของ OMSI 2 เอง (รถที่ติดตั้งไว้)
 Parking list from OMSI 2's maps	รายการที่จอดรถจากแผนที่ของ OMSI 2
 Contour lines	เส้นชั้นความสูง
 Show contour lines	แสดงเส้นชั้นความสูง

@@ -163,7 +163,7 @@ impl HofUi {
             }
             ui.label(RichText::new(tr("The map has no depot file.", "У карты нет файла депо.")).color(pal().warn));
             ui.horizontal(|ui| {
-                if ui.add_enabled(has_trips, egui::Button::new(icons::labelled(Icon::Add, tr("Make one from the lines", "Создать по линиям")))).on_disabled_hover_text(tr("The map has no trips yet (Map > Lines and timetable)", "У карты ещё нет рейсов (Карта > Линии и расписание)")).clicked() {
+                if ui.add_enabled(has_trips, egui::Button::new(icons::labelled(Icon::Add, tr("Make one from the lines", "Создать по линиям")))).on_disabled_hover_text(tr("The map has no trips yet (Transit > Lines and timetable)", "У карты ещё нет рейсов (Карта > Линии и расписание)")).clicked() {
                     self.add(doc, true);
                 }
                 if ui.button(icons::labelled(Icon::NewFile, tr("Empty one", "Пустой"))).clicked() {

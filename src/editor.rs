@@ -555,7 +555,7 @@ pub struct Editor {
     /// The roads as they were when that drag began, so each move of the number is fitted again
     /// from there (fitting twice would cut the road into ever smaller pieces).
     heading_drag: Option<HeadingDrag>,
-    /// GPS tracks shown to trace over (world metres; Map > GPS tracks to trace).
+    /// GPS tracks shown to trace over (world metres; Streets and buildings > GPS tracks to trace).
     pub trace_lines: Vec<Vec<DVec2>>,
     /// Those looked over against the map's roads (see `crate::route_check`), drawn in its
     /// colours instead.
@@ -644,6 +644,7 @@ pub struct Editor {
     pub signs: sign_tool::Tool,
     /// The way the cars go, a click a street (`flow_tool`).
     pub flows: flow_tool::Tool,
+    pub street: street_tool::Tool,
     pub boulevard: boulevard_tool::Tool,
     /// Asked for in the panel: the road type chosen gets the boulevard, at the next tick.
     pub boulevard_draw: bool,
@@ -1072,6 +1073,7 @@ impl Default for Editor {
             poles: Default::default(),
             signs: Default::default(),
             flows: Default::default(),
+            street: Default::default(),
             boulevard: Default::default(),
             boulevard_draw: false,
             islands: Default::default(),
@@ -2139,6 +2141,7 @@ pub mod busway_tool;
 pub mod boulevard_tool;
 pub mod boulevard_fill;
 pub mod flow_tool;
+pub mod street_tool;
 pub mod pole_tool;
 pub mod sign_tool;
 pub mod under;

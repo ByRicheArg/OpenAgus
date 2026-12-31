@@ -1056,7 +1056,7 @@ impl App {
         }
         let Some(f) = d.pick_file() else {
             if self.game.is_none() {
-                self.ed.error(tr("openOMSI was not found: install it, or choose its openomsi.exe in Map > Choose openomsi.exe…", "openOMSI was not found: install it, or choose its openomsi.exe in Map > Choose openomsi.exe…"));
+                self.ed.error(tr("openOMSI was not found: install it, or choose its openomsi.exe in Try it > Choose openomsi.exe…", "openOMSI was not found: install it, or choose its openomsi.exe in Try it > Choose openomsi.exe…"));
             }
             return;
         };
@@ -1615,6 +1615,7 @@ impl App {
             Action::TryAi => self.ai.toggle(&self.ed, self.roots.as_ref(), self.cam.target),
             Action::MoveStreets => { let on = !self.ed.mover.on; self.ed.set_mover(on); }
             Action::LayJunctions(at) => self.crossings.choose(at),
+            Action::RouteArrows => self.route_arrows.toggle(),
             Action::Parked => {
                 self.parked.toggle();
                 if self.parked.open {

@@ -813,7 +813,11 @@ impl Sign {
 
     /// Written as an object, unless it is there: its file as a map names it.
     pub fn write(&self, content: &Path) -> anyhow::Result<String> {
-        let word = match self.kind { Kind::Arm => "columna", Kind::Gantry => "portico", Kind::Posts | Kind::Post => "cartel", Kind::Km => "km", Kind::Corner => "esquina", Kind::Wall => "chapa" };
+        self.write_as(content, match self.kind { Kind::Arm => "columna", Kind::Gantry => "portico", Kind::Posts | Kind::Post => "cartel", Kind::Km => "km", Kind::Corner => "esquina", Kind::Wall => "chapa" })
+    }
+
+    /// The same under a name of its own.
+    pub fn write_as(&self, content: &Path, word: &str) -> anyhow::Result<String> {
         let stem = format!("{word}_{:012x}", fnv(&self.text()) & 0xffff_ffff_ffff);
         let rel = format!("{FOLDER}\\{stem}.sco");
         let path = omsi_cfg::resolve_path(content, &rel);

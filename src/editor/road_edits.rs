@@ -411,7 +411,7 @@ impl Editor {
         if self.stops.on && !self.drawing_paths() {
             return self.plan_stop(assets);
         }
-        if (self.flows.on || self.boulevard.on) && !self.drawing_paths() {
+        if (self.flows.on || self.boulevard.on || self.street.on) && !self.drawing_paths() {
             return;
         }
         if self.poles.on && !self.drawing_paths() {

@@ -42,6 +42,8 @@ pub(crate) fn long_label(ui: &mut egui::Ui, text: &str, style: egui::TextStyle, 
 
 /// What the interface asks the application to do.
 pub enum Action {
+    /// Arrows and signs along the lines' ways.
+    RouteArrows,
     /// Buses standing in a garage.
     Parked,
     /// The complete tutorial.

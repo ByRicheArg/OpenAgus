@@ -15,7 +15,7 @@ use crate::install::Roots;
 use crate::parked::{self, outline, places, Bus, Order, Place};
 use crate::theme::pal;
 use crate::traffic::catalogue::Item;
-use crate::ui_ambience::{bus_box, fleet, paint_box};
+use crate::ui_ambience::{bus_list, fleet, Kit};
 use crate::ui_area::Area;
 
 type Choice = (String, Option<usize>);
@@ -107,23 +107,8 @@ impl ParkedUi {
             ui.add_space(4.0);
             ui.label(RichText::new(tr("1. Which buses", "1. Which buses")).strong());
             let list = self.fleet.get_or_insert_with(|| fleet(roots));
-            let mut gone = None;
-            let more = self.buses.len() > 1;
-            for (i, b) in self.buses.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    if let Some(Some(f)) = bus_box(ui, ("parked bus", i), list, &mut self.find, Some(b), tr("Choose a bus", "Choose a bus")) { *b = (f, None) }
-                    let paints = self.paints.entry(b.0.clone()).or_insert_with(|| crate::light_copy::paints(roots, &b.0));
-                    paint_box(ui, ("parked paint", i), paints, b);
-                    if more && ui.button(Icon::Close.text(14.0)).on_hover_text(tr("Take it off the list", "Take it off the list")).clicked() { gone = Some(i) }
-                });
-            }
-            if let Some(i) = gone { self.buses.remove(i); }
-            if self.buses.len() < 12 && ui.button(icons::labelled(Icon::Add, tr("Another one, mixed in", "Another one, mixed in"))).clicked() {
-                // (the next paint of the last one)
-                let (f, p) = self.buses.last().cloned().unwrap_or((crate::ugarte::REL.into(), None));
-                let n = self.paints.get(&f).map_or(0, Vec::len);
-                self.buses.push((f, p.map(|p| (p + 1) % n.max(1)).or((n > 0).then_some(0))));
-            }
+            let mut kit = Kit { fleet: list, find: &mut self.find, paints: &mut self.paints, roots };
+            bus_list(ui, "parked", &mut self.buses, &mut kit, None, 1);
             ui.add_space(6.0);
             ui.label(RichText::new(tr("2. How they stand", "2. How they stand")).strong());
             let o = &mut self.order;

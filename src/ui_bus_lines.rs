@@ -1,4 +1,4 @@
-//! The list of every bus line of Buenos Aires, opened from Map > GPS tracks to trace: looked
+//! The list of every bus line of Buenos Aires, opened from Streets and buildings > GPS tracks to trace: looked
 //! through by number, company or place, those that run through the map told apart, and the
 //! routes of the ones chosen brought as tracks to trace (see [`crate::bus_lines`]).
 

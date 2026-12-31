@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	Un objeto sobre el suelo queda fuera de su propio tile. El juego no lo muestra. Muévelo un poco o colócalo de nuevo.
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg enumera tiles cuyo archivo no existe. El juego los omite; siguen en la lista, porque los puntos de inicio y horarios cuentan los tiles por su posición en ella.
 A tile has no height file: its ground is flat. Saving writes one.	Un tile no tiene archivo de alturas: su suelo es plano. Al guardar se escribe uno.
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	No se encontró camino por las carreteras a través de las paradas de este viaje, así que los autobuses no pueden hacerlo. Ábrelo en Mapa > Líneas y horario para ver dónde se corta.
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	No se encontró camino por las carreteras a través de las paradas de este viaje, así que los autobuses no pueden hacerlo. Ábrelo en Transporte público > Líneas y horario para ver dónde se corta.
 A tour (a bus's day on the line) has no trips, so no bus runs it.	Un recorrido (el día de un autobús en la línea) no tiene viajes, así que ningún autobús lo hace.
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	Un recorrido no nombra cochera ni grupo de las listas de IA (o nombra uno inexistente): el juego no tiene vehículo que enviar. Elige una cochera en la ventana de líneas, o «Reparar» le da la cochera del mapa (un autobús MAN de OMSI 2 si el mapa no tiene ninguna).
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	El tráfico sin horario nombra un grupo que las listas de IA no tienen: esos coches nunca aparecen. Añade el grupo en Mapa > Tráfico e IA, o «Reparar» lo copia de los mapas de OMSI 2 donde exista.
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	El tráfico sin horario nombra un grupo que las listas de IA no tienen: esos coches nunca aparecen. Añade el grupo en Transporte público > Tráfico e IA, o «Reparar» lo copia de los mapas de OMSI 2 donde exista.
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	Una parada del horario en la que no para ningún viaje. No hay nada mal, solo que aún no se usa.
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	Un escenario cronológico quita, cambia de tipo o renombra algo que ya no está en el mapa (se borró o cambió su IDCode): ese cambio no hace nada. Abre Mapa > Escenarios cronológicos, las propiedades del escenario, y quita el cambio.
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	Un tile contiene muchos más objetos que los de los mapas originales (hasta unos 600): el juego puede ir a tirones al cargarlo o mirar a través de él. Aclara un bosque demasiado denso (pincel de plantas, Borrar) o plántalo con más espacio entre árboles.
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	Un objeto toma su estado ([varparent]) de un objeto que ya no está en el mapa: un semáforo queda apagado, un indicador en blanco. Enlázalo a otro en sus propiedades (Objetos enlazados) o «Reparar» olvida el enlace.
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	La cabeza de un semáforo toma su luz del programa de un cruce ([varparent]); esta no está enlazada a ninguno mientras otras iguales sí, así que queda apagada en el juego. Selecciónala y enlázala en sus propiedades (Objetos enlazados).
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	Un archivo de cochera (.hof) da a los autobuses sus destinos, los nombres de parada en sus pantallas y las rutas que conoce su IBIS. Sin él los rótulos quedan vacíos y el IBIS no conoce ninguna línea. «Reparar» lo crea a partir de las líneas del mapa, o añade lo que las líneas necesitan al propio del mapa (Mapa > Archivos de cochera para verlo y cambiarlo).
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	Una ruta de señales nombra una señal o tramos de vía que ya no están en el mapa: puede que la señal nunca se abra. Abre Mapa > Rutas de señales y toma la vía de nuevo, o borra la ruta.
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	Una ruta de señales nombra una señal o tramos de vía que ya no están en el mapa: puede que la señal nunca se abra. Abre Transporte público > Rutas de señales y toma la vía de nuevo, o borra la ruta.
 font	fuente
 used	usado
 in	en
@@ -1394,7 +1394,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	Ventana de
 Buses for the tours	Autobuses para los recorridos
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	Una cochera de la que los recorridos toman sus autobuses (Recorridos: Añadir una cochera, o Tráfico e IA).
 Checked	Comprobado
-Map > Check map: what would go wrong in the game, most of it put right with one click.	Mapa > Comprobar mapa: lo que fallaría en el juego, casi todo se arregla con un clic.
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	Probar > Comprobar mapa: lo que fallaría en el juego, casi todo se arregla con un clic.
 Saved	Guardado
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. Los mapas se guardan en la carpeta de contenido de openOMSI.
 A test drive	Una prueba de conducción
@@ -1406,7 +1406,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	Mostrar esto en los mapas nuevos
 The map has no depot file.	El mapa no tiene archivo de cochera.
 Make one from the lines	Crear uno a partir de las líneas
-The map has no trips yet (Map > Lines and timetable)	El mapa aún no tiene viajes (Mapa > Líneas y horario)
+The map has no trips yet (Transit > Lines and timetable)	El mapa aún no tiene viajes (Transporte público > Líneas y horario)
 Empty one	Uno vacío
 New	Nuevo
 A new depot file from the map's lines	Un archivo de cochera nuevo a partir de las líneas del mapa
@@ -1993,7 +1993,7 @@ Copy to	Copiar a
 The same days a year later (feasts that move, like Easter, are to be set by hand)	Los mismos días un año después (las fiestas móviles, como Semana Santa, hay que ajustarlas a mano)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	El mapa no tiene cochera (ailists.cfg): solo tú conduces estos recorridos, sin autobuses de IA.
 Add a depot with OMSI 2's MAN buses	Añadir una cochera con autobuses MAN de OMSI 2
-Its buses run the tours (Map > Traffic and AI shows it)	Sus autobuses hacen los recorridos (Mapa > Tráfico e IA lo muestra)
+Its buses run the tours (Transit > Traffic and AI shows it)	Sus autobuses hacen los recorridos (Transporte público > Tráfico e IA lo muestra)
 Tour	Recorrido
 New tour	Nuevo recorrido
 Pick a tour to see its departures.	Elige un recorrido para ver sus salidas.
@@ -5548,7 +5548,7 @@ not installed, in	no instalado, en
 Car parks openOMSI's cars cannot use	Aparcamientos que los coches de openOMSI no usan
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	Los coches de openOMSI entran en una plaza y vuelven a salir solo si está de 1,2 a 4,2 m a la derecha del carril más cercano (a la izquierda con circulación por la izquierda), mira en el sentido del carril (hasta 12°), está al menos 8 m después del inicio del carril y 4 m antes de su final, y el carril está abierto a los coches. Cada tramo de carretera es un carril propio, así que una plaza junto a la unión de dos tramos está al final de un carril: muévela unos metros. Un coche en el carril estorba al tráfico. Una plaza sin carril al lado conserva su coche para siempre, lo que está bien en un aparcamiento fuera de la calle. «Reparar» gira la plaza en el sentido del tráfico o la lleva al bordillo.
 Parking lists	Listas de aparcamiento
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Un aparcamiento toma un coche de la lista de aparcamiento del mapa (parklist_p.txt, o parklist_p_n.txt para un aparcamiento cuyo primer texto es n). Sin la lista, o con una vacía, los aparcamientos quedan vacíos; un coche de la lista que no está instalado se omite. Edita la lista en Mapa > Tráfico e IA, o «Reparar» copia la lista de los mapas de OMSI 2 (los coches instalados).
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Un aparcamiento toma un coche de la lista de aparcamiento del mapa (parklist_p.txt, o parklist_p_n.txt para un aparcamiento cuyo primer texto es n). Sin la lista, o con una vacía, los aparcamientos quedan vacíos; un coche de la lista que no está instalado se omite. Edita la lista en Transporte público > Tráfico e IA, o «Reparar» copia la lista de los mapas de OMSI 2 (los coches instalados).
 Parking list from OMSI 2's maps	Lista de aparcamiento de los mapas de OMSI 2
 Contour lines	Curvas de nivel
 Show contour lines	Mostrar curvas de nivel
@@ -6439,7 +6439,7 @@ No route of that line is known, not through this map nor round it	No se conoce n
 does not run through this map. The nearest it comes to its middle:	no pasa por este mapa. Lo más cerca que llega del centro:
 Bring its routes all the same	Traer sus recorridos igual
 Not through this map, as OpenStreetMap has it:	No pasan por este mapa, según OpenStreetMap:
-Map > GPS tracks > Bus line tells how far from here it runs	En Mapa > Tracks GPS para calcar > Línea te dice a qué distancia pasa
+Streets and buildings > GPS tracks > Bus line tells how far from here it runs	En Calles y edificios > Tracks GPS para calcar > Línea te dice a qué distancia pasa
 Bus lines of Buenos Aires	Líneas de colectivo de Buenos Aires
 All the bus lines of Buenos Aires…	Todas las líneas de Buenos Aires…
 The whole list, to look through by number, company or place, and which of them run through this map	La lista completa, para buscar por número, empresa o lugar, y cuáles pasan por este mapa
@@ -6793,7 +6793,7 @@ openOMSI was not found by itself: click here and choose its openomsi.exe	openOMS
 Another openomsi.exe…	Usar otro openomsi.exe…
 Choose openomsi.exe…	Elegir openomsi.exe…
 Where is openOMSI? Choose its openomsi.exe	¿Dónde está openOMSI? Elegí su openomsi.exe
-openOMSI was not found: install it, or choose its openomsi.exe in Map > Choose openomsi.exe…	No se encontró openOMSI: instalalo, o elegí su openomsi.exe en Mapa > Elegir openomsi.exe…
+openOMSI was not found: install it, or choose its openomsi.exe in Try it > Choose openomsi.exe…	No se encontró openOMSI: instalalo, o elegí su openomsi.exe en Probar > Elegir openomsi.exe…
 That is not openOMSI: the test drive needs its openomsi.exe (OMSI 2's Omsi.exe is another program)	Ese no es openOMSI: la prueba de conducción necesita su openomsi.exe (el Omsi.exe de OMSI 2 es otro programa)
 Choose the faces on the building first: click one, Shift adds more	Primero elegí las caras en el edificio: hacé clic en una, con Mayús sumás más
 Photos on its walls	Fotos en sus paredes
@@ -7187,7 +7187,7 @@ It comes out badly when the angle is very sharp or another junction is too near.
 Inside the junction there are invisible lanes that join one street to the other. If one is missing, the AI never turns there.	Dentro del cruce hay carriles invisibles que unen una calle con la otra. Si falta uno, la IA nunca dobla ahí.
 Draw a street that crosses another one, and look at the colour before you click.	Dibuja una calle que cruce a otra y mira el color antes de hacer clic.
 Select the junction and give it traffic lights, or change its crossings, in the properties on the right.	Selecciona el cruce y ponle semáforos, o cámbiale las sendas peatonales, en las propiedades de la derecha.
-Open Map > Look over the junctions: it lists those that came out badly and puts them right.	Abre Mapa > Revisar cruces: te lista los que quedaron mal y los arregla.
+Open Streets and buildings > Look over the junctions: it lists those that came out badly and puts them right.	Abre Calles y edificios > Revisar cruces: te lista los que quedaron mal y los arregla.
 Moving and correcting	Mover y corregir
 With Move streets you hold a street and pull: it bends there. If you take a junction, it goes whole with all its streets, and the houses at the side go with them.	Con «Mover calles» mantienes una calle y tiras: se curva ahí. Si agarras un cruce, va entero con todas sus calles, y las casas del costado van con ellas.
 A right click on a street has almost everything else: straighten it, change its type, put a speed bump, cut it or turn it round.	El clic derecho en una calle tiene casi todo lo demás: enderezarla, cambiarle el tipo, poner un lomo de burro, cortarla o darla vuelta.
@@ -7198,14 +7198,14 @@ A whole zone, or along a line	Una zona entera, o a lo largo de una línea
 Streets of a zone draws the real streets of the part you mark, with their width and their direction, from OpenStreetMap. It needs the map to have its real place, and Internet.	«Calles de una zona» dibuja las calles reales de la parte que marques, con su ancho y su sentido, desde OpenStreetMap. Hace falta que el mapa tenga su lugar real, e Internet.
 For a bus map it is better along a line: you choose the line, which part of it and up to what distance on each side. The tiles that are missing are added.	Para un mapa de colectivos conviene a lo largo de una línea: eliges la línea, qué tramo y hasta qué distancia de cada lado. Los tiles que faltan se agregan.
 OpenStreetMap has mistakes. Go over the zone afterwards with the satellite picture: directions, avenues with a median and odd corners are what fails most.	OpenStreetMap tiene errores. Después repasa la zona con la foto satelital: los sentidos, las avenidas con boulevard y las esquinas raras son lo que más falla.
-Open Map > Streets of a zone, mark a few blocks and make them.	Abre Mapa > Calles de una zona, marca unas cuadras y ármalas.
+Open Streets and buildings > Streets of a zone, mark a few blocks and make them.	Abre Calles y edificios > Calles de una zona, marca unas cuadras y ármalas.
 Look over the junctions of that zone.	Revisa los cruces de esa zona.
 2. Buildings	2. Edificios
 How a block is made	Cómo se arma una cuadra
 In our towns the houses stand one against the other, on the line where the footway ends. That is why what is seen from the bus is a wall of fronts, not loose houses.	En nuestros barrios las casas van pegadas una a la otra, sobre la línea donde termina la vereda. Por eso lo que se ve desde el colectivo es una pared de frentes, no casas sueltas.
 Buildings of a zone does it for you: it follows the footway, puts the corners with their cut or their point, and uses photographs of real fronts of Argentina.	«Edificios de una zona» lo hace por ti: sigue la vereda, arma las esquinas con su ochava o en punta, y usa fotos de frentes reales de Argentina.
 Do it when the streets are ready. If you make the zone again, what you changed by hand is kept.	Hazlo cuando las calles estén listas. Si vuelves a armar la zona, lo que cambiaste a mano se respeta.
-Open Map > Buildings of a zone, mark a block or two and make them.	Abre Mapa > Edificios de una zona, marca una o dos manzanas y ármalas.
+Open Streets and buildings > Buildings of a zone, mark a block or two and make them.	Abre Calles y edificios > Edificios de una zona, marca una o dos manzanas y ármalas.
 You choose what goes where	Tú eliges qué va en cada lugar
 In the same window you paint the map with a brush, or a whole block with one click: low houses, houses of two floors, shops, factories, flats, empty plots or nothing.	En la misma ventana pintas el mapa con un pincel, o una cuadra entera de un clic: casas bajas, casas de dos plantas, comercios, fábricas, edificios, baldíos o nada.
 A rule that nearly always works: shops on the avenues and near the station, low houses inside, factories and depots by the railway and the big roads. An empty plot now and then makes it real.	Una regla que casi siempre sirve: comercios en las avenidas y cerca de la estación, casas bajas adentro, fábricas y depósitos junto a la vía y las rutas. Un baldío cada tanto lo hace real.
@@ -7216,14 +7216,14 @@ The Objects tool has everything you have installed. A click places it, R turns i
 What makes a corner be recognised is not much: the sign with the names of the streets, the pole, a tree, the kiosk. Put your time into the stops and the corners where the bus waits.	Lo que hace que se reconozca una esquina no es tanto: el cartel con los nombres, el poste, un árbol, el kiosco. Dedícale tiempo a las paradas y a las esquinas donde el colectivo espera.
 Signs with your text makes the road signs of Argentina, and the signs of all the corners of a zone with their real streets and numbers.	«Carteles con tu texto» arma los carteles viales argentinos, y los de todas las esquinas de una zona con sus calles y alturas reales.
 Place an object: a tree, a bench, whatever you like.	Pon un objeto: un árbol, un banco, lo que quieras.
-Open Map > Signs with your text and put a sign.	Abre Mapa > Carteles con tu texto y pon un cartel.
+Open Streets and buildings > Signs with your text and put a sign.	Abre Calles y edificios > Carteles con tu texto y pon un cartel.
 3. Stops, lines and timetables	3. Paradas, líneas y horarios
 The stops	Las paradas
 A stop goes at the kerb, on the side of the doors: the right one here. One for each direction. The bus serves it if it is within 15 metres of its lane.	La parada va junto al cordón, del lado de las puertas: aquí, el derecho. Una para cada sentido. El colectivo para si está a menos de 15 metros de su carril.
 The name is what the timetable and the screens use. Write it as people say it: Rivadavia and Nazca, Morón Station.	El nombre es el que usan el horario y las pantallas. Escríbelo como lo dice la gente: Rivadavia y Nazca, Estación Morón.
 GPS tracks to trace has the real lines of Buenos Aires with their stops, and puts them all at the side of the street with one button.	«Tracks GPS para calcar» tiene las líneas reales de Buenos Aires con sus paradas, y las pone todas al costado de la calle con un botón.
 With Game logic > Bus stops, put two stops on the same street, some blocks apart, and give them a name.	Con Lógica de juego > Paradas, pon dos paradas en la misma calle, a unas cuadras una de otra, y ponles nombre.
-Open Map > GPS tracks to trace and look at the track of a line you know.	Abre Mapa > Tracks GPS para calcar y mira el recorrido de una línea que conozcas.
+Open Streets and buildings > GPS tracks to trace and look at the track of a line you know.	Abre Calles y edificios > Tracks GPS para calcar y mira el recorrido de una línea que conozcas.
 Where one starts	De dónde se sale
 A start point is where your bus appears when you enter the map. Put one at each end of the line and one in the depot, on the lane and facing the way it drives.	El punto de inicio es donde aparece tu colectivo al entrar al mapa. Pon uno en cada cabecera y otro en la terminal, sobre el carril y mirando para donde se maneja.
 With Game logic > Start points, put one before the first stop.	Con Lógica de juego > Puntos de inicio, pon uno antes de la primera parada.
@@ -7241,12 +7241,12 @@ Give the tours a depot with buses.	Dales a los recorridos una cochera con colect
 Other lines go by too	También pasan otras líneas
 In a real avenue six or seven lines go by. Buses of the AI puts them for you: the lines that run through your map, with their stops and their real departures.	Por una avenida real pasan seis o siete líneas. «Colectivos de la IA» las pone por ti: las que pasan por tu mapa, con sus paradas y sus salidas reales.
 Every bus that is driven costs the computer a lot: the inside, the sounds, the scripts. That is why they go as a light copy: the same model outside, with black windows and nothing inside. Yours, the one you drive, stays whole.	Cada colectivo manejable le cuesta mucho a la computadora: el interior, los sonidos, los scripts. Por eso van en versión liviana: el mismo modelo por fuera, con vidrios negros y sin nada adentro. El tuyo, el que manejas, sigue completo.
-Open Map > Buses of the AI, choose a line and put it on the map.	Abre Mapa > Colectivos de la IA, elige una línea y ponla en el mapa.
+Open Transit > Buses of the AI, choose a line and put it on the map.	Abre Transporte público > Colectivos de la IA, elige una línea y ponla en el mapa.
 4. Checking, trying and publishing	4. Revisar, probar y publicar
 Checking the map	Revisar el mapa
 Check map looks for what goes wrong in the game: files that are missing, stops nobody reaches, trips without a way, junctions with a gap. Nearly all of it is put right with one click.	«Comprobar mapa» busca lo que va a fallar en el juego: archivos que faltan, paradas a las que nadie llega, viajes sin camino, cruces con un hueco. Casi todo se arregla con un clic.
 Do it before each test drive. What is red breaks something; what is yellow is worth a look.	Hazlo antes de cada prueba. Lo rojo rompe algo; lo amarillo conviene mirarlo.
-Run Map > Check map and leave no error.	Pasa Mapa > Comprobar mapa y no dejes ningún error.
+Run Try it > Check map and leave no error.	Pasa Probar > Comprobar mapa y no dejes ningún error.
 Trying the AI without leaving	Probar la IA sin salir
 The button beside the one that opens openOMSI makes cars, buses and people move here, on your streets. In a minute you see what in the game would take you half an hour: a car that stops for nothing, a turn nobody takes, a bus that leaves its lane.	El botón que está al lado del que abre openOMSI hace andar autos, colectivos y gente aquí mismo, por tus calles. En un minuto ves lo que en el juego te llevaría media hora: un auto que frena por nada, un giro que nadie toma, un colectivo que se sale del carril.
 If one stays still for long, the window says where. It is nearly always a junction with a lane that is not joined or two streets that give way to each other.	Si alguno se queda quieto mucho tiempo, la ventana te dice dónde. Casi siempre es un cruce con un carril sin unir, o dos calles que se ceden el paso entre ellas.
@@ -7277,7 +7277,7 @@ People:	Personas:
 Go on	Seguir
 Cars and people	Autos y gente
 People on foot	Gente a pie
-The map has no lines yet: no buses. Put real ones with Map > Buses of the AI	El mapa todavía no tiene líneas: no hay colectivos. Pon los reales con Mapa > Colectivos de la IA
+The map has no lines yet: no buses. Put real ones with Transit > Buses of the AI	El mapa todavía no tiene líneas: no hay colectivos. Pon los reales con Transporte público > Colectivos de la IA
 The buses of the map's lines are not installed	Los colectivos de las líneas del mapa no están instalados
 Go along with one	Seguir a uno
 Nobody is stuck.	Nadie está trabado.
@@ -7343,3 +7343,52 @@ Put them there	Ponerlos ahí
 One by one, by hand	De a uno, a mano
 The first bus of the list, placed with a click like any other object	El primer colectivo de la lista, para ponerlo con un clic como cualquier otro objeto
 Buses put:	Colectivos puestos:
+Streets and buildings	Calles y edificios
+Buildings and signs	Edificios y carteles
+Buses that go by	Colectivos que pasan
+Try it	Probar
+Click on a junction. Several run together into one join their lanes by themselves	Haz clic en un cruce. Los que están unidos en uno solo juntan sus carriles por su cuenta
+Arrows of the route	Flechas del recorrido
+Boulevards and lanes	Boulevares y carriles
+On the street	Sobre la calle
+Humps and garages	Lomos y garajes
+Show the AI's lanes on the map	Ver los carriles de la IA en el mapa
+Arrows of the route…	Flechas del recorrido…
+1. The buses	1. Los colectivos
+A track of mine…	Un track mío…
+Load a GPS file there, or find a line: it appears in this list with GPS after its name	Carga ahí un archivo GPS o busca una línea: aparece en esta lista con «GPS» después del nombre
+the buses chosen above	los colectivos elegidos arriba
+Its own…	Propios…
+This line with buses of its own: one or several, mixed	Esta línea con colectivos propios: uno o varios, mezclados
+The ones above	Los de arriba
+Its track and its times stay as they are: only its buses are changed	Su recorrido y sus horarios quedan como están: solo cambian sus colectivos
+Lines that were there, with their buses changed:	Líneas que ya estaban, con sus colectivos cambiados:
+Click on a junction: here you see which lane leads to which, and join them as you like	Haz clic en un cruce: aquí ves qué carril lleva a cuál, y los unes como quieras
+Two streets meet here: each lane goes on into the one before it	Aquí se juntan dos calles: cada carril sigue en el que tiene enfrente
+They show the way at every turn of the line, with its number. They are found from its trips.	Muestran el camino en cada giro de la línea, con su número. Salen de sus viajes.
+1. Which lines	1. Qué líneas
+The map has no lines yet: make one in Transit > Lines and timetable	El mapa todavía no tiene líneas: crea una en Transporte público > Líneas y horario
+only the AI drives it	solo la maneja la IA
+2. What is put	2. Qué se pone
+Yellow arrows over the road	Flechas amarillas sobre la calle
+In openOMSI they are seen with Options > Map-placed route arrows on. In OMSI 2, with its arrows on.	En openOMSI se ven con Options > Map-placed route arrows encendido. En OMSI 2, con sus flechas encendidas.
+Green signs beside the road, before each turn	Carteles verdes en la vereda, antes de cada giro
+They are always seen, by everybody. Their words can be changed like any other sign's.	Se ven siempre, para todos. Su texto se puede cambiar como en cualquier otro cartel.
+Also where it goes straight on	También donde sigue derecho
+Put them again	Ponerlas de nuevo
+If you change the streets or the trips, put them again: the ones there are replaced.	Si cambias las calles o los viajes, ponlas de nuevo: las que hay se reemplazan.
+These lines have no turn: do their trips have a way along the streets?	Estas líneas no tienen giros: ¿sus viajes tienen camino por las calles?
+Arrows:	Flechas:
+Signs:	Carteles:
+Taken away:	Quitadas:
+Dead end with a kerb	Calle sin salida con cordón
+Dead end with a circle	Calle sin salida con rotonda
+Join the lanes of a junction	Unir los carriles de un cruce
+Click on the street, where it is to be	Haz clic en la calle, donde lo quieras
+Click on the kerb, before the gate	Haz clic en el cordón, delante del portón
+Click near the free end of a street	Haz clic cerca de la punta libre de una calle
+The buildings made by Open Agus with a garage gate can have theirs all at once: right click on one	Los edificios hechos por Open Agus con portón de garaje pueden tener la suya todos juntos: clic derecho en uno
+To take it off or change its height, click on it with Select	Para sacarlo o cambiarle la altura, haz clic en él con Seleccionar
+The street gets wider or narrower, what stands on its footways moves with it, and its junctions are made again	La calle se ensancha o se angosta, lo que está en la vereda se mueve con ella y sus cruces se rehacen
+Humps, garage entrances and lanes	Lomos de burro, entradas de garaje y carriles
+Tick it, choose, and click on a street	Tíldalo, elige y haz clic en una calle

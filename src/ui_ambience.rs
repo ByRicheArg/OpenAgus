@@ -8,7 +8,7 @@ use std::sync::mpsc::Receiver;
 use egui::RichText;
 use glam::DVec2;
 
-use crate::ambience::{self, Ask, Made};
+use crate::ambience::{self, Ask, Made, Real};
 use crate::assets::Assets;
 use crate::bus_routes::{known, Way};
 use crate::editor::Editor;
@@ -24,19 +24,24 @@ use crate::ui::check;
 /// A bus and which of its paints.
 type Bus = (String, Option<usize>);
 type Copies = Vec<(Bus, Result<(String, Saved), String>)>;
-type Lines = BTreeMap<String, (String, Vec<&'static Way>)>;
+type Lines = BTreeMap<String, (String, Vec<Real>)>;
 
 #[derive(Default)]
 pub struct AmbienceUi {
     pub open: bool,
+    /// The tracks loaded in the window of GPS tracks: lines of the person's own.
+    pub tracks: Vec<crate::trace::Trace>,
+    /// That window is asked for.
+    pub want_tracks: bool,
     /// The lines through the map: name, company, ways; and for which map they were looked up.
     here: Option<(u64, Lines)>,
     chosen: BTreeSet<String>,
     find: String,
     fleet: Option<Vec<Item>>,
     find_bus: String,
-    bus: Option<Bus>,
-    own: BTreeMap<String, Bus>,
+    /// The buses for all lines, and those of a line of its own: they take turns.
+    buses: Vec<Bus>,
+    own: BTreeMap<String, Vec<Bus>>,
     paints: BTreeMap<String, Vec<String>>,
     no_stops: bool,
     /// The buses go as they are installed, with all they have.
@@ -92,13 +97,45 @@ pub fn paint_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug
     });
 }
 
+/// What a list of buses is chosen from.
+pub struct Kit<'a> {
+    pub fleet: &'a [Item],
+    pub find: &'a mut String,
+    pub paints: &'a mut BTreeMap<String, Vec<String>>,
+    pub roots: &'a Roots,
+}
+
+/// Buses with their paints, one below the other, and a button for one more; at least `least`.
+/// `line`: whose they are, for its paint.
+pub fn bus_list(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug + Copy, list: &mut Vec<Bus>, kit: &mut Kit, line: Option<&str>, least: usize) {
+    let mut gone = None;
+    let many = list.len() > least;
+    for (i, b) in list.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            if let Some(Some(f)) = bus_box(ui, (salt, i), kit.fleet, kit.find, Some(b), tr("Choose a bus", "Choose a bus")) {
+                let paints = kit.paints.entry(f.clone()).or_insert_with(|| crate::light_copy::paints(kit.roots, &f));
+                *b = (f, line.and_then(|n| crate::light_copy::paint_of(paints, n)));
+            }
+            let paints = kit.paints.entry(b.0.clone()).or_insert_with(|| crate::light_copy::paints(kit.roots, &b.0));
+            paint_box(ui, (salt, i, "paint"), paints, b);
+            if many && ui.button(Icon::Close.text(14.0)).on_hover_text(tr("Take it off the list", "Take it off the list")).clicked() { gone = Some(i) }
+        });
+    }
+    if let Some(i) = gone { list.remove(i); }
+    if list.len() < 12 && ui.button(icons::labelled(Icon::Add, tr("Another one, mixed in", "Another one, mixed in"))).clicked() {
+        // (the last one's next paint)
+        let (f, p) = list.last().cloned().unwrap_or((crate::ugarte::REL.into(), None));
+        let n = kit.paints.get(&f).map_or(0, Vec::len);
+        list.push((f, p.map(|p| (p + 1) % n.max(1)).or((n > 0).then_some(0))));
+    }
+}
+
 impl AmbienceUi {
-    /// The bus line `n` goes with: its own or the one for all, in the line's paint if it has it.
-    fn bus_of(&self, n: &str) -> Option<Bus> {
-        if let Some(b) = self.own.get(n) { return Some(b.clone()) }
-        let (f, p) = self.bus.clone()?;
-        let p = p.or_else(|| crate::light_copy::paint_of(self.paints.get(&f)?, n));
-        Some((f, p))
+    /// The buses line `n` goes with: its own or those for all, in the line's paint where they
+    /// have it.
+    fn buses_of(&self, n: &str) -> Vec<Bus> {
+        if let Some(b) = self.own.get(n).filter(|b| !b.is_empty()) { return b.clone() }
+        self.buses.iter().map(|(f, p)| (f.clone(), p.or_else(|| crate::light_copy::paint_of(self.paints.get(f)?, n)))).collect()
     }
 
     pub fn toggle(&mut self) {
@@ -115,29 +152,31 @@ impl AmbienceUi {
                 ui.label(tr("The map needs its place on the Earth: set it in Map > Real place", "The map needs its place on the Earth: set it in Map > Real place"));
                 return;
             };
-            let key = ed.doc.as_ref().map_or(0, |d| d.tiles.keys().fold(g.stamp(), |h, k| h.wrapping_add((((k.0 as u32 as u64) << 32) | k.1 as u32 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))));
+            let loaded = self.tracks.iter().fold(self.tracks.len() as u64, |h, t| h.wrapping_mul(31).wrapping_add(t.points.len() as u64 + t.stops.len() as u64));
+            let key = loaded.wrapping_mul(0x1000_0000_01b3) ^ ed.doc.as_ref().map_or(0, |d| d.tiles.keys().fold(g.stamp(), |h, k| h.wrapping_add((((k.0 as u32 as u64) << 32) | k.1 as u32 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))));
             if self.here.as_ref().is_none_or(|h| h.0 != key) {
                 let b = boxes(ed, g);
                 let mut all: Lines = BTreeMap::new();
                 for w in known().ways.iter().filter(|w| w.through(&b)) {
-                    all.entry(ambience::name(w)).or_insert_with(|| (w.company.clone(), Vec::new())).1.push(w);
+                    all.entry(ambience::name(w)).or_insert_with(|| (w.company.clone(), Vec::new())).1.push(Real::known(w));
+                }
+                // (one of a known line's number is another way of doing it: named apart)
+                for t in &self.tracks {
+                    let Some((w, stops)) = Way::of_track(t).filter(|(w, _)| w.through(&b)) else { continue };
+                    let name = format!("{} GPS", ambience::name(&w));
+                    all.entry(name.clone()).or_insert_with(|| (t.name.clone(), Vec::new())).1.push(Real { way: std::sync::Arc::new(Way { line: name, ..w }), stops: std::sync::Arc::new(stops) });
                 }
                 self.here = Some((key, all));
             }
             let fleet = self.fleet.get_or_insert_with(|| fleet(roots));
             // (the one that comes with the program, until another is chosen)
-            if self.bus.is_none() && !fleet.is_empty() { self.bus = Some((fleet[0].rel.clone(), None)) }
+            if self.buses.is_empty() && !fleet.is_empty() { self.buses.push((fleet[0].rel.clone(), None)) }
             ui.label(RichText::new(tr("Real lines that run through your map: their track, their stops and their departures. The buses are the one that comes with Open Agus or any that you have installed.", "Real lines that run through your map: their track, their stops and their departures. The buses are the one that comes with Open Agus or any that you have installed.")).color(pal().text_dim));
             ui.add_space(4.0);
-            ui.label(RichText::new(tr("1. The bus", "1. The bus")).strong());
-            ui.horizontal(|ui| {
-                if let Some(b) = bus_box(ui, "ambience bus", fleet, &mut self.find_bus, self.bus.as_ref(), tr("Choose a bus", "Choose a bus")) { self.bus = b.map(|b| (b, None)) }
-                if let Some(b) = self.bus.as_mut() {
-                    let list = self.paints.entry(b.0.clone()).or_insert_with(|| crate::light_copy::paints(roots, &b.0));
-                    paint_box(ui, "ambience paint", list, b);
-                }
-            });
-            if self.bus.as_ref().is_some_and(|b| b.0 == crate::ugarte::REL) {
+            ui.label(RichText::new(tr("1. The buses", "1. The buses")).strong());
+            let mut kit = Kit { fleet, find: &mut self.find_bus, paints: &mut self.paints, roots };
+            bus_list(ui, "ambience all", &mut self.buses, &mut kit, None, 1);
+            if self.buses.iter().chain(self.own.values().flatten()).any(|b| b.0 == crate::ugarte::REL) {
                 ui.label(RichText::new(tr("Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126 and Empresa Línea 216), Juan Abramowitz (105).", "Bus made by El Rishe (Riche). Paints: Lucas Aranda (110 and 582), Santino Giupponi (126 and Empresa Línea 216), Juan Abramowitz (105).")).small().color(pal().text_dim));
             }
             ui.horizontal(|ui| {
@@ -146,12 +185,14 @@ impl AmbienceUi {
             });
             ui.label(RichText::new(tr("Each line takes the paint that has its number, if the bus has one.", "Each line takes the paint that has its number, if the bus has one.")).small().color(pal().text_dim));
             ui.add_space(6.0);
+            let mut start: Option<String> = None;
             let lines = &self.here.as_ref().unwrap().1;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{} ({})", tr("2. The lines", "2. The lines"), lines.len())).strong());
                 ui.add(egui::TextEdit::singleline(&mut self.find).hint_text(tr("Number or company", "Number or company")).desired_width(150.0));
                 if ui.button(tr("All", "Все")).clicked() { self.chosen = lines.keys().cloned().collect() }
                 if ui.button(tr("None", "Нет")).clicked() { self.chosen.clear() }
+                if ui.button(tr("A track of mine…", "A track of mine…")).on_hover_text(tr("Load a GPS file there, or find a line: it appears in this list with GPS after its name", "Load a GPS file there, or find a line: it appears in this list with GPS after its name")).clicked() { self.want_tracks = true }
             });
             let has: BTreeSet<String> = ed.doc.as_ref().map(|d| d.timetable.lines.iter().map(|l| l.name.to_lowercase()).collect()).unwrap_or_default();
             egui::ScrollArea::vertical().max_height(230.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -160,27 +201,26 @@ impl AmbienceUi {
                 for (n, (company, ways)) in lines.iter().filter(|(n, l)| find.is_empty() || n.to_lowercase().starts_with(&find) || l.0.to_lowercase().contains(&find)) {
                     ui.horizontal(|ui| {
                         let mut on = self.chosen.contains(n);
-                        let tip = ways.iter().map(|w| format!("{} → {}", w.from, w.to)).collect::<Vec<_>>().join("\n");
+                        let tip = ways.iter().map(|w| format!("{} → {} ({})", w.way.from, w.way.to, w.stops.len())).collect::<Vec<_>>().join("\n");
                         if check(ui, &mut on, n.as_str()).on_hover_text(tip).changed() { if on { self.chosen.insert(n.clone()); } else { self.chosen.remove(n); } }
                         if on {
-                            if let Some(b) = bus_box(ui, ("ambience line", n), fleet, &mut self.find_bus, self.own.get(n), tr("The bus chosen above", "The bus chosen above")) {
-                                match b { Some(b) => {
-                                        let list = self.paints.entry(b.clone()).or_insert_with(|| crate::light_copy::paints(roots, &b));
-                                        let p = crate::light_copy::paint_of(list, n);
-                                        self.own.insert(n.clone(), (b, p));
-                                    } None => { self.own.remove(n); } }
-                            }
-                            if let Some(b) = self.own.get_mut(n) {
-                                let list = self.paints.entry(b.0.clone()).or_insert_with(|| crate::light_copy::paints(roots, &b.0));
-                                paint_box(ui, ("ambience line paint", n), list, b);
-                            }
+                            let own = self.own.get(n).is_some_and(|b| !b.is_empty());
+                            if !own {
+                                ui.label(RichText::new(tr("the buses chosen above", "the buses chosen above")).small().color(pal().text_dim));
+                                if ui.button(tr("Its own…", "Its own…")).on_hover_text(tr("This line with buses of its own: one or several, mixed", "This line with buses of its own: one or several, mixed")).clicked() { start = Some(n.clone()) }
+                            } else if ui.button(tr("The ones above", "The ones above")).clicked() { start = Some(String::new()); self.own.remove(n); }
                         } else {
                             ui.label(RichText::new(company).small().color(pal().text_dim));
                         }
-                        if has.contains(&n.to_lowercase()) { ui.label(RichText::new(tr("on the map already", "on the map already")).small().color(pal().warn)); }
+                        if has.contains(&n.to_lowercase()) { ui.label(RichText::new(tr("on the map already", "on the map already")).small().color(pal().warn)).on_hover_text(tr("Its track and its times stay as they are: only its buses are changed", "Its track and its times stay as they are: only its buses are changed")); }
                     });
+                    if self.chosen.contains(n) && let Some(own) = self.own.get_mut(n).filter(|b| !b.is_empty()) {
+                        let mut kit = Kit { fleet, find: &mut self.find_bus, paints: &mut self.paints, roots };
+                        ui.indent(("ambience own", n), |ui| bus_list(ui, ("ambience of", n), own, &mut kit, Some(n), 1));
+                    }
                 }
             });
+            if let Some(n) = start.filter(|n| !n.is_empty()) { let b = self.buses_of(&n); self.own.insert(n, b); }
             ui.add_space(6.0);
             let mut stops = !self.no_stops;
             if check(ui, &mut stops, tr("Put the stops the map lacks", "Put the stops the map lacks")).changed() { self.no_stops = !stops }
@@ -189,7 +229,7 @@ impl AmbienceUi {
                 ui.add(egui::DragValue::new(&mut self.every).range(2.0..=120.0).suffix(" min"));
             });
             ui.add_space(4.0);
-            let ready = !self.chosen.is_empty() && self.chosen.iter().all(|n| self.own.contains_key(n) || self.bus.is_some());
+            let ready = !self.chosen.is_empty() && !self.buses.is_empty();
             if self.making.is_some() {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -203,7 +243,8 @@ impl AmbienceUi {
             }
             if let Some(e) = &self.error { ui.colored_label(pal().error, e); }
             if let Some(m) = &self.made {
-                ui.colored_label(if m.ways > 0 { pal().ok } else { pal().error }, format!("{} {}   {} {}   {} {}", tr("Lines:", "Линии:"), m.lines.len(), tr("ways:", "ways:"), m.ways, tr("stops put:", "stops put:"), m.stops));
+                if !m.changed.is_empty() { ui.colored_label(pal().ok, format!("{} {}", tr("Lines that were there, with their buses changed:", "Lines that were there, with their buses changed:"), m.changed.join(", "))); }
+                if m.ways > 0 || m.changed.is_empty() { ui.colored_label(if m.ways > 0 { pal().ok } else { pal().error }, format!("{} {}   {} {}   {} {}", tr("Lines:", "Линии:"), m.lines.len(), tr("ways:", "ways:"), m.ways, tr("stops put:", "stops put:"), m.stops)); }
                 if !m.not.is_empty() {
                     egui::CollapsingHeader::new(format!("{} {}", tr("Not put:", "Not put:"), m.not.len())).show(ui, |ui| for (n, why) in &m.not { ui.label(RichText::new(format!("{n}: {why}")).small()); });
                 }
@@ -211,7 +252,7 @@ impl AmbienceUi {
         });
         self.open = open;
         if go && let Some(roots) = roots.cloned() {
-            let want: BTreeSet<Bus> = self.chosen.iter().filter_map(|n| self.bus_of(n)).collect();
+            let want: BTreeSet<Bus> = self.chosen.iter().flat_map(|n| self.buses_of(n)).collect();
             let whole = self.whole;
             let (tx, rx) = std::sync::mpsc::channel();
             (self.making, self.made, self.error) = (Some(rx), None, None);
@@ -240,9 +281,10 @@ impl AmbienceUi {
             if let (Some(a), Some(g), Some((_, lines))) = (assets, georef.as_ref(), self.here.as_ref()) {
                 let mut ask = Ask { ways: Vec::new(), bus: BTreeMap::new(), stops: !self.no_stops, every: self.every };
                 for n in &self.chosen {
-                    let Some(f) = self.bus_of(n).and_then(|b| of.get(&b)) else { continue };
-                    ask.bus.insert(n.clone(), f.clone());
-                    ask.ways.extend(lines.get(n).into_iter().flat_map(|l| l.1.iter().copied()));
+                    let f: Vec<(String, String)> = self.buses_of(n).iter().filter_map(|b| of.get(b).cloned()).collect();
+                    if f.is_empty() { continue }
+                    ask.bus.insert(n.clone(), f);
+                    ask.ways.extend(lines.get(n).into_iter().flat_map(|l| l.1.iter().cloned()));
                 }
                 if !ask.ways.is_empty() { self.made = Some(ambience::put(ed, a, g, &ask)) }
             }
@@ -265,11 +307,11 @@ mod tests {
         let roots = Roots { omsi: d.clone(), content: d };
         let g = Georef::Local { at: DVec2::new(400.0, 400.0), lat: -34.6496, lon: -58.6204, rot: 0.0 };
         let item = |r: &str, n: &str| Item { rel: r.into(), name: n.into() };
-        let mut w = AmbienceUi { open: true, fleet: Some(vec![item("Vehicles\\A\\a.bus", "Ugarte Europeo IV OH1618"), item("Vehicles\\B\\b.bus", "Mercedes-Benz 1114")]), bus: Some(("Vehicles\\A\\a.bus".into(), None)), ..Default::default() };
+        let mut w = AmbienceUi { open: true, fleet: Some(vec![item("Vehicles\\A\\a.bus", "Ugarte Europeo IV OH1618"), item("Vehicles\\B\\b.bus", "Mercedes-Benz 1114")]), buses: vec![("Vehicles\\A\\a.bus".into(), None)], ..Default::default() };
         w.paints.insert("Vehicles\\A\\a.bus".into(), vec!["Línea 236".into()]);
         crate::editor::look_tests::look_ui(&format!("{out}/colectivos-ia.png"), 660, 620, |ctx| {
             w.window(ctx, &mut ed, None, Some(&roots), Some(g));
-            if w.chosen.is_empty() { w.chosen = w.here.iter().flat_map(|h| h.1.keys().take(3).cloned()).collect() }
+            if w.chosen.is_empty() { w.chosen = w.here.iter().flat_map(|h| h.1.keys().take(3).cloned()).collect(); if let Some(n) = w.chosen.iter().nth(1).cloned() { w.own.insert(n, vec![("Vehicles\\A\\a.bus".into(), Some(0)), ("Vehicles\\B\\b.bus".into(), None)]); } }
         });
     }
 }

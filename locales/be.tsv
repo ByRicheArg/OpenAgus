@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	Аб'ект, што стаіць на зямлі, ляжыць па-за сваім тайлам. Гульня яго не пакажа. Здвіньце яго ці пастаўце нанова.
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	У global.cfg пазначаны тайлы без файла. Гульня іх прапускае; яны застаюцца ў спісе, бо кропкі старту і раскладзы лічаць тайлы па месцы ў ім.
 A tile has no height file: its ground is flat. Saving writes one.	У тайла няма файла вышынь: зямля плоская. Захаванне запіша яго.
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	Праз прыпынкі гэтага рэйса не знойдзены шлях па дарогах, аўтобусы яго не праедуць. Адкрыйце яго ў Карта > Лініі і расклад, каб убачыць, дзе ён рвецца.
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	Праз прыпынкі гэтага рэйса не знойдзены шлях па дарогах, аўтобусы яго не праедуць. Адкрыйце яго ў Карта > Лініі і расклад, каб убачыць, дзе ён рвецца.
 A tour (a bus's day on the line) has no trips, so no bus runs it.	У абароту (дня аўтобуса на лініі) няма рэйсаў, па ім ніхто не паедзе.
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	Абарот не ўказвае дэпо або групу са спісу ШІ (або ўказвае неіснуючую): гульні няма чым яго абслужыць. Абярыце дэпо ў акне ліній або «Выправіць» прызначыць яму дэпо карты (а калі яго няма, дадасць дэпо з аўтобусамі MAN з OMSI 2).
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Вольны рух указвае групу, якой няма ў спісе ШІ: гэтыя машыны не з'явяцца. Дадайце групу ў Карта > Трафік і ШІ або «Выправіць» скапіюе яе з карт OMSI 2, калі яна там ёсць.
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	Вольны рух указвае групу, якой няма ў спісе ШІ: гэтыя машыны не з'явяцца. Дадайце групу ў Карта > Трафік і ШІ або «Выправіць» скапіюе яе з карт OMSI 2, калі яна там ёсць.
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	Прыпынак раскладу, на якім не спыняецца ніводзін рэйс. Нічога страшнага, проста ён пакуль не выкарыстоўваецца.
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	Храно-сцэнар прыбірае, змяняе тып або тэксты таго, чаго на карце больш няма (выдалена або змяніўся IDCode): гэта змяненне нічога не робіць. Адкрыйце Карта > Храно-сцэнары, уласцівасці сцэнара, і прыбярыце змяненне.
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	На тайле аб'ектаў значна болей, чым на тайлах стокавых карт (да 600): гульня можа падвісаць, загружаючы яго або гледзячы праз яго. Праредзьце занадта густы лес (пэндзаль раслін, «Прыбіраць») або саджайце радзей.
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	Аб'ект бярэ стан ([varparent]) ад аб'екта, якога больш няма на карце: святлафор не гарыць, табло пустое. Звяжыце яго з іншым у ўласцівасцях («Звязаныя аб'екты») або «Выправіць» прыбярэ сувязь.
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	Галоўка святлафора бярэ сігнал з праграмы скрыжавання ([varparent]); гэтая ні з чым не звязана, хоць такія ж звязаны, і ў гульні яна не гарыць. Вылучыце яе і звяжыце ва ўласцівасцях («Звязаныя аб'екты»).
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	Файл дэпо (.hof) дае аўтобусам канчатковыя, назвы прыпынкаў на табло і маршруты, якія ведае IBIS. Без яго паказальнікі пустыя, а IBIS не ведае ніводнай лініі. «Выправіць» створыць яго па лініях карты або дадасць у ўласны файл карты тое, чаго не хапае лініям (Карта > Файлы дэпо, каб паглядзець і змяніць).
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	Маршрут сігналу ўказвае сігнал або ўчасткі шляху, якіх больш няма на карце: сігнал можа так і не адкрыцца. Адкрыйце Карта > Маршруты сігналаў і вазьміце шляхі нанова або выдаліце маршрут.
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	Маршрут сігналу ўказвае сігнал або ўчасткі шляху, якіх больш няма на карце: сігнал можа так і не адкрыцца. Адкрыйце Карта > Маршруты сігналаў і вазьміце шляхі нанова або выдаліце маршрут.
 font	шрыфт
 used	выкарыстоўваецца
 in	у
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	Акно �
 Buses for the tours	Аўтобусы для абаротаў
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	Дэпо, з якога абароты бяруць аўтобусы (Абароты: «Дадаць дэпо» або «Трафік і ШІ»).
 Checked	Правобрана
-Map > Check map: what would go wrong in the game, most of it put right with one click.	Карта > Праверыць карту: што пойдзе не так у гульні; амаль усё выпраўляецца адной пстрычкай.
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	Карта > Праверыць карту: што пойдзе не так у гульні; амаль усё выпраўляецца адной пстрычкай.
 Saved	Захавана
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. Карты захоўваюцца ў тэчку кантэнту openOMSI.
 A test drive	Тэст-драйв
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	Паказваць гэта для новых карт
 The map has no depot file.	У карты няма файла дэпо.
 Make one from the lines	Стварыць па лініях
-The map has no trips yet (Map > Lines and timetable)	У карты яшчэ няма рэйсаў (Карта > Лініі і расклад)
+The map has no trips yet (Transit > Lines and timetable)	У карты яшчэ няма рэйсаў (Карта > Лініі і расклад)
 Empty one	Пусты
 New	Новы
 A new depot file from the map's lines	Новы файл дэпо па лініях карты
@@ -1994,7 +1994,7 @@ Copy to	Капіяваць у
 The same days a year later (feasts that move, like Easter, are to be set by hand)	Тыя ж дні годам пазней (пераходныя, як Вялікдзень, паправіце ўручную)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	У карты няма дэпо (ailists.cfg): па абаротах ездзіце толькі вы, аўтобусаў ШІ не будзе.
 Add a depot with OMSI 2's MAN buses	Дадаць дэпо з аўтобусамі MAN з OMSI 2
-Its buses run the tours (Map > Traffic and AI shows it)	Яго аўтобусы ездзяць па абаротах (Карта > Трафік і ШІ)
+Its buses run the tours (Transit > Traffic and AI shows it)	Яго аўтобусы ездзяць па абаротах (Карта > Трафік і ШІ)
 Tour	Абарот
 New tour	Новы абарот
 Pick a tour to see its departures.	Абярыце абарот, каб убачыць адпраўленні.
@@ -5529,7 +5529,7 @@ not installed, in	не ўсталявана, у
 Car parks openOMSI's cars cannot use	Паркоўкі, якімі машыны openOMSI не карыстаюцца
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	Машыны openOMSI заязджаюць на месца і выязджаюць з яго, толькі калі яно ляжыць за 1,2–4,2 м справа ад бліжэйшай паласы (злева пры левабаковым руху), глядзіць па ходзе паласы (да 12°), не бліжэй за 8 м ад пачатку паласы і 4 м ад яе канца, а палоса адкрытая для машын. Кожны ўчастак дарогі — асобная палоса, таму месца ля стыку двух участкаў стаіць ля канца паласы: пасуньце яго на некалькі метраў. Машына на паласе замінае руху. Месца без паласы побач трымае машыну заўсёды, што нармальна для стаянкі ўбаку ад вуліцы. «Выправіць» разверне месца па ходзе руху або паставіць яго да бардзюра.
 Parking lists	Спісы паркоўкі
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Паркоўка бярэ машыну са спіса паркоўкі карты (parklist_p.txt або parklist_p_n.txt для паркоўкі з першым радком n). Без спіса або з пустым спісам паркоўкі застаюцца пустымі; машына са спіса, якая не ўсталявана, прапускаецца. Змяніце спіс у Карта > Трафік і ШІ або «Выправіць» скапіюе спіс карт OMSI 2 (усталяваныя машыны).
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	Паркоўка бярэ машыну са спіса паркоўкі карты (parklist_p.txt або parklist_p_n.txt для паркоўкі з першым радком n). Без спіса або з пустым спісам паркоўкі застаюцца пустымі; машына са спіса, якая не ўсталявана, прапускаецца. Змяніце спіс у Карта > Трафік і ШІ або «Выправіць» скапіюе спіс карт OMSI 2 (усталяваныя машыны).
 Parking list from OMSI 2's maps	Спіс паркоўкі з карт OMSI 2
 Contour lines	Гарызанталі
 Show contour lines	Паказваць гарызанталі

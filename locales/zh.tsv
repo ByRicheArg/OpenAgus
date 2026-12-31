@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	地面上的物体位于其所属图块之外。游戏不会显示它。请稍微移动它或重新放置。
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg 列出了没有文件的图块。游戏会忽略它们；它们仍保留在列表中，因为起点和时刻表按图块在列表中的位置计数。
 A tile has no height file: its ground is flat. Saving writes one.	图块没有高度文件：其地面是平的。保存时会写入一个。
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	沿道路未找到经过此班次各站的路径，因此巴士无法行驶。在 地图 > 线路与时刻表 中打开它，查看在哪里断开。
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	沿道路未找到经过此班次各站的路径，因此巴士无法行驶。在 地图 > 线路与时刻表 中打开它，查看在哪里断开。
 A tour (a bus's day on the line) has no trips, so no bus runs it.	某个车次（巴士在线路上的一天）没有班次，因此没有巴士运行。
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	某个车次未指定车场或 AI 列表中的组（或指定的不存在）：游戏没有可派出的车辆。请在线路窗口中为其选择车场，或使用“修复”为其指定地图的车场（地图没有时，会添加 OMSI 2 的 MAN 巴士）。
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	非时刻表交通指定了 AI 列表中没有的组：这些车永远不会出现。请在 地图 > 交通与 AI 中添加该组，或使用“修复”从 OMSI 2 自带地图复制（若其中有）。
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	非时刻表交通指定了 AI 列表中没有的组：这些车永远不会出现。请在 地图 > 交通与 AI 中添加该组，或使用“修复”从 OMSI 2 自带地图复制（若其中有）。
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	时刻表中的一个站点没有班次停靠。没有问题，只是尚未使用。
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	某个时序场景删除、改类型或改名的内容已不在地图上（已被删除或其 IDCode 已改变）：该变更不起作用。请打开 地图 > 时序场景，进入场景属性并移除该变更。
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	某个图块上的物体数量远多于原版地图的图块（最多约 600）：游戏在加载或远眺它时可能卡顿。请疏减过密的树林（植物画笔、“清除”），或种植时拉开间距。
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	某个物体的状态（[varparent]）来自地图上已不存在的物体：信号灯不亮，显示屏空白。请在其属性（关联物体）中链接到另一个，或使用“修复”清除该链接。
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	红绿灯的信号灯头从路口的程序（[varparent]）获取灯光；这个没有链接任何路口，而同类的都有，因此它在游戏中不亮。请选中它并在其属性（关联物体）中链接。
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	车场文件（.hof）为巴士提供终点站、显示屏上的站名以及 IBIS 所知的路线。没有它，指示牌为空，IBIS 不认识任何线路。“修复”会根据地图线路生成，或将线路所需内容添加到地图自己的文件中（在 地图 > 车场文件 中查看和更改）。
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	某条信号路线引用了地图上已不存在的信号或轨道段：该信号可能永远无法放行。请打开 地图 > 信号路线 重新选取轨道，或删除该路线。
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	某条信号路线引用了地图上已不存在的信号或轨道段：该信号可能永远无法放行。请打开 地图 > 信号路线 重新选取轨道，或删除该路线。
 font	字体
 used	使用于
 in	在
@@ -1400,7 +1400,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	线路窗�
 Buses for the tours	用于车次的巴士
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	车次从中获取巴士的车场（车次：“添加车场”，或“交通与 AI”）。
 Checked	已检查
-Map > Check map: what would go wrong in the game, most of it put right with one click.	地图 > 检查地图：游戏中会出什么问题，大多数一键即可修复。
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	地图 > 检查地图：游戏中会出什么问题，大多数一键即可修复。
 Saved	已保存
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S。地图保存在 openOMSI 的内容文件夹中。
 A test drive	试驾
@@ -1412,7 +1412,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	为新地图显示此内容
 The map has no depot file.	地图没有车场文件。
 Make one from the lines	根据线路创建
-The map has no trips yet (Map > Lines and timetable)	地图还没有班次（地图 > 线路与时刻表）
+The map has no trips yet (Transit > Lines and timetable)	地图还没有班次（地图 > 线路与时刻表）
 Empty one	空的
 New	新建
 A new depot file from the map's lines	根据地图线路创建新的车场文件
@@ -1999,7 +1999,7 @@ Copy to	复制到
 The same days a year later (feasts that move, like Easter, are to be set by hand)	一年后的同样日期（复活节等浮动节日需手动设置）
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	地图没有车场 (ailists.cfg)：这些车次只有您自己驾驶，没有 AI 巴士。
 Add a depot with OMSI 2's MAN buses	添加带 OMSI 2 MAN 巴士的车场
-Its buses run the tours (Map > Traffic and AI shows it)	其巴士跑这些车次（地图 > 交通与 AI 中可查看）
+Its buses run the tours (Transit > Traffic and AI shows it)	其巴士跑这些车次（地图 > 交通与 AI 中可查看）
 Tour	班次
 New tour	新建车次
 Pick a tour to see its departures.	请选择一个车次以查看其发车。
@@ -5525,7 +5525,7 @@ not installed, in	未安装，位于
 Car parks openOMSI's cars cannot use	openOMSI 车辆无法使用的停车位
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	只有当车位位于最近车道右侧 1.2 至 4.2 米（靠左行驶时为左侧）、朝向车道行进方向（12° 以内）、距车道起点至少 8 米且距终点至少 4 米、并且车道对车辆开放时，openOMSI 的车辆才会停进车位并再驶出。每段道路都是独立的车道，所以两段道路接缝旁的车位就在车道尽头：把它挪动几米。停在车道上的车会挡住交通。旁边没有车道的车位会一直留着车，这对远离街道的停车场来说没问题。“修复”会把车位转向车流方向，或移到路缘边。
 Parking lists	停车列表
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	停车位从地图的停车列表中取车（parklist_p.txt；第一个字符串为 n 的停车位用 parklist_p_n.txt）。没有列表或列表为空时，停车位保持空置；列表中未安装的车辆会被略过。在 地图 > 交通与 AI 中编辑列表，或用“修复”复制 OMSI 2 自带地图的列表（已安装的车辆）。
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	停车位从地图的停车列表中取车（parklist_p.txt；第一个字符串为 n 的停车位用 parklist_p_n.txt）。没有列表或列表为空时，停车位保持空置；列表中未安装的车辆会被略过。在 地图 > 交通与 AI 中编辑列表，或用“修复”复制 OMSI 2 自带地图的列表（已安装的车辆）。
 Parking list from OMSI 2's maps	来自 OMSI 2 地图的停车列表
 Contour lines	等高线
 Show contour lines	显示等高线

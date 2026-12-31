@@ -165,10 +165,10 @@ The counter for new IDCodes is below codes already used, so new objects would ge
 An object standing on the ground lies outside its own tile. The game does not show it. Move it a little or put it again.	지면 위의 오브젝트가 자신의 타일 밖에 있습니다. 게임에 표시되지 않습니다. 조금 옮기거나 다시 놓으세요.
 global.cfg lists tiles whose file is not there. The game leaves them out; they stay listed, as start points and timetables count tiles by their place in the list.	global.cfg에 파일이 없는 타일이 있습니다. 게임은 이를 건너뛰며, 시작점과 시간표가 목록 순서로 타일을 세므로 목록에는 남겨 둡니다.
 A tile has no height file: its ground is flat. Saving writes one.	타일에 높이 파일이 없어 지면이 평평합니다. 저장하면 하나 만들어집니다.
-No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Map > Lines and timetable to see where it breaks.	이 운행의 정류장을 지나는 도로 경로를 찾지 못해 버스가 갈 수 없습니다. 맵 > 노선 및 시간표에서 열어 어디서 끊기는지 확인하세요.
+No way along the roads was found through this trip's stops, so buses cannot drive it. Open it in Transit > Lines and timetable to see where it breaks.	이 운행의 정류장을 지나는 도로 경로를 찾지 못해 버스가 갈 수 없습니다. 맵 > 노선 및 시간표에서 열어 어디서 끊기는지 확인하세요.
 A tour (a bus's day on the line) has no trips, so no bus runs it.	운행 순번(한 버스의 하루 노선 근무)에 운행이 없어 어떤 버스도 다니지 않습니다.
 A tour names no depot or group of the AI lists (or one that is not there): the game has no vehicle to send on it. Choose a depot for it in the Lines window, or "Fix" gives it the map's depot (one of OMSI 2's MAN buses added where the map has none).	운행 순번에 차고지나 AI 목록의 그룹이 지정되지 않았거나(또는 없는 것입니다) 투입할 차량이 없습니다. 노선 창에서 차고지를 선택하거나 "수정"으로 맵의 차고지를 지정하세요(맵에 없으면 OMSI 2의 MAN 버스가 있는 차고지를 추가합니다).
-The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Map > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	비정기 트래픽이 AI 목록에 없는 그룹을 지정합니다. 그 차량은 나타나지 않습니다. 맵 > 트래픽 및 AI에서 그룹을 추가하거나 "수정"으로 OMSI 2 자체 맵에서 있는 대로 복사하세요.
+The unscheduled traffic names a group that the AI lists do not have: those cars never appear. Add the group in Transit > Traffic and AI, or "Fix" copies it from OMSI 2's own maps where they have it.	비정기 트래픽이 AI 목록에 없는 그룹을 지정합니다. 그 차량은 나타나지 않습니다. 맵 > 트래픽 및 AI에서 그룹을 추가하거나 "수정"으로 OMSI 2 자체 맵에서 있는 대로 복사하세요.
 A stop of the timetable that no trip calls at. Nothing is wrong, it is only not used yet.	어떤 운행도 서지 않는 시간표 정류장입니다. 문제는 없으며 아직 쓰이지 않을 뿐입니다.
 A chrono scenario takes away, retypes or relabels something that is no longer on the map (it was deleted or its IDCode changed): that change does nothing. Open Map > Chrono scenarios, the scenario's properties, and take the change out.	크로노 시나리오가 맵에 더는 없는 대상(삭제되었거나 IDCode가 바뀜)을 제거, 유형 변경 또는 이름 변경합니다. 이 변경은 아무 효과가 없습니다. 맵 > 크로노 시나리오의 시나리오 속성에서 변경을 지우세요.
 A tile holds far more objects than the stock maps' tiles (up to some 600): the game may stutter when it loads it or looks across it. Thin out a wood planted too densely (Plant brush, Clear) or plant it with more space between the trees.	타일의 오브젝트가 기본 맵 타일(최대 600개 정도)보다 훨씬 많습니다. 불러오거나 가로질러 볼 때 게임이 끊길 수 있습니다. 너무 빽빽한 숲은 솎아 내거나(식물 브러시, 지우기) 나무 간격을 넓혀 심으세요.
@@ -176,7 +176,7 @@ Street lamps stand on a tile the game does not light from its lamps ([variable_t
 An object takes its state ([varparent]) from an object no longer on the map: a signal head stays dark, a display blank. Link it to another in its properties (Linked objects), or "Fix" forgets the link.	오브젝트가 맵에 더는 없는 오브젝트로부터 상태([varparent])를 받습니다. 신호등은 꺼진 채, 표시판은 빈 채로 남습니다. 속성(연결된 오브젝트)에서 다른 것과 연결하거나 "수정"으로 연결을 지우세요.
 A traffic light's signal head takes its light from a crossing's program ([varparent]); this one is linked to none while others like it are, so it stays dark in the game. Select it and link it in its properties (Linked objects).	신호등 헤드는 교차로 프로그램([varparent])에서 신호를 받습니다. 이것은 연결된 곳이 없는데 같은 종류는 연결되어 있어 게임에서 꺼진 채로 있습니다. 선택해서 속성(연결된 오브젝트)에서 연결하세요.
 A depot file (.hof) gives the buses their destinations, the stop names on their displays and the routes their IBIS knows. Without one the signs stay empty and the IBIS knows no line. "Fix" makes it from the map's lines, or adds what the lines need to the map's own (Map > Depot files to see and change it).	차고지 파일(.hof)은 버스에 행선지, 표시판의 정류장 이름, IBIS가 아는 경로를 제공합니다. 없으면 행선지 표시가 비고 IBIS가 어떤 노선도 모릅니다. "수정"은 맵의 노선으로 만들거나 노선에 필요한 것을 맵 자체 파일에 추가합니다(맵 > 차고지 파일에서 확인 및 변경).
-A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Map > Signal routes and take the track again, or delete the route.	신호 경로가 맵에 더는 없는 신호나 선로 구간을 지정합니다. 신호가 열리지 않을 수 있습니다. 맵 > 신호 경로에서 선로를 다시 선택하거나 경로를 삭제하세요.
+A signal route names a signal or track pieces no longer on the map: the signal may never clear. Open Transit > Signal routes and take the track again, or delete the route.	신호 경로가 맵에 더는 없는 신호나 선로 구간을 지정합니다. 신호가 열리지 않을 수 있습니다. 맵 > 신호 경로에서 선로를 다시 선택하거나 경로를 삭제하세요.
 font	글꼴
 used	사용 중
 in	위치:
@@ -1395,7 +1395,7 @@ Lines window > Tours and times: New tour, then Fill from … to … .	노선 창
 Buses for the tours	운행 순번용 버스
 A depot the tours take their buses from (Tours: Add a depot, or Traffic and AI).	운행 순번이 버스를 가져오는 차고지(운행 순번: "차고지 추가" 또는 트래픽 및 AI).
 Checked	검사함
-Map > Check map: what would go wrong in the game, most of it put right with one click.	맵 > 맵 검사: 게임에서 잘못될 수 있는 것을 알려 주며 대부분 클릭 한 번으로 고칠 수 있습니다.
+Try it > Check map: what would go wrong in the game, most of it put right with one click.	맵 > 맵 검사: 게임에서 잘못될 수 있는 것을 알려 주며 대부분 클릭 한 번으로 고칠 수 있습니다.
 Saved	저장됨
 Ctrl+S. Maps are saved into openOMSI's content folder.	Ctrl+S. 맵은 openOMSI의 콘텐츠 폴더에 저장됩니다.
 A test drive	시험 주행
@@ -1407,7 +1407,7 @@ A real place? Put the map on the Earth (Map > Satellite and terrain), then Map >
 Show this for new maps	새 맵에서 이것 표시
 The map has no depot file.	맵에 차고지 파일이 없습니다.
 Make one from the lines	노선으로 만들기
-The map has no trips yet (Map > Lines and timetable)	맵에 아직 운행이 없습니다(맵 > 노선 및 시간표)
+The map has no trips yet (Transit > Lines and timetable)	맵에 아직 운행이 없습니다(맵 > 노선 및 시간표)
 Empty one	빈 파일
 New	새로 만들기
 A new depot file from the map's lines	맵의 노선으로 새 차고지 파일
@@ -1994,7 +1994,7 @@ Copy to	복사 대상
 The same days a year later (feasts that move, like Easter, are to be set by hand)	1년 뒤 같은 날(부활절처럼 해마다 바뀌는 날은 직접 설정)
 The map has no depot (ailists.cfg): only you drive these tours, no AI buses.	맵에 차고지(ailists.cfg)가 없습니다. 이 운행 순번은 플레이어만 운전하며 AI 버스는 없습니다.
 Add a depot with OMSI 2's MAN buses	OMSI 2의 MAN 버스가 있는 차고지 추가
-Its buses run the tours (Map > Traffic and AI shows it)	이 차고지의 버스가 운행 순번을 운행합니다(맵 > 트래픽 및 AI에서 확인)
+Its buses run the tours (Transit > Traffic and AI shows it)	이 차고지의 버스가 운행 순번을 운행합니다(맵 > 트래픽 및 AI에서 확인)
 Tour	운행 순번
 New tour	새 운행 순번
 Pick a tour to see its departures.	운행 순번을 고르면 출발 시간이 표시됩니다.
@@ -5529,7 +5529,7 @@ not installed, in	설치되지 않음, 위치:
 Car parks openOMSI's cars cannot use	openOMSI 차량이 쓰지 못하는 주차 공간
 openOMSI's cars park in a space and pull out of it again only when it lies 1.2 to 4.2 m right of the nearest lane (left where traffic keeps left), faces the way the lane goes (within 12°), lies at least 8 m after the lane's start and 4 m before its end, and the lane is open to cars. Each road piece is a lane of its own, so a space by the joint of two pieces is at a lane's end: move it a few metres along. A car in the lane stands in the traffic's way. A space with no lane beside it keeps its car for good, which is fine in a car park off the street. "Fix" turns a space to face the traffic, or moves it to the kerb.	openOMSI 차량은 공간이 가장 가까운 차선의 오른쪽 1.2~4.2 m(좌측 통행에서는 왼쪽)에 있고, 차선이 가는 방향을 향하며(12° 이내), 차선 시작에서 8 m 이상 뒤, 끝에서 4 m 이상 앞에 있고, 차선이 차량에 열려 있을 때만 그 공간에 주차하고 다시 나옵니다. 도로 조각마다 별도의 차선이므로 두 조각의 이음매 옆 공간은 차선 끝에 있습니다: 몇 미터 옮기세요. 차선 위의 차는 교통을 막습니다. 옆에 차선이 없는 공간은 차를 영원히 그대로 두는데, 길에서 떨어진 주차장이라면 괜찮습니다. "수정"은 공간을 교통 방향으로 돌리거나 연석으로 옮깁니다.
 Parking lists	주차 목록
-A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Map > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	주차 공간은 지도의 주차 목록(parklist_p.txt, 또는 첫 문자열이 n인 주차 공간은 parklist_p_n.txt)에서 차를 가져옵니다. 목록이 없거나 비어 있으면 주차 공간은 비어 있습니다. 목록에 있지만 설치되지 않은 차는 빠집니다. 목록은 지도 > 트래픽 및 AI에서 편집하거나, "수정"으로 OMSI 2 기본 지도의 목록(설치된 차량)을 복사합니다.
+A car park takes a car from the map's parking list (parklist_p.txt, or parklist_p_n.txt for a car park whose first string is n). Without the list, or with an empty one, the car parks stay empty; a car the list names that is not installed is left out. Edit the list in Transit > Traffic and AI, or "Fix" copies the list of OMSI 2's own maps (the cars that are installed).	주차 공간은 지도의 주차 목록(parklist_p.txt, 또는 첫 문자열이 n인 주차 공간은 parklist_p_n.txt)에서 차를 가져옵니다. 목록이 없거나 비어 있으면 주차 공간은 비어 있습니다. 목록에 있지만 설치되지 않은 차는 빠집니다. 목록은 지도 > 트래픽 및 AI에서 편집하거나, "수정"으로 OMSI 2 기본 지도의 목록(설치된 차량)을 복사합니다.
 Parking list from OMSI 2's maps	OMSI 2 지도의 주차 목록
 Contour lines	등고선
 Show contour lines	등고선 표시

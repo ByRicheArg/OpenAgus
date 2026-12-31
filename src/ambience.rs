@@ -3,11 +3,13 @@
 //! light copy of a bus that is installed. One step to undo.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use glam::DVec2;
 
 use crate::assets::Assets;
 use crate::bus_routes::{known, Way};
+use crate::trace::Stop;
 use crate::editor::Editor;
 use crate::geo::Georef;
 use crate::i18n::tr;
@@ -19,10 +21,23 @@ use crate::timetable::route::{self, Problem};
 /// The least of a way that is worth a bus (m).
 const LEAST: f64 = 250.0;
 
+/// A way to put, with its stops.
+#[derive(Clone)]
+pub struct Real {
+    pub way: Arc<Way>,
+    pub stops: Arc<Vec<Stop>>,
+}
+
+impl Real {
+    pub fn known(w: &Way) -> Real {
+        Real { way: Arc::new(w.clone()), stops: Arc::new(w.stops.iter().map(|i| known().stops[*i as usize].clone()).collect()) }
+    }
+}
+
 pub struct Ask {
-    pub ways: Vec<&'static Way>,
-    /// Each line's bus: its file in the AI lists and the paint it goes in there.
-    pub bus: BTreeMap<String, (String, String)>,
+    pub ways: Vec<Real>,
+    /// Each line's buses: their files in the AI lists and the paint each goes in there.
+    pub bus: BTreeMap<String, Vec<(String, String)>>,
     /// The stops the map lacks are put.
     pub stops: bool,
     /// Every so many minutes, where the real departures are not known.
@@ -34,6 +49,8 @@ pub struct Made {
     pub lines: Vec<String>,
     pub ways: usize,
     pub stops: usize,
+    /// Lines the map had already: only their buses are others now.
+    pub changed: Vec<String>,
     /// The ways not put, and why.
     pub not: Vec<(String, String)>,
 }
@@ -86,7 +103,7 @@ fn by(line: &[DVec2], p: DVec2) -> Option<(f64, f64)> {
 
 /// The line's departures one way, as they are known: of the branch that goes where `w` goes.
 fn times(w: &Way, every: f32) -> (real::Way, bool) {
-    let all = real::of_line(&w.line);
+    let all = real::of_line(w.line.trim_end_matches(" GPS"));
     let score = |t: &Times, k: usize| real::alike(&t.ways[k].to, &w.to) as i32 * 2 + real::alike(&t.ways[k].from, &w.from) as i32 * 2 + (!w.branch.is_empty() && t.branch.eq_ignore_ascii_case(&w.branch)) as i32;
     let best = all.iter().flat_map(|t| (0..t.ways.len()).map(move |k| (*t, k))).filter(|(t, k)| t.ways[*k].days.iter().any(|d| !d.is_empty())).max_by_key(|(t, k)| score(t, *k));
     match best {
@@ -95,15 +112,34 @@ fn times(w: &Way, every: f32) -> (real::Way, bool) {
     }
 }
 
+/// A depot's buses: forty of them in all, some of each.
+fn fleet(buses: &[(String, String)]) -> Vec<omsi_map::ailists::AiTypGroup> {
+    let each = 40usize.div_ceil(buses.len().max(1));
+    buses.iter().enumerate().map(|(i, (file, paint))| omsi_map::ailists::AiTypGroup { file: file.clone(), entries: (1..=each).map(|n| omsi_map::DepotEntry { number: (i * each + n).to_string(), paint: paint.clone(), ..Default::default() }).collect() }).collect()
+}
+
 /// Put them on the map.
 pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made {
     let mut made = Made::default();
     if ed.doc.is_none() { return made }
     let mark = ed.history.mark();
     let roots = assets.roots();
+    // the lines put before keep their track and their times: other buses for them
+    let had: BTreeMap<String, String> = ask.bus.keys().map(|n| (n.clone(), format!("IA {n}"))).filter(|(_, d)| ed.doc.as_ref().is_some_and(|doc| doc.traffic.groups.iter().any(|g| g.is_depot && g.name.eq_ignore_ascii_case(d)))).collect();
+    if !had.is_empty() && let Some(doc) = ed.doc.as_mut() {
+        let before = crate::history::Snapshot { traffic: Some(doc.traffic.clone()), ..Default::default() };
+        for (n, d) in &had {
+            if let Some(g) = doc.traffic.groups.iter_mut().find(|g| g.name.eq_ignore_ascii_case(d)) { g.typgroups = fleet(&ask.bus[n]) }
+            made.changed.push(n.clone());
+        }
+        doc.traffic.touch(crate::traffic::File::AiLists);
+        ed.history.push_snapshot(tr("Buses of the AI", "Buses of the AI"), before);
+    }
     // the part of each on the map, and its stops there
-    let mut ways: Vec<(&'static Way, f64, f64, Vec<DVec2>, Vec<(DVec2, String)>)> = Vec::new();
-    for w in &ask.ways {
+    let mut ways: Vec<(&Way, f64, f64, Vec<DVec2>, Vec<(DVec2, String)>)> = Vec::new();
+    for Real { way: w, stops } in &ask.ways {
+        let w: &Way = w;
+        if had.contains_key(&name(w)) { continue }
         let doc = ed.doc.as_ref().unwrap();
         let line: Vec<DVec2> = w.path.iter().map(|p| g.world(p.0, p.1)).collect();
         let whole: f64 = line.windows(2).map(|x| (x[1] - x[0]).length()).sum();
@@ -112,8 +148,12 @@ pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made 
             made.not.push((w.name(), tr("hardly any of it is on the map", "hardly any of it is on the map").into()));
             continue;
         };
-        let stops: Vec<(DVec2, String)> = w.stops.iter().map(|i| &known().stops[*i as usize]).map(|s| (g.world(s.at.0, s.at.1), s.name.clone())).filter(|(p, _)| on(*p) && by(&part, *p).is_some() && part.iter().any(|q| (*q - *p).length() < 45.0)).collect();
+        let stops: Vec<(DVec2, String)> = stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone())).filter(|(p, _)| on(*p) && by(&part, *p).is_some() && part.iter().any(|q| (*q - *p).length() < 45.0)).collect();
         ways.push((w, from, whole, part, stops));
+    }
+    if ways.is_empty() {
+        ed.history.merge_since(mark, tr("Buses of the AI", "Buses of the AI"));
+        return made;
     }
     if ask.stops {
         for (_, _, _, part, stops) in &ways {
@@ -196,10 +236,10 @@ pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made 
         made.ways += 1;
         if !made.lines.contains(&line) { made.lines.push(line.clone()) }
         // the depot its buses come from
-        if !doc.traffic.groups.iter().any(|x| x.name.eq_ignore_ascii_case(&depot)) && let Some((bus, paint)) = ask.bus.get(&title) {
+        if !doc.traffic.groups.iter().any(|x| x.name.eq_ignore_ascii_case(&depot)) && let Some(buses) = ask.bus.get(&title) {
             let hof = doc.traffic.depots().find_map(|d| d.hof.clone()).unwrap_or_else(|| "Grundorf".into());
-            let mut d = crate::traffic::depot(&depot, &hof, bus);
-            d.typgroups[0].entries = (1..=40).map(|n| omsi_map::DepotEntry { number: n.to_string(), paint: paint.clone(), ..Default::default() }).collect();
+            let mut d = crate::traffic::depot(&depot, &hof, "");
+            d.typgroups = fleet(buses);
             doc.traffic.groups.push(d);
             doc.traffic.touch(crate::traffic::File::AiLists);
         }
@@ -241,13 +281,21 @@ mod tests {
         let was = (ed.doc.as_ref().unwrap().timetable.lines.len(), crate::stops::all(ed.doc.as_ref().unwrap()).len());
         // (the bus that comes with the program, in the line's own paint)
         let bus = crate::ugarte::write(&a.roots().content, Some(5)).unwrap();
-        let made = put(&mut ed, &mut a, &g, &Ask { ways: vec![w], bus: [(name(w), (bus, String::new()))].into(), stops: true, every: 12.0 });
+        let made = put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), vec![(bus, String::new())])].into(), stops: true, every: 12.0 });
         println!("AMB {made:?}");
         assert_eq!(made.ways, 1, "{made:?}");
         let doc = ed.doc.as_ref().unwrap();
         let l = doc.timetable.lines.iter().find(|l| made.lines.contains(&l.name)).unwrap();
         assert!(!l.user_allowed && !l.tours.is_empty() && l.tours.iter().all(|t| t.ai_group.starts_with("IA ")));
         assert!(doc.traffic.groups.iter().any(|g| g.is_depot && g.name.starts_with("IA ")));
+        // (asked for again with two buses: its depot has both, and the line is not doubled)
+        let two: Vec<(String, String)> = [Some(5), Some(4)].map(|p| (crate::ugarte::write(&a.roots().content, p).unwrap(), String::new())).to_vec();
+        let n = doc.timetable.lines.len();
+        let again = put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), two)].into(), stops: true, every: 12.0 });
+        assert_eq!((again.ways, again.changed.len()), (0, 1), "{again:?}");
+        let doc = ed.doc.as_ref().unwrap();
+        let own = doc.traffic.groups.iter().find(|g| g.name.starts_with("IA ")).unwrap();
+        assert_eq!((doc.timetable.lines.len(), own.typgroups.len(), own.typgroups.iter().map(|t| t.entries.len()).sum::<usize>()), (n, 2, 40));
         // (it is driven)
         let roots = a.roots();
         let at = DVec2::new(150.0, 150.0).extend(0.0);
@@ -264,7 +312,7 @@ mod tests {
         }
         println!("AMB buses {most}, the furthest went {far:.0} m");
         assert!(most > 0 && far > 80.0);
-        assert!(r.vehicles().iter().all(|v| v.1.contains("UgarteIV_236")), "{:?}", r.vehicles());
+        assert!(r.vehicles().iter().all(|v| v.1.contains("UgarteIV_236") || v.1.contains("UgarteIV_166")), "{:?}", r.vehicles());
         if let Ok(out) = std::env::var("LOOK_OUT") {
             r.want = 14;
             for _ in 0..600 { r.tick(0.05, at); }

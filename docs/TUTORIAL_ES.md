@@ -43,7 +43,7 @@ Dentro del cruce hay carriles invisibles que unen una calle con la otra. Si falt
 
 - [ ] Dibuja una calle que cruce a otra y mira el color antes de hacer clic.
 - [ ] Selecciona el cruce y ponle semáforos, o cámbiale las sendas peatonales, en las propiedades de la derecha.
-- [ ] Abre Mapa > Revisar cruces: te lista los que quedaron mal y los arregla.
+- [ ] Abre Calles y edificios > Revisar cruces: te lista los que quedaron mal y los arregla.
 
 ### Mover y corregir
 
@@ -68,7 +68,7 @@ OpenStreetMap tiene errores. Después repasa la zona con la foto satelital: los 
 
 **Ahora tú**
 
-- [ ] Abre Mapa > Calles de una zona, marca unas cuadras y ármalas.
+- [ ] Abre Calles y edificios > Calles de una zona, marca unas cuadras y ármalas.
 - [ ] Revisa los cruces de esa zona.
 
 ## 2. Edificios
@@ -83,7 +83,7 @@ Hazlo cuando las calles estén listas. Si vuelves a armar la zona, lo que cambia
 
 **Ahora tú**
 
-- [ ] Abre Mapa > Edificios de una zona, marca una o dos manzanas y ármalas.
+- [ ] Abre Calles y edificios > Edificios de una zona, marca una o dos manzanas y ármalas.
 
 ### Tú eliges qué va en cada lugar
 
@@ -107,7 +107,7 @@ Lo que hace que se reconozca una esquina no es tanto: el cartel con los nombres,
 **Ahora tú**
 
 - [ ] Pon un objeto: un árbol, un banco, lo que quieras.
-- [ ] Abre Mapa > Carteles con tu texto y pon un cartel.
+- [ ] Abre Calles y edificios > Carteles con tu texto y pon un cartel.
 
 ## 3. Paradas, líneas y horarios
 
@@ -122,7 +122,7 @@ El nombre es el que usan el horario y las pantallas. Escríbelo como lo dice la 
 **Ahora tú**
 
 - [ ] Con Lógica de juego > Paradas, pon dos paradas en la misma calle, a unas cuadras una de otra, y ponles nombre.
-- [ ] Abre Mapa > Tracks GPS para calcar y mira el recorrido de una línea que conozcas.
+- [ ] Abre Calles y edificios > Tracks GPS para calcar y mira el recorrido de una línea que conozcas.
 
 ### De dónde se sale
 
@@ -165,7 +165,7 @@ Cada colectivo manejable le cuesta mucho a la computadora: el interior, los soni
 
 **Ahora tú**
 
-- [ ] Abre Mapa > Colectivos de la IA, elige una línea y ponla en el mapa.
+- [ ] Abre Transporte público > Colectivos de la IA, elige una línea y ponla en el mapa.
 
 ## 4. Revisar, probar y publicar
 
@@ -177,7 +177,7 @@ Hazlo antes de cada prueba. Lo rojo rompe algo; lo amarillo conviene mirarlo.
 
 **Ahora tú**
 
-- [ ] Pasa Mapa > Comprobar mapa y no dejes ningún error.
+- [ ] Pasa Probar > Comprobar mapa y no dejes ningún error.
 
 ### Probar la IA sin salir
 

@@ -91,3 +91,55 @@ fn a_street_across_a_split_leaves_it_whole() {
     }
     assert!(bad.is_empty(), "{} {bad:?}", bad.len());
 }
+
+/// The same places as OpenStreetMap has them, made by "Streets of a zone": no street is left
+/// short, over another or off its junction.
+#[test]
+fn a_split_from_the_map_is_made_whole() {
+    use openmapper_roadnet as rn;
+    let only = std::env::var("ONLY").unwrap_or_default();
+    let mut bad = Vec::new();
+    for angle in [20.0, 35.0, 60.0] {
+        for past in [-12.0, 0.0, 8.0, 18.0, 30.0, 45.0] {
+            for slant in [0.0, 25.0] {
+                let (name, net) = case(angle, past, slant, 0);
+                if !only.is_empty() && !only.split(',').any(|o| o == name) { continue }
+                let (at, c) = (DVec2::new(200.0, 150.0), DVec2::new(200.0 + past, 150.0));
+                let u = (net[3].1[1] - net[3].1[0]).normalize();
+                let mut lines: Vec<Vec<(i64, DVec2)>> = vec![vec![(1, net[0].1[0]), (2, at)], vec![(2, at), (3, net[1].1[1])], vec![(4, net[2].1[0]), (2, at)], vec![(5, net[3].1[0]), (6, net[3].1[1])]];
+                // (where the street crosses the others they share a node)
+                let mut n = 10;
+                for i in 0..3 {
+                    let (a, b) = (lines[i][0].1, lines[i][1].1);
+                    let d = b - a;
+                    let t = (c - a).perp_dot(u) / d.perp_dot(u);
+                    if t > 0.001 && t < 0.999 {
+                        lines[i].insert(1, (n, a + d * t));
+                        let l = lines[3].len() - 1;
+                        lines[3].insert(l, (n, a + d * t));
+                        n += 1;
+                    } else if past == 0.0 && i == 0 {
+                        lines[3].insert(1, (2, at));
+                    }
+                }
+                lines[3].sort_by(|a, b| (a.1 - c).dot(u).total_cmp(&(b.1 - c).dot(u)));
+                let tags: [&[(&str, &str)]; 4] = [&[("highway", "primary"), ("lanes", "4"), ("name", "Avenida Eva Peron")], &[("highway", "primary"), ("lanes", "2"), ("oneway", "yes"), ("name", "Uno")], &[("highway", "primary"), ("lanes", "2"), ("oneway", "yes"), ("name", "Dos")], &[("highway", "residential"), ("name", "Cruza")]];
+                let ways = lines.iter().zip(tags).enumerate().map(|(i, (l, t))| super::photo_street_tests::way(1 + i as i64, &l.iter().map(|p| p.0).collect::<Vec<_>>(), &l.iter().map(|p| (p.1.x, p.1.y)).collect::<Vec<_>>(), t)).collect();
+                let input = rn::Input { ways, clip: rn::geom::Bbox { min: DVec2::ZERO, max: DVec2::new(400., 300.) }, region: rn::Region::Argentina, ..Default::default() };
+                let d = rn::design(&input, &rn::Options { paths: false, props: false });
+                println!("MAP {name}: {} streets, {} junctions, {:?}", d.streets.len(), d.layout.junctions.len(), d.issues.iter().map(|i| (i.kind, i.at.round())).collect::<Vec<_>>());
+                use rn::check::IssueKind as K;
+                if d.issues.iter().any(|i| matches!(i.kind, K::BrokenAxis | K::OffArm | K::Overlap | K::JunctionsOverlap)) { bad.push(name.clone()) }
+                if let (Ok(out), false) = (std::env::var("LOOK_OUT"), only.is_empty()) {
+                    let (mut ed, mut a, dir, _) = super::photo_street_tests::built(&format!("splitmap{name}"), &input, true);
+                    super::aim_tests::ready(&mut ed, &mut a);
+                    ed.set_tool(Tool::Select);
+                    ed.select(None);
+                    super::look_tests::look(&mut ed, &mut a, &dir, &format!("{out}/split_m{name}.png"), DVec3::new(205.0, 150.0, 0.0), 110.0, 0.0, 80.0, 13.0);
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} {bad:?}", bad.len());
+}

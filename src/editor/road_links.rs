@@ -434,6 +434,7 @@ impl Editor {
                     n > 0 && (i == 0 || l.segs[i - 1].radius == 0.0) && bend_corner(l.segs[i].start, l.segs[i].heading, l.segs[i + n - 1].end(), l.segs[i + n - 1].end_heading()).is_some_and(|c| (c.0 - tip.0).length() < 2.5)
                 }));
                 if corner {
+                    log::debug!("the bend in junction {} opened at {:.1}", p.0, tip.0);
                     self.dissolve(assets, p.0);
                 } else if p.3.is_empty() && p.4 == 2 {
                     // (two roads of different widths, joined round a corner)
@@ -467,6 +468,10 @@ impl Editor {
                 // (one arc, or two that turn the same way: as `join_arms` lays them)
                 let Some((nk, n)) = doc.find_spline(s.next_id) else { continue };
                 let two = n.radius * s.radius > 0.0 && n.radius.abs() < 45.0 && n.prev_id == s.id && n.next_id != 0;
+                // (one that curves on into a junction is a ring's, no bend cut across a corner)
+                if !two && n.radius * s.radius > 0.0 && n.radius.abs() < 45.0 {
+                    continue;
+                }
                 let before = doc.find_spline(s.prev_id).filter(|p| p.1.next_id == s.id);
                 if before.is_some_and(|p| p.1.radius * s.radius > 0.0 && p.1.radius.abs() < 45.0) {
                     continue;
@@ -482,6 +487,7 @@ impl Editor {
         }
         let mut out = Vec::new();
         for (before, after, gone, a, b, corner) in found {
+            log::debug!("a bend opened at {corner:.1}: {gone:?}, {a:.1} and {b:.1} m");
             let ids: Vec<i64> = gone.iter().map(|g| g.1).collect();
             let side = |doc: &Document, id: i64| doc.find_spline(id).map(|(k, s)| (k, s.id, ids.contains(&s.next_id)));
             let (Some(x), Some(y)) = (side(doc, before), side(doc, after)) else { continue };

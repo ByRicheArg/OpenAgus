@@ -151,6 +151,7 @@ fn to_texalar(geo: &crate::geo::Georef, across: bool) -> Vec<Vec<DVec2>> {
 /// drawn up to it join it, those that were there are cut back to it, and buses get round.
 #[test]
 fn the_roundabout_of_texalar_takes_in_the_streets() {
+    if std::env::var("STEPS").is_ok() { super::split_tests::say() }
     use crate::landmarks;
     for across in [false, true] {
         let (mut ed, mut a, d, geo) = map_at(&format!("texalar{across}"), (-34.6927908, -58.6374374));

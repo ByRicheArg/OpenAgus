@@ -5,7 +5,7 @@ use super::median_tests::settle;
 use super::*;
 use openmapper_roadnet as rn;
 
-fn way(id: i64, nodes: &[i64], pts: &[(f64, f64)], tags: &[(&str, &str)]) -> rn::Way {
+pub(super) fn way(id: i64, nodes: &[i64], pts: &[(f64, f64)], tags: &[(&str, &str)]) -> rn::Way {
     rn::Way { id, nodes: nodes.to_vec(), pts: pts.iter().map(|p| DVec2::new(p.0, p.1)).collect(), tags: tags.iter().map(|t| (t.0.to_string(), t.1.to_string())).collect() }
 }
 

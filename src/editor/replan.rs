@@ -12,9 +12,12 @@ const SHARP: f64 = 30.0;
 /// Two junctions with less road than this between them are made one (m).
 const BETWEEN: f64 = 4.0;
 
-/// A junction already made takes this much more room than its roads' ends show (m): one laid
-/// closer to it would have to be folded into it, whatever its shape.
-const BESIDE: f64 = 5.0;
+/// How much more room than its roads' ends show a junction already made takes, whose roads end
+/// `wide` metres from it: one laid closer to a wide one (a split) would have to be folded into
+/// it, whatever its shape.
+fn beside(wide: f64) -> f64 {
+    if wide > 20.0 { 5.0 } else { 0.0 }
+}
 
 /// A road end to end: its pieces in order (and whether each runs the way of the whole), points
 /// along it.
@@ -773,11 +776,11 @@ impl Editor {
         let mut plates = self.plates_near(assets, &line, 14.0);
         // (an ordinary one further off, but not from where the new road meets another)
         for p in self.plates_near(assets, &line, 32.0) {
-            if p.3.is_empty() && !plates.iter().any(|q| q.0 == p.0) && meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN + BESIDE) {
+            if p.3.is_empty() && !plates.iter().any(|q| q.0 == p.0) && meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN + beside(p.2)) {
                 plates.push(p);
             }
         }
-        let beside = self.plate_beside;
+        let held_by = self.plate_beside;
         // (what each new meeting is among: meetings, and junctions with their roads)
         let mut spots: Vec<(DVec2, f64, usize, bool, Option<i64>)> = meets
             .iter()
@@ -790,7 +793,7 @@ impl Editor {
         spots.extend(corners.iter().map(|c| (*c, 10.0, 1, true, None)));
         for p in &plates {
             // (started from or run into away from its middle: made again with the road there)
-            if beside.contains(&Some(p.0)) {
+            if held_by.contains(&Some(p.0)) {
                 if self.had_lights(p.0) {
                     self.toast(tr("The junction lost its traffic lights: a road that joins it beside its middle makes it one of several places", "Перекрёсток остался без светофоров: дорога, примыкающая сбоку от середины, превращает его в несколько мест сразу"));
                 }
@@ -808,10 +811,10 @@ impl Editor {
                     }
                 }
                 spots.push((p.1, p.2, 9, true, Some(p.0)));
-            } else if hit || meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN + BESIDE) {
+            } else if hit || meets.iter().any(|m| (m.p - p.1).length() < m.need + p.2 + BETWEEN + beside(p.2)) {
                 // (run right across it: its roads were cut back, so no meeting is seen there)
                 let across = self.plate_ends(assets, p.0).iter().any(|e| !crate::junction::crossings(&line, &[(p.1, 0.0), (*e, (*e - p.1).length())]).is_empty());
-                spots.push((p.1, p.2 + BESIDE, if p.4 > 4 { 2 } else { 1 }, across, Some(p.0)));
+                spots.push((p.1, p.2 + beside(p.2), if p.4 > 4 { 2 } else { 1 }, across, Some(p.0)));
             }
         }
         log::debug!("meetings of the new road, and junctions by it: {spots:.1?}; near it {:?}", plates.iter().map(|p| (p.0, p.1, p.2, p.3.len(), p.4)).collect::<Vec<_>>());

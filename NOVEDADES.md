@@ -4,6 +4,24 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.26 - 2027-01-01
+
+### Trenes nuevos: San Martín, Belgrano Norte, Mitre y Roca
+- **San Martín**: locomotora SDD7 o la GT22 A924, con coches Puzhen.
+- **Belgrano Norte**: locomotora G22 de Ferrovías con sus coches rojos, y vía métrica.
+- **Mitre, Roca y Sarmiento**: trenes eléctricos CSR. El del Roca lleva pantógrafo.
+- Están en la misma ventana de trenes que los Toshiba, con vías nuevas sin tercer riel. Elegís cuántos coches llevan.
+- Los eléctricos usan los sonidos del Toshiba. Los diésel llevan un motor de locomotora que acelera con el tren, grabado por Ron Furto (de libre distribución).
+- Son modelos propios, dibujados mirando fotos: las medidas son aproximadas. Si ves algo que no es como en la realidad, avisá.
+
+### Pozos y parches en la calle
+- En la pestaña «Lomos y garajes», junto a los lomos de burro, están «Pozos» y «Parches de asfalto». Hacés clic en la calle y aparecen.
+- Cada clic hace otros distintos. Con clic encima cambiás la profundidad, o tocás «Otros» para que salgan en otros lugares.
+- No son solo un dibujo: la calle baja de verdad y las ruedas lo sienten.
+
+### Arreglado: cruces con una diagonal corta en el medio
+Cuando dos calles se unían por una diagonal corta, como al costado de una plaza, había giros que quedaban sin carril o daban toda la vuelta. Ahora van por la diagonal. En un mapa que ya tenés, hay que borrar ese cruce y volver a hacerlo.
+
 ## 0.9.25 - 2027-01-01
 
 ### Arreglado: los trenes y los colectivos de línea salen en la prueba de conducción

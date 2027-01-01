@@ -1,0 +1,7 @@
+01-san-martin.jpg	Tren San Martín: locomotora SDD7 con coches Puzhen
+02-belgrano-norte.jpg	Belgrano Norte: locomotora G22 de Ferrovías con sus coches, en vía métrica
+03-mitre.jpg	Mitre: tren eléctrico CSR
+04-roca.jpg	Roca: tren eléctrico CSR con pantógrafo
+05-ventana.jpg	Trenes de la IA: se elige la línea y cuántos coches
+06-pozos.jpg	Pozos en la calle: el colectivo los siente
+07-parches.jpg	Parches de asfalto

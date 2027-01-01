@@ -20,10 +20,14 @@ pub enum Shape {
     Table,
     /// Sunk, in concrete: the water's way across a street.
     Dip,
+    /// Holes broken into the asphalt, down to the stones.
+    Holes,
+    /// Holes filled up again: patches of newer asphalt, a little proud of the road.
+    Patches,
 }
 
 impl Shape {
-    pub const ALL: [Shape; 6] = [Shape::Hump, Shape::Round, Shape::Rubber, Shape::Studs, Shape::Table, Shape::Dip];
+    pub const ALL: [Shape; 8] = [Shape::Hump, Shape::Round, Shape::Rubber, Shape::Studs, Shape::Table, Shape::Dip, Shape::Holes, Shape::Patches];
 
     fn word(self) -> &'static str {
         match self {
@@ -33,6 +37,8 @@ impl Shape {
             Shape::Studs => "studs",
             Shape::Table => "table",
             Shape::Dip => "dip",
+            Shape::Holes => "holes",
+            Shape::Patches => "patches",
         }
     }
 }
@@ -42,6 +48,36 @@ impl Shape {
 pub struct Hump {
     pub shape: Shape,
     pub high: f64,
+    /// Which holes or patches: no two places have the same.
+    pub seed: u32,
+}
+
+/// A hole or a patch: its middle right of the road's and along it, half its width and half its
+/// length, and how it lies.
+struct Spot {
+    at: DVec2,
+    half: DVec2,
+    turn: f64,
+    seed: u32,
+}
+
+impl Spot {
+    /// How far from its middle a place is, 1 at its edge.
+    fn off(&self, x: f64, s: f64) -> f64 {
+        let p = DVec2::from_angle(-self.turn).rotate(DVec2::new(x, s) - self.at) / self.half;
+        p.length() / self.edge(p.y.atan2(p.x))
+    }
+
+    /// Its edge is broken: how far out it lies that way.
+    fn edge(&self, a: f64) -> f64 {
+        let k = self.seed as f64;
+        1.0 + 0.10 * (a * 3.0 + k).sin() + 0.07 * (a * 5.0 + k * 1.7).sin() + 0.04 * (a * 9.0 + k * 2.3).sin()
+    }
+
+    /// A place on it, `out` of the way to its edge.
+    fn point(&self, a: f64, out: f64) -> DVec2 {
+        self.at + DVec2::from_angle(self.turn).rotate(DVec2::from_angle(a) * self.edge(a) * out * self.half)
+    }
 }
 
 /// How high or deep they may be (m).
@@ -64,17 +100,20 @@ impl Hump {
             Shape::Table | Shape::Round => 0.09,
             Shape::Rubber | Shape::Studs => 0.05,
             Shape::Hump | Shape::Dip => 0.07,
+            Shape::Holes => 0.06,
+            Shape::Patches => 0.015,
         };
-        Hump { shape, high }
+        Hump { shape, high, seed: 0 }
     }
 
     pub(super) fn words(&self) -> String {
-        format!(" hump={}:{:.3}", self.shape.word(), self.high)
+        format!(" hump={}:{:.3}{}", self.shape.word(), self.high, if self.seed > 0 { format!(":{}", self.seed) } else { String::new() })
     }
 
     pub(super) fn read(v: &str) -> Option<Hump> {
         let (s, h) = v.split_once(':')?;
-        Some(Hump { shape: Shape::ALL.into_iter().find(|x| x.word() == s)?, high: h.parse().ok()? })
+        let (h, n) = h.split_once(':').unwrap_or((h, "0"));
+        Some(Hump { shape: Shape::ALL.into_iter().find(|x| x.word() == s)?, high: h.parse().ok()?, seed: n.parse().ok()? })
     }
 
     /// Half its length along the road (m).
@@ -86,6 +125,41 @@ impl Hump {
             Shape::Studs => 0.65,
             Shape::Table => 2.75,
             Shape::Dip => 1.6,
+            Shape::Holes | Shape::Patches => 2.7,
+        }
+    }
+
+    /// Whether it is holes or patches, here and there on the road.
+    pub fn worn(&self) -> bool {
+        matches!(self.shape, Shape::Holes | Shape::Patches)
+    }
+
+    /// The holes or patches, mostly where the wheels go. `lanes`: the lanes' middles.
+    fn spots(&self, runs: &[(f64, f64, [bool; 2])], lanes: &[f64]) -> Vec<Spot> {
+        let mut n = self.seed.wrapping_mul(2654435761).wrapping_add(12345);
+        let mut dice = |a: f64, b: f64| { n ^= n << 13; n ^= n >> 17; n ^= n << 5; a + (b - a) * (n % 10007) as f64 / 10007.0 };
+        let holes = self.shape == Shape::Holes;
+        let mut out: Vec<Spot> = Vec::new();
+        for _ in 0..40 {
+            if out.len() >= if holes { 3 * lanes.len().clamp(1, 3) } else { 2 * lanes.len().clamp(1, 3) } { break }
+            let lane = lanes.get(dice(0.0, lanes.len() as f64 - 0.001) as usize).copied().unwrap_or(0.0);
+            let half = if holes { DVec2::new(dice(0.18, 0.42), dice(0.22, 0.62)) } else { DVec2::new(dice(0.35, 0.75), dice(0.45, 1.3)) };
+            let at = DVec2::new(lane + if dice(0.0, 1.0) < 0.5 { -0.9 } else { 0.9 } + dice(-0.3, 0.3), dice(-1.9, 1.9));
+            let far = half.max_element() * 1.25;
+            // (clear of the kerbs, of the piece's ends and of one another)
+            if at.y.abs() + half.y * 1.25 > 2.6 || !runs.iter().any(|w| at.x - far > w.0 + 0.3 && at.x + far < w.1 - 0.3) || out.iter().any(|o| (o.at - at).length() < far + o.half.max_element() * 1.25) { continue }
+            out.push(Spot { at, half, turn: if holes { dice(-0.6, 0.6) } else { dice(-0.05, 0.05) }, seed: 1 + dice(0.0, 997.0) as u32 });
+        }
+        out
+    }
+
+    /// How far the roadway lies off its height at a place of the worn road.
+    fn worn_by(&self, spots: &[Spot], x: f64, s: f64) -> f64 {
+        let wave = |t: f64| { let t = t.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+        match self.shape {
+            Shape::Holes => -self.high * spots.iter().map(|o| wave((1.0 - o.off(x, s)) / 0.38) * (0.7 + 0.3 * (o.seed % 7) as f64 / 6.0)).fold(0.0, f64::max),
+            Shape::Patches => self.high * spots.iter().map(|o| { let p = DVec2::from_angle(-o.turn).rotate(DVec2::new(x, s) - o.at); let e = (o.half - p.abs()).min_element(); wave(e / 0.07) * (0.75 + 0.25 * (p.x * 4.0 + o.seed as f64).sin()) }).fold(0.0, f64::max),
+            _ => 0.0,
         }
     }
 
@@ -108,7 +182,8 @@ impl Hump {
             // (a ramp of a little over a metre up to the flat top)
             Shape::Table => self.high * if a < 1.6 { 1.0 } else { wave((a - 1.6) / (l - 1.6)) },
             Shape::Dip => -self.high * wave(a / l),
-            Shape::Rubber | Shape::Studs => 0.0,
+            // (they are here and there: see `worn_by`; the lanes stay level)
+            Shape::Rubber | Shape::Studs | Shape::Holes | Shape::Patches => 0.0,
         }
     }
 
@@ -116,7 +191,7 @@ impl Hump {
     pub(super) fn clear(&self, marks: &mut Vec<Mark>, plate: &PlateFrame) {
         let Some(g) = plate.arms.first() else { return };
         let (d, l) = (roads::dir(g.out), self.half());
-        if matches!(self.shape, Shape::Rubber | Shape::Studs) {
+        if matches!(self.shape, Shape::Rubber | Shape::Studs | Shape::Holes | Shape::Patches) {
             return;
         }
         for m in std::mem::take(marks) {
@@ -147,7 +222,42 @@ impl Hump {
         };
         let runs: Vec<_> = runs.into_iter().filter(|w| w.1 - w.0 > 1.0).collect();
         let l = self.half();
+        let spots = if self.worn() {
+            let mut xs: Vec<f64> = plate.lanes.iter().filter(|l| l.arm == 0 && l.kind == 0).map(|l| l.pos.truncate().dot(r)).collect();
+            xs.sort_by(f64::total_cmp);
+            self.spots(&runs, &xs)
+        } else { Vec::new() };
+        let place = |p: DVec2| r * p.x + d * p.y;
         match self.shape {
+            Shape::Holes => {
+                let bed = mesh.material(picture(tex_dir, "om_hole_bed.png", bed));
+                let wall = mesh.material(picture(tex_dir, "om_hole_side.png", side));
+                let rim = mesh.material(picture(tex_dir, "om_hole_rim.png", broken));
+                const N: usize = 18;
+                for o in &spots {
+                    for i in 0..N {
+                        let (a, b) = (std::f64::consts::TAU * i as f64 / N as f64, std::f64::consts::TAU * (i + 1) as f64 / N as f64);
+                        for (shape, mat) in [(vec![o.at, o.point(a, 0.76), o.point(b, 0.76)], bed), (vec![o.point(a, 0.76), o.point(a, 0.95), o.point(b, 0.95), o.point(b, 0.76)], wall), (vec![o.point(a, 0.95), o.point(a, 1.13), o.point(b, 1.13), o.point(b, 0.95)], rim)] {
+                            let from = mesh.verts.len();
+                            mesh.paint_poly(&shape.into_iter().map(place).collect::<Vec<_>>(), mat);
+                            lay_picture(mesh, from, d, r, 1.2);
+                        }
+                    }
+                }
+            }
+            Shape::Patches => {
+                let new = mesh.material(picture(tex_dir, "om_patch.png", patch));
+                let seam = mesh.material(picture(tex_dir, "om_patch_seam.png", seam));
+                for o in &spots {
+                    let c = |x: f64, s: f64| place(o.at + DVec2::from_angle(o.turn).rotate(DVec2::new(x, s)));
+                    let (w, h, e) = (o.half.x, o.half.y, 0.035);
+                    for (q, mat) in [([c(-w + e, -h + e), c(w - e, -h + e), c(w - e, h - e), c(-w + e, h - e)], new), ([c(-w, -h), c(w, -h), c(w, -h + e), c(-w, -h + e)], seam), ([c(-w, h - e), c(w, h - e), c(w, h), c(-w, h)], seam), ([c(-w, -h + e), c(-w + e, -h + e), c(-w + e, h - e), c(-w, h - e)], seam), ([c(w - e, -h + e), c(w, -h + e), c(w, h - e), c(w - e, h - e)], seam)] {
+                        let from = mesh.verts.len();
+                        mesh.paint_poly(&q, mat);
+                        lay_picture(mesh, from, d, r, 1.5);
+                    }
+                }
+            }
             Shape::Hump => {
                 let white = mesh.material(picture(tex_dir, "om_hump_white.png", white));
                 for w in &runs {
@@ -207,11 +317,18 @@ impl Hump {
             }
             runs.iter().map(|w| { let t = ((x - w.0).min(w.1 - x) / GUTTER).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }).fold(0.0, f64::max)
         };
-        let n = (l * 2.0 / 0.185).round() as usize;
+        let n = (l * 2.0 / if self.worn() { 0.11 } else { 0.185 }).round() as usize;
         let cuts: Vec<f64> = (0..=n).map(|i| -l + 2.0 * l * i as f64 / n as f64).collect();
         let mut across: Vec<f64> = if gutter { runs.iter().flat_map(|w| (0..=3).flat_map(|k| { let t = GUTTER * k as f64 / 3.0; [w.0 + t, w.1 - t] })).collect() } else { Vec::new() };
+        // (the road cut finer where they are)
+        for o in &spots {
+            let (a, b) = (o.at.x - o.half.max_element() * 1.3, o.at.x + o.half.max_element() * 1.3);
+            let k = ((b - a) / 0.10).ceil() as usize;
+            across.extend((0..=k).map(|i| a + (b - a) * i as f64 / k as f64));
+        }
         across.sort_by(f64::total_cmp);
-        let up = |s: f64, x: f64| self.rise(s) * side(x);
+        across.dedup_by(|a, b| (*a - *b).abs() < 0.04);
+        let up = |s: f64, x: f64| if self.worn() { self.worn_by(&spots, x, s) } else { self.rise(s) * side(x) };
         let (along, aside) = (|p: DVec3| p.truncate().dot(d), |p: DVec3| p.truncate().dot(r));
         for (idx, mat) in std::mem::take(&mut mesh.tris) {
             let corners: Vec<Vert> = idx.iter().map(|i| { let v = mesh.verts[*i]; (DVec3::from(v.0), DVec3::from(v.1), DVec2::from(v.2)) }).collect();
@@ -349,6 +466,47 @@ impl Hump {
             }
         }
     }
+}
+
+/// The bottom of a hole: the stones the asphalt lay on, and the earth between them.
+fn bed() -> image::RgbaImage {
+    surfaces::paint(512, 512, |u, v| {
+        let (stone, size) = (surfaces::blots(u, v, 84, 84, 71), surfaces::blots(u, v, 170, 170, 72));
+        let damp = surfaces::cloud(u, v, 4, 4, 74);
+        let earth = [0.235, 0.215, 0.19].map(|c| c * (0.7 + 0.5 * damp));
+        let k = 0.21 + 0.17 * size + (surfaces::cloud(u, v, 5, 4, 73) - 0.5) * 0.12;
+        let t = ((stone - 0.50) * 5.0).clamp(0.0, 1.0);
+        (surfaces::mix(earth, [k * 1.01, k * 0.99, k * 0.95], t * 0.8), 1.0)
+    })
+}
+
+/// Its side: the asphalt's thickness, in the shade.
+fn side() -> image::RgbaImage {
+    surfaces::paint(256, 256, |u, v| { let k = 0.085 + surfaces::blots(u, v, 60, 60, 85) * 0.075; ([k * 1.03, k, k * 0.95], 1.0) })
+}
+
+/// Its edge: old asphalt broken off, its stones bare.
+fn broken() -> image::RgbaImage {
+    surfaces::paint(512, 512, |u, v| {
+        let (a, b) = (surfaces::blots(u, v, 90, 90, 81), surfaces::blots(u, v, 190, 190, 82));
+        let crack = (surfaces::cloud(u, v, 9, 4, 83) - 0.5).abs() < 0.018;
+        let k = if crack { 0.12 } else { 0.225 + (a - 0.5) * 0.10 + if b > 0.88 { 0.10 } else { 0.0 } };
+        ([k * 1.02, k, k * 0.96], 1.0)
+    })
+}
+
+/// Newer asphalt, darker than the road.
+fn patch() -> image::RgbaImage {
+    surfaces::paint(512, 512, |u, v| {
+        let g = surfaces::blots(u, v, 200, 200, 91);
+        let k = 0.205 + (surfaces::cloud(u, v, 4, 4, 92) - 0.5) * 0.08 + (g - 0.5) * 0.07 + if g > 0.92 { 0.05 } else { 0.0 };
+        ([k, k, k * 1.02], 1.0)
+    })
+}
+
+/// The tar its edge is shut with.
+fn seam() -> image::RgbaImage {
+    surfaces::paint(128, 128, |u, v| { let k = 0.115 + surfaces::cloud(u, v, 6, 3, 95) * 0.06; ([k, k, k * 1.04], 1.0) })
 }
 
 /// Where bars `wide` with `gap` between go from `a` to `b`, as many as there is room for.

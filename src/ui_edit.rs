@@ -1462,13 +1462,14 @@ fn hump_rows(ui: &mut egui::Ui, ed: &mut Editor, id: i64, now: crate::junction::
     });
     let tid = egui::Id::new(("hump", id));
     let mut cm: f64 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(tid, || now.high * 100.0));
-    prop_row(ui, if now.shape == Shape::Dip { tr("Depth", "Глубина") } else { tr("Height", "Высота") }, |ui| {
+    prop_row(ui, if matches!(now.shape, Shape::Dip | Shape::Holes) { tr("Depth", "Глубина") } else { tr("Height", "Высота") }, |ui| {
         let r = ui.add(egui::DragValue::new(&mut cm).speed(0.1).range(HEIGHTS.start() * 100.0..=HEIGHTS.end() * 100.0).suffix(" cm"));
         if (r.drag_stopped() || r.lost_focus()) && (cm / 100.0 - now.high).abs() > 0.0005 {
             set = Some(Hump { high: cm / 100.0, ..now });
         }
     });
     ui.data_mut(|d| d.insert_temp(tid, cm));
+    if now.worn() && ui.small_button(tr("Others", "Others")).on_hover_text(tr("Other holes or patches, in other places", "Other holes or patches, in other places")).clicked() { set = Some(Hump { seed: now.seed % 99991 + 1, ..now }) }
     if let Some(h) = set {
         // (a raised crossing has its zebra; the others none)
         new.crossings = if h.shape == Shape::Table { arms.iter().take(1).copied().collect() } else { Vec::new() };

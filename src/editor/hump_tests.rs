@@ -43,7 +43,7 @@ fn the_roadway_rises_and_sinks() {
     for (shape, up) in [(Shape::Table, 1.0), (Shape::Dip, -1.0)] {
         let j = only(&ed);
         let mut o = ed.junction_options_of(j.0, j.1);
-        o.hump = Some(Hump { shape, high: 0.1 });
+        o.hump = Some(Hump { shape, high: 0.1, seed: 0 });
         o.crossings = if shape == Shape::Table { vec![90.0] } else { vec![] };
         ed.set_junction_options(j.1, o);
         settle(&mut ed, &mut a);
@@ -169,6 +169,51 @@ fn boulevards_with_them_to_look_at() {
     }
     for (n, x, y, _) in spots.iter().filter(|s| ["bv-1", "bv-7", "calle-3"].iter().any(|k| s.0.starts_with(k))) {
         super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/{n}.png"), DVec3::new(*x, *y, 0.3), if *y > 100.0 { 8.0 } else { 14.0 }, 62.0, 20.0, 13.0);
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Potholes go down where the wheels pass and nowhere else, patches stand a little proud; each
+/// place has its own, and the lanes stay level. (`LOOK_OUT=dir` to look at them.)
+#[test]
+fn a_street_has_potholes_and_patches() {
+    let (mut ed, mut a, d) = drawn("potholes", 2.0, true, &[(false, [(40., 150.), (220., 150.)])], false);
+    let mut texts = Vec::new();
+    for (x, shape) in [(70.0, Shape::Holes), (90.0, Shape::Patches), (110.0, Shape::Holes)] {
+        let (k, id, at) = ed.road_at(DVec2::new(x, 150.0)).unwrap();
+        ed.insert_piece_at(&mut a, k, id, at, Some(Hump::new(shape))).expect("put in");
+        settle(&mut ed, &mut a);
+    }
+    let files: Vec<(String, f64)> = ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file)).map(move |o| (o.file.clone(), tile_origin(*k).x + o.pos[0]))).collect();
+    assert_eq!(files.len(), 3);
+    for (f, x) in &files {
+        let f = omsi_cfg::resolve_path(&d.join("content"), f);
+        let sco = String::from_utf8_lossy(&std::fs::read(&f).unwrap()).to_string();
+        let model = std::fs::read_to_string(f.with_file_name("model").join(f.file_name().unwrap()).with_extension("x")).unwrap();
+        let body = &model[model.find("Mesh {").unwrap() + 6..];
+        let mut n = body.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).filter(|s| !s.is_empty()).map(|s| s.parse::<f64>().unwrap_or(0.0));
+        let count = n.next().unwrap() as usize;
+        let v: Vec<[f64; 3]> = (0..count).map(|_| [n.next().unwrap(), n.next().unwrap(), n.next().unwrap()]).collect();
+        // (the roadway: no kerb stands within three metres of the middle)
+        let z: Vec<f64> = v.iter().filter(|p| p[2].abs() < 2.9 && p[0].abs() < 2.9).map(|p| p[1]).collect();
+        let (lo, hi) = (z.iter().copied().fold(f64::MAX, f64::min), z.iter().copied().fold(f64::MIN, f64::max));
+        let mut sorted = z.clone();
+        sorted.sort_by(f64::total_cmp);
+        let road = sorted[sorted.len() * if sco.contains("patches") { 1 } else { 9 } / 10];
+        println!("WORN {x:.0} {} vertices, road {road:.3}, {lo:.3}..{hi:.3}", v.len());
+        if sco.contains("hump=holes") { assert!(road - lo > 0.035 && road - lo < 0.075 && hi - road < 0.04, "{lo} {road} {hi}") } else { assert!(hi - road > 0.008 && road - lo < 0.02, "{lo} {road} {hi}") }
+        assert!(sco.contains("[surface]"));
+        let lanes: Vec<f64> = sco.split("[path]").skip(1).filter_map(|b| { let v: Vec<f64> = b.lines().skip(1).take(9).filter_map(|l| l.trim().parse().ok()).collect(); (v[8] == 0.0).then_some(v[2]) }).collect();
+        assert!(!lanes.is_empty() && lanes.iter().all(|z| (z - lanes[0]).abs() < 0.03), "{lanes:?}");
+        texts.push(model);
+    }
+    assert!(texts[0] != texts[1] && texts[1] != texts[2] && texts[0] != texts[2]);
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        ed.set_tool(crate::editor::Tool::Select);
+        ed.select(None);
+        for (n, x, far, yaw, pitch) in [("pozos", 70.0, 7.0, 60.0, 30.0), ("parches", 90.0, 7.0, 60.0, 30.0), ("calle", 90.0, 24.0, 82.0, 16.0)] {
+            super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/{n}.png"), DVec3::new(x, 150.0, 0.2), far, yaw, pitch, 12.0);
+        }
     }
     let _ = std::fs::remove_dir_all(d);
 }

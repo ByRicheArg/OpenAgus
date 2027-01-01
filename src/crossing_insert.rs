@@ -148,6 +148,8 @@ impl Editor {
                 return None;
             }
             let opts = crate::junction::Options { look: look.clone(), ..piece_options(out_a, out_b, carriageway(&model), lights, left_hand) };
+            // (no two places of a worn road alike)
+            let hump = hump.map(|h| if h.worn() && h.seed == 0 { crate::junction::hump::Hump { seed: 1 + ((at * 37.0) as u32).wrapping_add(id as u32 * 131) % 99991, ..h } } else { h });
             let opts = match hump {
                 Some(h) => crate::junction::Options { crossings: if h.shape == crate::junction::hump::Shape::Table { opts.crossings.clone() } else { Vec::new() }, hump: Some(h), ..opts },
                 None => opts,

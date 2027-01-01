@@ -13,7 +13,7 @@ use crate::junction::hump::Shape;
 use crate::theme::pal;
 use crate::ui::check;
 
-pub const HUMPS: [Shape; 6] = [Shape::Hump, Shape::Round, Shape::Rubber, Shape::Studs, Shape::Table, Shape::Dip];
+pub const HUMPS: [Shape; 8] = [Shape::Hump, Shape::Round, Shape::Rubber, Shape::Studs, Shape::Table, Shape::Dip, Shape::Holes, Shape::Patches];
 pub const LANES: [(Which, bool); 6] = [(Which::Both, true), (Which::Right, true), (Which::Left, true), (Which::Both, false), (Which::Right, false), (Which::Left, false)];
 
 pub fn name(d: Does) -> &'static str {
@@ -50,6 +50,7 @@ pub fn rows(ui: &mut egui::Ui, ed: &mut Editor) {
             });
             small(ui, tr("The buildings made by Open Agus with a garage gate can have theirs all at once: right click on one", "The buildings made by Open Agus with a garage gate can have theirs all at once: right click on one"));
         }
+        Does::Hump(Shape::Holes | Shape::Patches) => small(ui, tr("Each click makes others. To change their depth, or for others in the same place, click on it with Select", "Each click makes others. To change their depth, or for others in the same place, click on it with Select")),
         Does::Hump(_) => small(ui, tr("To take it off or change its height, click on it with Select", "To take it off or change its height, click on it with Select")),
         Does::Lane(..) => {
             ui.radio_value(&mut ed.street.on_through, false, tr("From junction to junction", "From junction to junction"));

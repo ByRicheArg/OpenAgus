@@ -979,6 +979,14 @@ impl Picture {
                         bump(0.36, 0.72, Color32::from_rgb(112, 114, 120));
                         for i in 0..6 { let x = -0.86 + i as f32 * 0.34; let w = |y: f32| 0.13 + 0.20 * y; poly(&[(0.5 + (x - 0.08) * w(0.66), 0.66), (0.5 + (x + 0.08) * w(0.66), 0.66), (0.5 + (x + 0.08) * w(0.43), 0.43), (0.5 + (x - 0.08) * w(0.43), 0.43)], PAINT) }
                     }
+                    Shape::Holes | Shape::Patches => {
+                        for (x, y, w, h_) in [(0.38f32, 0.72f32, 0.065f32, 0.035f32), (0.60, 0.60, 0.05, 0.028), (0.45, 0.50, 0.04, 0.02), (0.63, 0.82, 0.06, 0.035)] {
+                            if h == Shape::Patches { poly(&[(x - w, y - h_), (x + w, y - h_), (x + w * 1.1, y + h_), (x - w * 1.1, y + h_)], Color32::from_rgb(40, 41, 45)); continue }
+                            let blob = |k: f32| (0..9).map(|i| { let a = i as f32 * 0.698; let r = k * (1.0 + 0.16 * (a * 3.0 + x * 20.0).sin()); (x + w * r * a.cos(), y + h_ * r * a.sin()) }).collect::<Vec<_>>();
+                            poly(&blob(1.25), Color32::from_rgb(58, 58, 62));
+                            poly(&blob(0.9), Color32::from_rgb(112, 98, 80));
+                        }
+                    }
                     Shape::Dip => { bump(0.44, 0.66, CONCRETE); bump(0.53, 0.57, Color32::from_rgb(96, 124, 140)) }
                 }
             }

@@ -526,6 +526,8 @@ pub fn hump_name(s: crate::junction::hump::Shape) -> &'static str {
         Shape::Studs => tr("Yellow studs", "Yellow studs"),
         Shape::Table => tr("Raised crossing", "Приподнятый переход"),
         Shape::Dip => tr("Dip for the water", "Водоотводный лоток"),
+        Shape::Holes => tr("Potholes", "Potholes"),
+        Shape::Patches => tr("Asphalt patches", "Asphalt patches"),
     }
 }
 

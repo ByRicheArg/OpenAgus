@@ -252,6 +252,8 @@ fn corner_cuts(bands: &[Band], leg: f64) -> Vec<super::chamfer::Cut> {
 /// The ways through: from every road coming in to every road going out, along the lines.
 fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usize, usize)], base: f64, medians: &[Option<super::median::Median>], turning: &[Option<&super::turn_lane::Approach>], light: &dyn Fn(usize, usize) -> Option<usize>) -> (Vec<PathRec>, Vec<super::lanes_conn::Way>) {
     let meets = meetings(bands);
+    #[cfg(test)]
+    if std::env::var_os("OA_WAYS").is_some() { println!("      MEETS {:?} drives {:?}", meets.iter().map(|m| m.map(|x| (x.0, (x.1 * 10.0).round() / 10.0))).collect::<Vec<_>>(), lanes.iter().map(|l| l.iter().map(|q| (q.way, q.x, q.bus)).collect::<Vec<_>>()).collect::<Vec<_>>()) }
     let drives = |l: usize, way: f64| lanes[l].iter().any(|q| q.way == way);
     // (a road whose median runs on is met from its own side only, and left to it, and no road
     // goes on past it)
@@ -278,20 +280,22 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
         // (the shortest way to every place: a place is a line, a point on it and the way driven)
         type Leg = (usize, f64, f64, f64);
         let s0 = if e0 == 0 { 0.0 } else { bands[l0].len };
-        let mut open: Vec<(f64, usize, f64, f64, Vec<Leg>)> = vec![(0.0, l0, s0, w0, Vec::new())];
+        let mut open: Vec<(f64, usize, f64, f64, Vec<Leg>, bool)> = vec![(0.0, l0, s0, w0, Vec::new(), false)];
         let mut done: std::collections::HashSet<(usize, i64, bool)> = Default::default();
         let mut reached: std::collections::HashSet<usize> = Default::default();
         let (mut led, mut spare): (std::collections::HashSet<usize>, Vec<(usize, usize, f64, Vec<PathRec>)>) = Default::default();
         let mut tried: std::collections::HashMap<usize, usize> = Default::default();
         while !open.is_empty() {
             let i = (0..open.len()).min_by(|a, b| open[*a].0.total_cmp(&open[*b].0)).unwrap();
-            let (cost, l, s, w, legs) = open.swap_remove(i);
-            if !done.insert((l, (s * 10.0).round() as i64, w > 0.0)) || legs.len() > 12 {
+            let (cost, l, s, w, legs, out_of_it) = open.swap_remove(i);
+            if !out_of_it && (!done.insert((l, (s * 10.0).round() as i64, w > 0.0)) || legs.len() > 12) {
                 continue;
             }
             let past = past(l, s, w);
+            // (the way out at its end comes after any shorter one, the run to it counted too)
+            if !out_of_it { open.push((cost + if w > 0.0 { bands[l].len - s } else { s }, l, s, w, legs.clone(), true)) }
             // on along this line to its next meeting, and off it there
-            for m in &meets {
+            for m in meets.iter().filter(|_| !out_of_it) {
                 for (me, other) in [(m[0], m[1]), (m[1], m[0])] {
                     if me.0 != l || (me.1 - s) * w < -0.01 || (me.1 - s) * w > past + 0.5 {
                         continue;
@@ -306,10 +310,11 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                         }
                         let mut legs = legs.clone();
                         legs.push((l, s, me.1, w));
-                        open.push((cost + run + 2.0, other.0, other.1, w2, legs));
+                        open.push((cost + run + 2.0, other.0, other.1, w2, legs, false));
                     }
                 }
             }
+            if !out_of_it { continue }
             // or to its end, where a road goes on
             let e = if w > 0.0 { 1 } else { 0 };
             let Some(to) = ends.iter().position(|x| *x == (l, e)) else { continue };
@@ -423,7 +428,9 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                 }
                 // (a short piece of a road between two meetings, as at the foot of a diagonal across a
                 // square: no bend has room on it, so one curve leads over it)
-                for i in 1..legs.len().saturating_sub(1) {
+                let mut short: Vec<usize> = (1..legs.len().saturating_sub(1)).filter(|i| (legs[*i].2 - legs[*i].1).abs() < 22.0).collect();
+                short.sort_by(|a, b| (legs[*a].2 - legs[*a].1).abs().total_cmp(&(legs[*b].2 - legs[*b].1).abs()));
+                for i in short {
                     let now = kink(&segs);
                     if !fine || now <= 12.0 || parts[i - 1].1 == 0 || parts[i + 1].1 == 0 { break }
                     let lane = |i: usize, c0: f64, c1: f64| { let (l, a, b, w) = legs[i]; rounded(stretch(&lines[l].segs, a + w * c0, b - w * c1, at[i].0.x * w)) };
@@ -434,9 +441,12 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                         if kink(&new) < now { segs = new; break }
                     }
                 }
+                let segs = longer(segs);
                 // (round a corner too sharp for a car: taken only by a lane with no other way)
                 let sharp = kink(&segs);
                 let easy = sharp < 25.0;
+                #[cfg(test)]
+                if std::env::var_os("OA_WAYS").is_some() { println!("      WAY {arm}->{to} lane {n} fine {fine} kink {sharp:.1} {} pieces, legs {:?}", segs.len(), legs.iter().map(|l| (l.0, l.1.round(), l.2.round())).collect::<Vec<_>>()) }
                 if !fine || segs.is_empty() || medians.iter().flatten().any(|m| m.crossed(&segs)) {
                     continue;
                 }
@@ -497,6 +507,29 @@ fn rounded(segs: Vec<Seg>) -> Vec<Seg> {
         out.push(g);
     }
     out
+}
+
+/// A way without pieces shorter than a link of the game's network spans: where several ways run
+/// over the same short piece each was taken for a jump over the others, and none went on.
+fn longer(mut segs: Vec<Seg>) -> Vec<Seg> {
+    const LEAST: f64 = 3.2;
+    let mut from = 0;
+    while let Some(i) = (from..segs.len()).find(|i| segs[*i].length < LEAST).filter(|_| segs.len() > 1) {
+        // (one arc for it and the piece before or after it, whichever it fits better)
+        let with = |a: usize| -> Option<(f64, usize, Seg)> {
+            let (x, y) = (segs.get(a)?, segs.get(a + 1)?);
+            let one = roads::arc_to_any(x.start, x.heading, y.end())?;
+            let off = roads::signed_deg(one.end_heading() - y.end_heading()).abs();
+            let mid = (one.point(x.length.min(one.length)) - x.end()).length();
+            (off < 8.0 && mid < 0.25).then_some((off + mid * 10.0, a, one))
+        };
+        let best = [i.checked_sub(1).and_then(with), with(i)].into_iter().flatten().min_by(|a, b| a.0.total_cmp(&b.0));
+        match best {
+            Some((_, a, one)) => { segs[a] = one; segs.remove(a + 1); from = from.min(a) }
+            None => from = i + 1,
+        }
+    }
+    segs
 }
 
 /// The sharpest corner between the pieces of a way (degrees).

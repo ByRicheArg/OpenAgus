@@ -23,23 +23,76 @@ use crate::train_sound;
 
 /// A train that comes with the program.
 pub struct Kind {
+    /// Its file, and that of its first vehicle where they are all the same.
     pub file: &'static str,
     pub name: &'static str,
+    pub line: &'static str,
     /// How many cars it ran with.
     pub cars: usize,
     /// A car from one coupler to the other (m).
     pub length: f64,
+    made: Consist,
 }
 
-pub const KINDS: [Kind; 4] = [
-    Kind { file: "Toshiba_Sarmiento_TBA", name: "Toshiba Sarmiento (TBA)", cars: 8, length: 22.29 },
-    Kind { file: "Toshiba_Sarmiento_FA", name: "Toshiba Sarmiento (Ferrocarriles Argentinos)", cars: 8, length: 22.29 },
-    Kind { file: "Toshiba_Urquiza_FA", name: "Toshiba Urquiza (Ferrocarriles Argentinos)", cars: 6, length: 18.72 },
-    Kind { file: "Toshiba_Urquiza_Amarillo", name: "Toshiba Urquiza (amarillo)", cars: 6, length: 18.72 },
+/// What a train is made of.
+enum Consist {
+    /// Every other car turned round, each with its cab.
+    Pairs,
+    /// A car with a cab at each end, others between them; one in three with the pantograph, if any.
+    Unit { ends: &'static str, between: &'static str, wire: Option<&'static str> },
+    /// A locomotive and its coaches.
+    Hauled { by: &'static str, by_length: f64, coach: &'static str },
+}
+
+pub const KINDS: [Kind; 10] = [
+    Kind { file: "Toshiba_Sarmiento_TBA", name: "Toshiba Sarmiento (TBA)", line: "Sarmiento", cars: 8, length: 22.29, made: Consist::Pairs },
+    Kind { file: "Toshiba_Sarmiento_FA", name: "Toshiba Sarmiento (Ferrocarriles Argentinos)", line: "Sarmiento", cars: 8, length: 22.29, made: Consist::Pairs },
+    Kind { file: "Toshiba_Urquiza_FA", name: "Toshiba Urquiza (Ferrocarriles Argentinos)", line: "Urquiza", cars: 6, length: 18.72, made: Consist::Pairs },
+    Kind { file: "Toshiba_Urquiza_Amarillo", name: "Toshiba Urquiza (amarillo)", line: "Urquiza", cars: 6, length: 18.72, made: Consist::Pairs },
+    Kind { file: "CSR_Mitre", name: "CSR Mitre", line: "Mitre", cars: 6, length: 21.8, made: Consist::Unit { ends: "CSR_Mitre_punta", between: "CSR_Mitre_coche", wire: None } },
+    Kind { file: "CSR_Sarmiento", name: "CSR Sarmiento", line: "Sarmiento", cars: 9, length: 21.8, made: Consist::Unit { ends: "CSR_Mitre_punta", between: "CSR_Mitre_coche", wire: None } },
+    Kind { file: "CSR_Roca", name: "CSR Roca", line: "Roca", cars: 7, length: 25.0, made: Consist::Unit { ends: "CSR_Roca_punta", between: "CSR_Roca_coche", wire: Some("CSR_Roca_panto") } },
+    Kind { file: "LSM_SDD7", name: "San Martín (SDD7)", line: "San Martín", cars: 7, length: 26.091, made: Consist::Hauled { by: "LSM_SDD7", by_length: 20.6, coach: "LSM_Puzhen" } },
+    Kind { file: "LSM_GT22", name: "San Martín (GT22 A924)", line: "San Martín", cars: 7, length: 26.091, made: Consist::Hauled { by: "LSM_GT22CW", by_length: 17.37, coach: "LSM_Puzhen" } },
+    Kind { file: "FV_Belgrano", name: "Belgrano Norte (Ferrovías, G22)", line: "Belgrano Norte", cars: 6, length: 20.4, made: Consist::Hauled { by: "FV_G22CU", by_length: 15.506, coach: "FV_coche" } },
 ];
 
+impl Kind {
+    /// Its vehicles from the front, and whether each is turned round. (`cars` leaves the
+    /// locomotive out.)
+    fn vehicles(&self, cars: usize) -> Vec<(&'static str, bool)> {
+        let n = cars.clamp(1, 12);
+        match &self.made {
+            Consist::Pairs => (0..n).map(|i| (self.file, i % 2 == 1)).collect(),
+            Consist::Unit { ends, between, wire } => (0..n.max(2)).map(|i| match i {
+                0 => (*ends, false),
+                i if i + 1 == n.max(2) => (*ends, true),
+                i if i % 3 == 2 && wire.is_some() => (wire.unwrap(), false),
+                _ => (*between, false),
+            }).collect(),
+            Consist::Hauled { by, coach, .. } => std::iter::once((*by, false)).chain((0..n).map(|_| (*coach, false))).collect(),
+        }
+    }
+
+    /// Each of its vehicles, the first at the front (m).
+    pub fn lengths(&self, cars: usize) -> Vec<f64> {
+        let coaches = std::iter::repeat_n(self.length, cars.clamp(1, 12));
+        match &self.made { Consist::Hauled { by_length, .. } => std::iter::once(*by_length).chain(coaches).collect(), _ => coaches.collect() }
+    }
+
+    /// The whole train (m).
+    pub fn long(&self, cars: usize) -> f64 {
+        self.lengths(cars).iter().sum()
+    }
+
+    /// A locomotive pulls it, with an engine to be heard.
+    pub fn diesel(&self) -> bool {
+        matches!(self.made, Consist::Hauled { .. })
+    }
+}
+
 /// The tracks that come with it: the file, its name.
-pub const TRACKS: [(&str, &str); 4] = [("Via_Sarmiento_doble", "Sarmiento, 2"), ("Via_Sarmiento", "Sarmiento, 1"), ("Via_Urquiza_doble", "Urquiza, 2"), ("Via_Urquiza", "Urquiza, 1")];
+pub const TRACKS: [(&str, &str); 8] = [("Via_Sarmiento_doble", "Sarmiento / Mitre, 2"), ("Via_Sarmiento", "Sarmiento / Mitre, 1"), ("Via_Urquiza_doble", "Urquiza, 2"), ("Via_Urquiza", "Urquiza, 1"), ("Via_ancha_doble", "San Martín / Roca, 2"), ("Via_ancha", "San Martín / Roca, 1"), ("Via_metrica_doble", "Belgrano, 2"), ("Via_metrica", "Belgrano, 1")];
 
 const CARS: &str = "Vehicles\\OpenAgus_Toshiba";
 const TRAINS: &str = "Trains\\OpenAgus";
@@ -49,46 +102,52 @@ pub const STOP: &str = "Sceneryobjects\\OpenAgus\\Trenes\\Parada_de_tren.sco";
 /// What the groups of these trains' names begin with.
 const GROUP: &str = "Tren IA ";
 
-static FILES: &[u8] = include_bytes!("../assets/toshiba/toshiba.zip");
+static FILES: [&[u8]; 2] = [include_bytes!("../assets/toshiba/toshiba.zip"), include_bytes!("../assets/trenes/trenes.zip")];
 
-/// The files of the zip's folder `of` written into `to` of the content folder.
+/// The files of the zips' folder `of` written into `to` of the content folder.
 fn unpack(content: &Path, of: &str, to: &str) -> anyhow::Result<()> {
     let dir = omsi_cfg::resolve_path(content, to);
-    let mut z = zip::ZipArchive::new(Cursor::new(FILES))?;
-    for i in 0..z.len() {
-        let mut f = z.by_index(i)?;
-        let name = f.name()?.to_string();
-        let Some((_, rest)) = name.split_once('/').filter(|n| n.0 == of && !n.1.is_empty()) else { continue };
-        let to = omsi_cfg::resolve_path(&dir, rest);
-        if std::fs::metadata(&to).is_ok_and(|m| m.len() == f.size()) { continue }
-        let mut data = Vec::new();
-        f.read_to_end(&mut data)?;
-        if let Some(p) = to.parent() { std::fs::create_dir_all(p)? }
-        std::fs::write(&to, &data)?;
+    for files in FILES {
+        let mut z = zip::ZipArchive::new(Cursor::new(files))?;
+        for i in 0..z.len() {
+            let mut f = z.by_index(i)?;
+            let name = f.name()?.to_string();
+            let Some((_, rest)) = name.split_once('/').filter(|n| n.0 == of && !n.1.is_empty()) else { continue };
+            let to = omsi_cfg::resolve_path(&dir, rest);
+            if std::fs::metadata(&to).is_ok_and(|m| m.len() == f.size()) { continue }
+            let mut data = Vec::new();
+            f.read_to_end(&mut data)?;
+            if let Some(p) = to.parent() { std::fs::create_dir_all(p)? }
+            std::fs::write(&to, &data)?;
+        }
     }
     Ok(())
 }
 
-/// A train of `cars` cars written into the content folder: its file. Every other car is
-/// turned round, so there is a cab at both ends, as they ran.
+/// A train of `cars` cars written into the content folder: its file. There is a cab at both
+/// ends, as they ran, but for those a locomotive pulls.
 pub fn write(content: &Path, kind: &Kind, cars: usize) -> anyhow::Result<String> {
-    unpack(content, kind.file, CARS)?;
-    unpack(content, "comun", CARS)?;
+    let all = kind.vehicles(cars);
     let cars = cars.clamp(1, 12);
     let rel = format!("{TRAINS}\\{}_{cars}.zug", kind.file);
-    // (only the car at the head has the horn)
+    // (only the one at the head has the horn, and the engine)
     let dir = omsi_cfg::resolve_path(content, CARS);
     unpack(content, "sonido", &format!("{CARS}\\{}", train_sound::OWN))?;
-    let folder = if train_sound::there(&dir) { train_sound::FOLDER } else { train_sound::OWN };
-    let own = dir.join(format!("{}.ovh", kind.file));
-    let plain = std::fs::read(&own)?;
-    for (head, to) in [(false, dir.join(format!("{}_c.ovh", kind.file))), (true, own)] {
-        let mut b = plain.clone();
-        b.extend(b"\r\n");
-        b.extend(train_sound::block(folder, head).as_bytes());
-        std::fs::write(to, b)?;
+    if kind.diesel() { unpack(content, "sonido_rf", &format!("{CARS}\\{}", train_sound::OWN_DIESEL))? }
+    let folder = train_sound::folder(&dir, kind.diesel());
+    for file in all.iter().map(|v| v.0).collect::<std::collections::BTreeSet<_>>() {
+        unpack(content, file, CARS)?;
+        if file.starts_with("Toshiba") { unpack(content, "comun", CARS)? }
+        let own = dir.join(format!("{file}.ovh"));
+        let plain = std::fs::read(&own)?;
+        for (head, to) in [(false, dir.join(format!("{file}_c.ovh"))), (true, own)] {
+            let mut b = plain.clone();
+            b.extend(b"\r\n");
+            b.extend(train_sound::block(folder, head).as_bytes());
+            std::fs::write(to, b)?;
+        }
     }
-    let text: String = (0..cars).map(|i| format!("{CARS}\\{}{}.ovh\r\n{}\r\n\r\n", kind.file, if i > 0 { "_c" } else { "" }, i % 2)).collect();
+    let text: String = all.iter().enumerate().map(|(i, (file, turned))| format!("{CARS}\\{file}{}.ovh\r\n{}\r\n\r\n", if i > 0 { "_c" } else { "" }, *turned as i32)).collect();
     let to = omsi_cfg::resolve_path(content, &rel);
     if let Some(p) = to.parent() { std::fs::create_dir_all(p)? }
     if std::fs::read_to_string(&to).ok().as_deref() != Some(text.as_str()) { std::fs::write(&to, text)? }
@@ -368,7 +427,7 @@ pub fn begin(ed: &mut Editor, roots: &Roots, ask: Ask) -> Result<(Work, Job), St
     let (mark, dir) = (ed.history.mark(), doc.dir.clone());
     let old: Vec<String> = lines(doc).into_iter().filter(|l| { let ids = stops_of(doc, l); crate::stops::all(doc).iter().any(|s| ids.contains(&s.id) && ask.way.off(s.at) < 1.5) }).collect();
     for l in old { remove(ed, &l) }
-    let train = KINDS[ask.kind].length * ask.cars as f64;
+    let train = KINDS[ask.kind].long(ask.cars);
     let mut ways = vec![ask.way.there.clone()];
     if ask.back { ways.push(ask.way.back.clone().unwrap_or_else(|| ask.way.there.iter().rev().copied().collect())) }
     let doc = ed.doc.as_mut().unwrap();
@@ -423,7 +482,7 @@ impl Job {
         doc.timetable.sync_stops(entries);
         let mut files = Files::new(vec![roots.content.clone(), roots.omsi.clone()]);
         let net = Network::build(doc, &mut files);
-        let line = doc.timetable.add_line(kind.file.trim_start_matches("Toshiba_").split('_').next().map_or("Tren".into(), |l| format!("Tren {l}")).as_str());
+        let line = doc.timetable.add_line(&format!("Tren {}", kind.line));
         if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == line) { l.user_allowed = false }
         let mut made = Made { line: line.clone(), ..Default::default() };
         let mut runs: Vec<Runs> = Vec::new();

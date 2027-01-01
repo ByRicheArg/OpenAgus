@@ -651,12 +651,10 @@ fn a_short_diagonal_between_two_streets_is_driven() {
                     println!("  {p:?} -> {q:?}: {:.0} m", got.min(9999.0));
                     // (back round a point of ten metres: two turns to the left no car takes)
                     if p.1 == 200.0 && foot.0 == 40.0 { continue }
-                    // (a diagonal so short that all is one junction: still to be looked into)
-                    if up < 158.0 { continue }
                     if got > most { bad.push((avenue, up, foot, order, p, q)) }
                 }
                 if own.len() == 1 && std::env::var_os("PLAZA").is_some() {
-                    for (i, l) in net.lanes.iter().enumerate().filter(|(_, l)| !l.against && l.project(DVec2::new(79.0, up)).1 < 5.0) { println!("    LANE {i} {:?} {:?} -> {:?} next {:?}", l.key, l.pts[0], l.pts.last().unwrap(), l.next) }
+                    for (i, l) in net.lanes.iter().enumerate().filter(|(_, l)| !l.against) { println!("    LANE {i} {:?} {:?} -> {:?} next {:?}", l.key, l.pts[0], l.pts.last().unwrap(), l.next) }
                     for o in doc.tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| is_own_junction(&o.file)) {
                         for l in crate::junction::merged::read(&omsi_cfg::resolve_path(&d.join("content"), &o.file), DVec3::new(o.pos[0], o.pos[1], 0.0), 0.0) { println!("    LINE {:?} open {:?}", l.segs.iter().map(|s| (s.start, s.heading, s.length)).collect::<Vec<_>>(), l.open) }
                     }

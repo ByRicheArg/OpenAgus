@@ -34,7 +34,7 @@ pensadas para los mapas argentinos.
 - **Edificios de una zona**: con fotos reales de frentes, o con tu propia carpeta de objetos. También por manzana: las elegís con un clic y se llenan de edificios pegados, con balcones y la altura real donde se conoce.
 - **Líneas de colectivo**: los recorridos de Buenos Aires para seguirlos en el mapa.
 - **Colectivos de la IA**: las líneas reales que pasan por tu mapa, con sus paradas y horarios. Trae el Ugarte Europeo IV en versión liviana, o usa los colectivos que tengas instalados.
-- **Trenes de la IA**: los Toshiba del Sarmiento y del Urquiza andan solos por las vías del mapa, con sus estaciones y horarios. Trae también las vías, con durmientes, piedra y tercer riel.
+- **Trenes de la IA**: los Toshiba del Sarmiento y del Urquiza, los eléctricos CSR del Mitre, Sarmiento y Roca, y los diésel del San Martín y del Belgrano Norte andan solos por las vías del mapa, con sus estaciones y horarios. Trae también las vías: ancha, media y métrica, con tercer riel o sin él.
 - **Flechas del recorrido**: una en cada giro de la línea, puestas solas.
 - **Edificios de Buenos Aires**: Once, Constitución, Casa Rosada, Congreso, Cabildo y el Obelisco.
 - **Colectivos estacionados**: llenás un garaje o una terminal marcando un rectángulo.
@@ -70,7 +70,7 @@ El colectivo que viene con el programa es el Ugarte Europeo IV OH1618. Modelo 3D
 algunas texturas y sistemas: Lucas Aranda. Skins: Lucas Aranda (110 y 582), Santino Giupponi (126 y Empresa Línea 216)
 y Juan Abramowitz (105). Está prohibido convertirlo a otros simuladores (PBSU).
 
-Los trenes Toshiba son un modelo propio, hecho a partir de la lámina de pintura y las fotos que aportó Riche. Los sonidos de bocina, puertas y freno son de Riche.
+Los trenes Toshiba son un modelo propio, hecho a partir de la lámina de pintura y las fotos que aportó Riche. Los sonidos de bocina, puertas y freno son de Riche. Los demás trenes son modelos propios, dibujados mirando fotos, con medidas aproximadas. El motor de las locomotoras diésel y la descarga de aire son grabaciones de Ron Furto (U23B), de libre distribución: van sin cambios y con su archivo Read_Me.
 
 Open Agus es una versión modificada de [openMapper](https://github.com/turbo-devv/openMapper), de
 turbo-devv y sus colaboradores, y usa partes de [openOMSI](https://github.com/openOMSI-org/openOMSI).

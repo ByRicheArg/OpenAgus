@@ -190,8 +190,8 @@ impl TrainsUi {
             }
             ui.horizontal(|ui| {
                 ui.label(tr("Cars", "Cars"));
-                for n in [2, 4, 6, 8, 9] { ui.selectable_value(&mut self.cars, n, n.to_string()); }
-                ui.label(dim(&format!("{:.0} m", KINDS[self.kind].length * self.cars as f64)));
+                for n in [2, 4, 6, 7, 8, 9] { ui.selectable_value(&mut self.cars, n, n.to_string()); }
+                ui.label(dim(&format!("{:.0} m", KINDS[self.kind].long(self.cars))));
             });
             ui.horizontal(|ui| {
                 if trains::sound(&roots.content) {

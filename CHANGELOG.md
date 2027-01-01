@@ -4,6 +4,12 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.26 - 2027-01-01
+
+- New AI trains, own models: San Martín (SDD7 and GT22 with Puzhen coaches), Belgrano Norte (G22, metre gauge), and the CSR electric trains of Mitre, Roca and Sarmiento; tracks without a third rail. The diesels' engine sound is Ron Furto's.
+- Potholes and asphalt patches for streets, different at every place; the wheels feel them.
+- A junction with a short diagonal between its streets is driven along the diagonal, with no lane left unconnected.
+
 ## 0.9.25 - 2027-01-01
 
 - A test drive runs the map's timetable: its trains and the lines' buses were missing from it.

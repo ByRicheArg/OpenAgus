@@ -13,6 +13,10 @@ use crate::i18n::tr;
 pub const FOLDER: &str = "sound";
 /// Where those that come with the program lie.
 pub const OWN: &str = "sound_oa";
+/// The same for those a diesel locomotive pulls: taken from another, and those of the program
+/// (the engine and the air are Ron Furto's, as he made them and with his readme beside them).
+pub const DIESEL: &str = "sound_diesel";
+pub const OWN_DIESEL: &str = "sound_rf";
 const HEAD: &str = "toshiba_punta.cfg";
 const REST: &str = "toshiba_coche.cfg";
 
@@ -94,6 +98,8 @@ struct Sounds {
     opens: Option<(String, f64)>,
     closes: Option<(String, f64)>,
     air: Option<(String, f64)>,
+    /// Its loops go by the turns of an engine.
+    diesel: bool,
 }
 
 fn curve(of: &[Node], name: &str, by: &str) -> Vec<(f64, f64)> {
@@ -130,7 +136,13 @@ fn streams(of: &[Node], out: &mut Sounds, there: &dyn Fn(&str) -> bool) {
             let by_speed = kind.eq_ignore_ascii_case("Initial_Trigger") || t.iter().any(|n| matches!(n, Node::Word(w) if w.eq_ignore_ascii_case("Speed_Inc_Past")));
             let Some(file) = ["StartLoop", "StartLoopRelease"].iter().find_map(|k| find(t, k)).filter(|_| by_speed).and_then(|f| files(f).into_iter().find(|f| there(f))) else { continue };
             let kmh = |c: Vec<(f64, f64)>| c.into_iter().map(|p| (p.0 * 3.6, p.1)).collect::<Vec<_>>();
-            let l = Loop { file, volume, loud: kmh(curve(s, "VolumeCurve", "SpeedControlled")), power: curve(s, "VolumeCurve", "Variable1Controlled"), rate: kmh(curve(s, "FrequencyCurve", "SpeedControlled")) };
+            let mut power = curve(s, "VolumeCurve", "Variable1Controlled");
+            // (an engine's turns, from 0 to 1: its loops fade into one another)
+            if power.is_empty() {
+                power = curve(s, "VolumeCurve", "Variable2Controlled").into_iter().map(|p| (p.0 * 100.0, p.1)).collect();
+                out.diesel |= !power.is_empty();
+            }
+            let l = Loop { file, volume, loud: kmh(curve(s, "VolumeCurve", "SpeedControlled")), power, rate: kmh(curve(s, "FrequencyCurve", "SpeedControlled")) };
             // (one that is as loud at a stand as under way is no sound of the running)
             if (!l.loud.is_empty() || !l.power.is_empty()) && !out.loops.iter().any(|x| x.file.eq_ignore_ascii_case(&l.file)) { out.loops.push(l) }
             break;
@@ -182,7 +194,13 @@ fn rate(p: &Path) -> Option<u32> {
 
 /// Whether the trains of folder `cars` have sounds.
 pub fn there(cars: &Path) -> bool {
-    cars.join(FOLDER).join(HEAD).is_file()
+    [FOLDER, DIESEL].iter().any(|f| cars.join(f).join(HEAD).is_file())
+}
+
+/// The folder a train's sounds are in: those taken from another one, else the program's.
+pub fn folder(cars: &Path, diesel: bool) -> &'static str {
+    let (taken, own) = if diesel { (DIESEL, OWN_DIESEL) } else { (FOLDER, OWN) };
+    if cars.join(taken).join(HEAD).is_file() { taken } else { own }
 }
 
 /// What a car's file says more when they have: the one at the head sounds the horn.
@@ -191,13 +209,14 @@ pub fn block(folder: &str, head: bool) -> String {
 }
 
 pub fn remove(cars: &Path) -> std::io::Result<()> {
-    std::fs::remove_dir_all(cars.join(FOLDER))
+    for f in [FOLDER, DIESEL] { if cars.join(f).is_dir() { std::fs::remove_dir_all(cars.join(f))? } }
+    Ok(())
 }
 
 /// The sounds of the train in `from` given to the trains of folder `cars`: how many.
 pub fn take(from: &Path, cars: &Path) -> anyhow::Result<usize> {
     let Some((s, waves)) = look(from) else { anyhow::bail!("{}", tr("There is no train's sound there: choose the folder Sound of a train of Open Rails or MSTS, with its .sms and .wav files", "There is no train's sound there: choose the folder Sound of a train of Open Rails or MSTS, with its .sms and .wav files")) };
-    let to = cars.join(FOLDER);
+    let to = cars.join(if s.diesel { DIESEL } else { FOLDER });
     if to.is_dir() { std::fs::remove_dir_all(&to)? }
     std::fs::create_dir_all(&to)?;
     let mut n = 0;
@@ -220,8 +239,8 @@ pub fn take(from: &Path, cars: &Path) -> anyhow::Result<usize> {
         if !l.loud.is_empty() { let _ = write!(cfg, "[volcurve]\r\noa_n\r\n{}", pnt(&l.loud)); }
         if !l.power.is_empty() {
             let _ = write!(cfg, "[volcurve]\r\noa_fuerza\r\n{}", pnt(&l.power));
-            // (a motor that stands makes none)
-            let _ = write!(cfg, "[volcurve]\r\noa_n\r\n{}", pnt(&[(0.0, 0.0), (1.5, 1.0)]));
+            // (a motor that stands makes none; an engine goes on)
+            if !s.diesel { let _ = write!(cfg, "[volcurve]\r\noa_n\r\n{}", pnt(&[(0.0, 0.0), (1.5, 1.0)])); }
         }
         cfg.push_str("\r\n");
     }
@@ -230,14 +249,22 @@ pub fn take(from: &Path, cars: &Path) -> anyhow::Result<usize> {
         let (file, _) = copy(f)?;
         Ok(format!("[sound]\r\n{file}\r\n{:.2}\r\n[3d]\r\n0\r\n0\r\n1.5\r\n{range}\r\n[trigger]\r\n{trigger}\r\n\r\n", v.clamp(0.05, 1.5)))
     };
-    cfg += &once(&s.opens, "oa_abre", 8.0)?;
-    cfg += &once(&s.closes, "oa_cierra", 8.0)?;
+    let mut doors = once(&s.opens, "oa_abre", 8.0)? + &once(&s.closes, "oa_cierra", 8.0)?;
+    // (a locomotive has no doors to hear: its coaches have those that come with the program)
+    if s.diesel && doors.is_empty() {
+        for (f, t) in [("Abre_puertas.wav", "oa_abre"), ("Cierra_puertas.wav", "oa_cierra")] {
+            if std::fs::copy(cars.join(OWN).join(f), to.join(f)).is_ok() { let _ = write!(doors, "[sound]\r\n{f}\r\n0.90\r\n[3d]\r\n0\r\n0\r\n1.5\r\n8\r\n[trigger]\r\n{t}\r\n\r\n"); }
+        }
+    }
+    let rest = if s.diesel { doors.clone() } else { String::new() };
+    cfg += &doors;
     cfg += &once(&s.air, "oa_aire", 8.0)?;
     let horn = once(&s.horn, "oa_bocina", 40.0)?;
     std::fs::write(to.join("toshiba_varlist.txt"), vars)?;
     std::fs::write(to.join("toshiba_constfile.txt"), consts)?;
     std::fs::write(to.join("toshiba.osc"), SCRIPT.replace("@TONOS@", &pitch).replace('\r', "").replace('\n', "\r\n"))?;
-    std::fs::write(to.join(REST), &cfg)?;
+    // (only the locomotive has the engine)
+    std::fs::write(to.join(REST), if s.diesel { &rest } else { &cfg })?;
     std::fs::write(to.join(HEAD), cfg + &horn)?;
     Ok(n)
 }

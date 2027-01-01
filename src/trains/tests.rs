@@ -8,21 +8,26 @@ fn every_train_is_whole() {
     for k in &KINDS {
         let zug = write(&d, k, k.cars).unwrap();
         let cars = cars_of(std::slice::from_ref(&d), &zug);
-        assert!(cars.len() == k.cars && !cars[0].1 && cars[k.cars - 1].1, "{zug} {cars:?}");
-        let p = omsi_cfg::resolve_path(&d, &cars[0].0);
+        assert!(cars.len() == k.cars + k.diesel() as usize && !cars[0].1 && (k.diesel() || k.cars % 2 == 1 && k.file.starts_with("Tosh") || cars[cars.len() - 1].1), "{zug} {cars:?}");
+        let mut long = 0.0;
+        for file in &cars {
+        let p = omsi_cfg::resolve_path(&d, &file.0);
         let t = omsi_sim::VehicleType::load_ai(&d, &p).unwrap();
         let (lo, hi) = t.model_box().unwrap();
         println!("{} {lo} {hi} axles {}", k.file, t.def.axles.len());
-        assert!(t.def.is_rail() && t.def.axles.len() == 4 && t.model.lods.len() == 3);
-        assert!((hi.y - lo.y - k.length as f32).abs() < 0.6 && lo.z.abs() < 0.1 && (4.0..4.7).contains(&hi.z), "{lo} {hi}");
+        assert!(t.def.is_rail() && [4, 6].contains(&t.def.axles.len()) && t.model.lods.len() == 3);
+        long += (hi.y - lo.y) as f64;
+        assert!(lo.z.abs() < 0.12 && (3.7..5.7).contains(&hi.z) && hi.x - lo.x < 3.4, "{} {lo} {hi}", file.0);
         let dirs = [p.parent().unwrap().join("texture")];
         let dirs: Vec<&Path> = dirs.iter().map(|p| p.as_path()).collect();
         for m in &t.meshes { for x in &m.materials { assert!(omsi_texture::find_texture(&x.texture, &dirs).is_some_and(|p| omsi_texture::decode_file(&p).is_ok()), "{}: {}", k.file, x.texture) } }
+        }
+        assert!((long - k.long(k.cars)).abs() < 0.6 * cars.len() as f64, "{}: {long} {}", k.file, k.long(k.cars));
     }
     for i in 0..TRACKS.len() {
         let p = omsi_cfg::resolve_path(&d, &track(&d, i).unwrap());
         let s = omsi_scenery::Spline::load(&p).unwrap();
-        assert!(s.paths.len() == if i % 2 == 0 { 2 } else { 1 } && s.paths.iter().all(|p| p.kind == 2) && s.profiles.len() > 6, "{p:?}");
+        assert!(s.paths.len() == if i % 2 == 0 { 2 } else { 1 } && s.paths.iter().all(|p| p.kind == 2) && s.profiles.len() > 4, "{p:?}");
         let dirs = [p.parent().unwrap().join("texture")];
         let dirs: Vec<&Path> = dirs.iter().map(|p| p.as_path()).collect();
         for t in &s.textures { assert!(omsi_texture::find_texture(&t.file, &dirs).is_some(), "{}", t.file) }
@@ -219,14 +224,16 @@ fn trains_to_look_at() {
     let Ok(out) = std::env::var("LOOK_OUT") else { return };
     let (mut ed, mut a, d) = crate::editor::rehearse_tests::troubled("trainlook");
     let roots = a.roots();
-    for (i, x) in [(0, 20.0), (2, 110.0)] { lay(&mut ed, &roots, i, &[DVec2::new(x, 20.0), DVec2::new(x + 4.0, 150.0), DVec2::new(x + 22.0, 290.0)]); }
-    for (x, kinds) in [(20.0, [0, 1]), (110.0, [2, 3])] {
+    for (i, x) in [(0, 20.0), (2, 110.0), (4, 185.0), (6, 245.0)] { lay(&mut ed, &roots, i, &[DVec2::new(x, 20.0), DVec2::new(x + 4.0, 150.0), DVec2::new(x + 22.0, 290.0)]); }
+    for (x, kinds) in [(20.0, [0, 1]), (110.0, [4, 6]), (185.0, [7, 8]), (245.0, [9, 9])] {
         let w = ways(ed.doc.as_ref().unwrap(), &roots).into_iter().find(|w| w.off(DVec2::new(x, 21.0)) < 5.0).unwrap();
         for (pts, (k, head)) in [w.there.clone(), w.back.clone().unwrap()].iter().zip(kinds.into_iter().zip([215.0, 262.0])) {
             let kind = &KINDS[k];
             let cars = cars_of(std::slice::from_ref(&roots.content), &write(&roots.content, kind, 6).unwrap());
-            for (n, (file, turned)) in cars.into_iter().enumerate() {
-                let mid = head - (n as f64 + 0.5) * kind.length;
+            let mut done = 0.0;
+            for ((file, turned), long) in cars.into_iter().zip(kind.lengths(6)) {
+                let mid = head - done - long * 0.5;
+                done += long;
                 let (f, b) = (at(pts, mid + 7.3).0, at(pts, mid - 7.3).0);
                 let (p, v) = ((f + b) * 0.5, f - b);
                 let key = tile_of(p.truncate());
@@ -240,8 +247,40 @@ fn trains_to_look_at() {
     }
     ed.set_tool(crate::editor::Tool::Select);
     ed.select(None);
-    for (n, x, y, z, far, yaw, pitch, hour) in [("sarmiento", 32.0, 231.0, 2.2, 15.0, 215.0, 5.0, 12.0), ("sarmiento-lado", 22.0, 165.0, 2.0, 46.0, 62.0, 10.0, 12.0), ("sarmiento-tba", 29.0, 152.0, 2.2, 17.0, 222.0, 6.0, 12.0), ("urquiza", 122.0, 231.0, 2.2, 15.0, 215.0, 5.0, 12.0), ("urquiza-am", 118.0, 142.0, 2.2, 17.0, 222.0, 6.0, 12.0), ("vias", 36.0, 248.0, 0.5, 8.0, 20.0, 24.0, 12.0), ("noche", 32.0, 231.0, 2.2, 15.0, 215.0, 5.0, 18.5), ("arriba", 55.0, 170.0, 0.0, 120.0, 215.0, 28.0, 12.0)] {
+    for (n, x, y, z, far, yaw, pitch, hour) in [("sarmiento", 32.0, 231.0, 2.2, 15.0, 215.0, 5.0, 12.0), ("sarmiento-lado", 22.0, 165.0, 2.0, 46.0, 62.0, 10.0, 12.0), ("sarmiento-tba", 29.0, 152.0, 2.2, 17.0, 222.0, 6.0, 12.0), ("mitre", 122.0, 231.0, 2.2, 15.0, 215.0, 5.0, 12.0), ("roca", 118.0, 142.0, 2.2, 17.0, 222.0, 6.0, 12.0), ("sanmartin", 197.0, 231.0, 2.2, 15.0, 215.0, 5.0, 12.0), ("sanmartin-a924", 194.0, 152.0, 2.2, 17.0, 222.0, 6.0, 12.0), ("belgrano", 257.0, 231.0, 2.2, 14.0, 215.0, 5.0, 12.0), ("belgrano-lado", 247.0, 185.0, 2.0, 40.0, 62.0, 10.0, 12.0), ("nuevos", 190.0, 200.0, 0.0, 95.0, 200.0, 24.0, 12.0), ("vias", 36.0, 248.0, 0.5, 8.0, 20.0, 24.0, 12.0), ("noche", 32.0, 231.0, 2.2, 15.0, 215.0, 5.0, 18.5), ("arriba", 55.0, 170.0, 0.0, 120.0, 215.0, 28.0, 12.0)] {
         crate::editor::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/tren-{n}.png"), DVec3::new(x, y, z), far, yaw, pitch, hour);
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A diesel's engine goes by its turns and is heard of the locomotive alone; the electric trains
+/// keep their own sounds.
+#[test]
+fn a_diesel_takes_the_sounds_of_a_diesel() {
+    let d = std::env::temp_dir().join(format!("oa-diesel-{}", std::process::id()));
+    let content = d.join("content");
+    let diesel = KINDS.iter().find(|k| k.diesel()).unwrap();
+    let text = |f: &str| String::from_utf8_lossy(&std::fs::read(omsi_cfg::resolve_path(&content, f)).unwrap()).to_string();
+    write(&content, &KINDS[0], 2).unwrap();
+    write(&content, diesel, 3).unwrap();
+    let (loco, electric) = (format!("{CARS}\\LSM_SDD7.ovh"), format!("{CARS}\\Toshiba_Sarmiento_TBA.ovh"));
+    assert!(text(&loco).contains(train_sound::OWN_DIESEL) && text(&electric).contains(train_sound::OWN));
+    // (the engine's files as their author made them, his readme beside them)
+    assert!(text(&format!("{CARS}\\sound_rf\\Read_Me.txt")).contains("Ron Furto"));
+    assert!(text(&format!("{CARS}\\sound_rf\\toshiba_punta.cfg")).contains("x_RF_U23Bengine6AI.wav") && !text(&format!("{CARS}\\sound_rf\\toshiba_coche.cfg")).contains("RF_"));
+    let from = train_sound::tests::sample(&d.join("otra"));
+    let sms = from.join("Sound").join("tren.sms");
+    let t: Vec<u16> = std::fs::read(&sms).unwrap()[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let t = String::from_utf16(&t).unwrap().replace("Variable1Controlled CurvePoints ( 2 0 0.0 100 1.0 )", "Variable2Controlled CurvePoints ( 3 0 1.0 0.125 1.0 0.143 0.0 )");
+    std::fs::write(&sms, [vec![0xFF, 0xFE], t.encode_utf16().flat_map(u16::to_le_bytes).collect()].concat()).unwrap();
+    assert!(set_sound(&content, Some(&from)).unwrap() > 0);
+    assert!(text(&loco).contains(train_sound::DIESEL) && text(&electric).contains(train_sound::OWN), "{}", text(&loco));
+    let (head, rest) = (text(&format!("{CARS}\\sound_diesel\\toshiba_punta.cfg")), text(&format!("{CARS}\\sound_diesel\\toshiba_coche.cfg")));
+    assert!(head.contains("motor.wav") && head.contains("12.50") && !rest.contains("motor.wav") && rest.contains("oa_abre"), "{head}");
+    // its script runs in the game
+    let t = omsi_sim::VehicleType::load_ai(&content, &omsi_cfg::resolve_path(&content, &loco)).unwrap();
+    assert!(t.def.is_rail());
+    set_sound(&content, None).unwrap();
+    assert!(text(&loco).contains(train_sound::OWN_DIESEL));
     let _ = std::fs::remove_dir_all(d);
 }

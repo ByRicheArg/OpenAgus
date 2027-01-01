@@ -140,10 +140,19 @@ impl Descriptions {
     }
 }
 
-/// The description in the map's properties: a language picker above it (the map's own,
-/// in `global.cfg`, or one of the `.dsc` files).
+/// The description in the map's properties.
 pub fn editor(ui: &mut egui::Ui, doc: &mut crate::doc::Document, history: &mut crate::history::History) {
     let before = doc.descriptions.clone();
+    let name = doc.global.friendly_name.clone();
+    fields(ui, &name, &mut doc.global.description, &mut doc.descriptions, 4);
+    if doc.descriptions != before {
+        history.push_snapshot(tr("Edit description", "Правка описания"), crate::history::Snapshot { descriptions: Some(before), ..Default::default() });
+    }
+}
+
+/// A description with a language picker above it (the map's own, in `global.cfg`, or one of the
+/// `.dsc` files).
+pub fn fields(ui: &mut egui::Ui, own_name: &str, own: &mut String, all: &mut Descriptions, rows: usize) {
     let id = ui.id().with("dsc language");
     let mut lang: String = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let label = |code: &str| if code.is_empty() { tr("The map's own (global.cfg)", "Своё карты (global.cfg)").to_string() } else { LANGS.iter().find(|l| l.0 == code).map(|l| format!("{} ({code})", l.1)).unwrap_or_else(|| code.to_string()) };
@@ -152,33 +161,30 @@ pub fn editor(ui: &mut egui::Ui, doc: &mut crate::doc::Document, history: &mut c
         egui::ComboBox::from_id_salt("dsc lang").selected_text(label(&lang)).width((ui.available_width() - 8.0).min(220.0)).truncate().show_ui(ui, |ui| {
             ui.selectable_value(&mut lang, String::new(), label(""));
             for (code, _) in LANGS {
-                let has = doc.descriptions.langs.contains_key(*code);
+                let has = all.langs.contains_key(*code);
                 let text = format!("{}{}", label(code), if has { "  •" } else { "" });
                 ui.selectable_value(&mut lang, code.to_string(), text);
             }
         });
     });
     if lang.is_empty() {
-        ui.add(egui::TextEdit::multiline(&mut doc.global.description).desired_rows(4).desired_width(f32::INFINITY));
+        ui.add(egui::TextEdit::multiline(own).desired_rows(rows).desired_width(f32::INFINITY));
     } else {
-        let (mut name, mut desc) = doc.descriptions.langs.get(&lang).cloned().unwrap_or_else(|| (doc.global.friendly_name.clone(), String::new()));
-        let had = doc.descriptions.langs.contains_key(&lang);
+        let (mut name, mut desc) = all.langs.get(&lang).cloned().unwrap_or_else(|| (own_name.to_string(), String::new()));
+        let had = all.langs.contains_key(&lang);
         let a = ui.add(egui::TextEdit::singleline(&mut name).hint_text(tr("Name in this language", "Название на этом языке")).desired_width(f32::INFINITY));
-        let b = ui.add(egui::TextEdit::multiline(&mut desc).hint_text(tr("Description in this language", "Описание на этом языке")).desired_rows(4).desired_width(f32::INFINITY));
+        let b = ui.add(egui::TextEdit::multiline(&mut desc).hint_text(tr("Description in this language", "Описание на этом языке")).desired_rows(rows).desired_width(f32::INFINITY));
         if a.changed() || b.changed() {
-            doc.descriptions.set(&lang, name, desc);
+            all.set(&lang, name, desc);
         }
         if had && ui.small_button(icons::labelled(Icon::Delete, tr("Remove this language", "Убрать этот язык"))).clicked() {
-            doc.descriptions.remove(&lang);
+            all.remove(&lang);
         }
         if !had {
             ui.label(RichText::new(tr("Not written yet: it is saved as soon as you type.", "Пока нет: сохранится, как только вы начнёте писать.")).small().color(pal().text_dim));
         }
     }
     ui.data_mut(|d| d.insert_temp(id, lang));
-    if doc.descriptions != before {
-        history.push_snapshot(tr("Edit description", "Правка описания"), crate::history::Snapshot { descriptions: Some(before), ..Default::default() });
-    }
 }
 
 #[cfg(test)]

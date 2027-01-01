@@ -488,8 +488,8 @@ impl AiTry {
     }
 
     fn fill(&mut self, dt: f32) {
-        // those far off go
-        let far: Vec<u64> = self.sim.cars.iter().filter(|c| c.gone || !c.is_bus() && (c.vehicle.position - self.centre).truncate().length() > NEAR * 1.35).map(|c| c.id).collect();
+        // those far off go, and what has stopped at the end of its run
+        let far: Vec<u64> = self.sim.cars.iter().filter(|c| c.gone || c.trip_done() || !c.is_bus() && (c.vehicle.position - self.centre).truncate().length() > NEAR * 1.35).map(|c| c.id).collect();
         for id in far {
             self.sim.take_off_id(id, Removal::Finished);
         }

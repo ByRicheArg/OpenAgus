@@ -9,7 +9,9 @@ use std::sync::{mpsc, Arc};
 use crate::i18n::tr;
 use crate::install::Roots;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+mod cache;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     Object,
     Spline,
@@ -17,7 +19,7 @@ pub enum Kind {
 
 /// What an asset is, read from its own file (its OMSI tags and traffic paths), never from
 /// its name: how it is organised is left to its folder (see `Asset::dir`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Category {
     // objects
     /// Anything to look at (buildings, plants, street furniture...: their folders say which).
@@ -76,7 +78,7 @@ impl Category {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Asset {
     pub kind: Kind,
     /// Path relative to its content root, with OMSI's backslashes (what a map file names).
@@ -104,6 +106,7 @@ pub struct Asset {
     /// Runs a traffic light program (`[traffic_light]`s): a crossing signal heads link to.
     pub light_program: bool,
     /// Has `[splinehelper]` points: a junction or crossing piece that splines snap to.
+    #[serde(with = "cache::helpers")]
     pub helpers: Vec<omsi_scenery::sco::SplineHelper>,
     /// How many `[path]`s it has: only an object with paths can be a crossing the editor
     /// works on, whatever else it holds (a signal head is in Junctions too, and has none).
@@ -185,7 +188,8 @@ impl Library {
         let (tx, rx) = mpsc::channel();
         let dirs: Vec<(PathBuf, bool)> = vec![(roots.content.clone(), true), (roots.omsi.clone(), false)];
         let stop = self.stop.clone();
-        std::thread::spawn(move || scan(dirs, tx, &stop));
+        let kept = cache::file(&roots.content);
+        std::thread::spawn(move || scan(dirs, tx, &stop, &kept));
         self.incoming = (!self.assets.is_empty()).then(Vec::new);
         self.added_while_scanning.clear();
         self.rx = Some(rx);
@@ -405,29 +409,74 @@ fn place_of<'a>(roots: &'a Roots, path: &Path) -> Option<(&'a Path, bool, Kind)>
     Some((root, from_content, kind))
 }
 
-fn scan(dirs: Vec<(PathBuf, bool)>, tx: mpsc::Sender<ScanMsg>, stop: &AtomicBool) {
+fn scan(dirs: Vec<(PathBuf, bool)>, tx: mpsc::Sender<ScanMsg>, stop: &AtomicBool, file: &Path) {
+    let begun = std::time::Instant::now();
+    let mut kept = cache::load(file);
+    let (mut seen, mut read, mut kept_at) = (std::collections::HashSet::new(), 0, std::time::Instant::now());
     for (root, from_content) in dirs {
         for (sub, ext, kind) in [("Splines", "sli", Kind::Spline), ("Sceneryobjects", "sco", Kind::Object)] {
             let Some(base) = find_child(&root, sub) else { continue };
             let mut files = Vec::new();
             walk(&base, ext, &mut files, stop);
-            let mut batch = Vec::new();
-            for f in files {
-                if stop.load(Ordering::Relaxed) {
-                    return;
+            // (those that are as they were the last time come from what was kept)
+            let (mut known, mut rest) = (Vec::new(), Vec::new());
+            for (f, size, at) in files {
+                let key = f.to_string_lossy().to_string();
+                match kept.get(&key) {
+                    Some((s, t, a)) if *s == size && *t == at && at > 0 => known.extend(a.clone()),
+                    _ => rest.push((f, size, at, key.clone())),
                 }
-                if let Some(a) = describe(&root, &f, kind, from_content) {
-                    batch.push(a);
-                }
-                // (nobody listens any more: another scan took this one's place)
-                if batch.len() >= 64 && tx.send(ScanMsg::Found(std::mem::take(&mut batch))).is_err() {
-                    return;
-                }
+                seen.insert(key);
             }
-            if tx.send(ScanMsg::Found(batch)).is_err() {
+            if tx.send(ScanMsg::Found(known)).is_err() {
                 return;
             }
+            for some in rest.chunks(256) {
+                // (nobody listens any more: another scan took this one's place, and goes on from here)
+                if stop.load(Ordering::Relaxed) {
+                    cache::store(file, &kept);
+                    return;
+                }
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let workers = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 4);
+                let mut got: Vec<(usize, Option<Asset>)> = std::thread::scope(|s| {
+                    let work = || {
+                        let mut out = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some((f, ..)) = some.get(i) else { return out };
+                            out.push((i, describe(&root, f, kind, from_content)));
+                        }
+                    };
+                    let all: Vec<_> = (0..workers).map(|_| s.spawn(work)).collect();
+                    all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+                });
+                got.sort_by_key(|g| g.0);
+                let mut batch = Vec::new();
+                for (i, a) in got {
+                    let (_, size, at, key) = &some[i];
+                    kept.insert(key.clone(), (*size, *at, a.clone()));
+                    batch.extend(a);
+                }
+                read += some.len();
+                if tx.send(ScanMsg::Found(batch)).is_err() {
+                    cache::store(file, &kept);
+                    return;
+                }
+                // (the program closed before the end: most of it is there the next time)
+                if kept_at.elapsed().as_secs() > 20 {
+                    cache::store(file, &kept);
+                    kept_at = std::time::Instant::now();
+                }
+            }
         }
+    }
+    // (walked only in part when it was told to stop: what it did not see is not gone)
+    if !stop.load(Ordering::Relaxed) {
+        let before = kept.len();
+        kept.retain(|k, _| seen.contains(k));
+        if read > 0 || kept.len() != before { cache::store(file, &kept) }
+        log::info!("catalogue: {} objects and splines in {:.1} s, {read} of them read", kept.len(), begun.elapsed().as_secs_f32());
     }
     let _ = tx.send(ScanMsg::Done);
 }
@@ -437,17 +486,23 @@ fn find_child(dir: &Path, name: &str) -> Option<PathBuf> {
     std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.is_dir() && p.file_name().map(|f| f.to_string_lossy().eq_ignore_ascii_case(name)).unwrap_or(false))
 }
 
-fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>, stop: &AtomicBool) {
+/// Every file of a kind below a folder, with its size and when it was written.
+fn walk(dir: &Path, ext: &str, out: &mut Vec<(PathBuf, u64, u64)>, stop: &AtomicBool) {
     if stop.load(Ordering::Relaxed) {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        if p.is_dir() {
+        // (what the folder itself tells of its files costs nothing more; a link is followed)
+        let ty = e.file_type().ok();
+        let link = ty.is_none_or(|t| t.is_symlink());
+        if if link { p.is_dir() } else { ty.is_some_and(|t| t.is_dir()) } {
             walk(&p, ext, out, stop);
         } else if p.extension().map(|x| x.to_string_lossy().eq_ignore_ascii_case(ext)).unwrap_or(false) {
-            out.push(p);
+            let m = if link { std::fs::metadata(&p).ok() } else { e.metadata().ok() };
+            let (size, at) = m.map_or((0, 0), |m| cache::stamp(&m));
+            out.push((p, size, at));
         }
     }
 }
@@ -654,6 +709,38 @@ mod tests {
         let names: Vec<&str> = lib.assets.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["A", "C"]);
         assert!(lib.find("Sceneryobjects\\Old\\c.sco").is_some() && lib.find("Sceneryobjects\\Old\\b.sco").is_none());
+        let _ = std::fs::remove_dir_all(r.omsi.parent().unwrap());
+    }
+
+    /// The next start has the catalogue at once: only what changed since is read.
+    #[test]
+    fn a_catalogue_is_kept_for_the_next_start() {
+        let r = roots("kept");
+        let dir = r.omsi.join("Sceneryobjects").join("Old");
+        sco(&dir.join("a.sco"), "A");
+        sco(&dir.join("b.sco"), "B");
+        let piece = dir.join("piece.sco");
+        std::fs::write(&piece, "[friendlyname]\nPiece\n\n[splinehelper]\nSplines\\x.sli\n1\n2\n3\n90\n0\n0\n").unwrap();
+        let mut lib = Library::default();
+        lib.start_scan(&r);
+        read(&mut lib);
+        let helpers = lib.find("Sceneryobjects\\Old\\piece.sco").unwrap().helpers.clone();
+        let file = cache::file(&r.content);
+        // (as a new run finds it: from the file)
+        cache::forget_for_tests();
+        let kept = cache::load(&file);
+        assert_eq!(kept.len(), 3);
+        assert_eq!(kept.values().filter_map(|e| e.2.as_ref()).find(|a| a.name == "Piece").unwrap().helpers, helpers);
+        // (what is kept is what is shown, so a changed note of it shows that it was not read)
+        let text = std::fs::read_to_string(&file).unwrap().replace("\"name\":\"B\"", "\"name\":\"B kept\"");
+        std::fs::write(&file, text + "half a li").unwrap();
+        sco(&dir.join("a.sco"), "A, changed");
+        sco(&dir.join("c.sco"), "C");
+        let mut lib = Library::default();
+        lib.start_scan(&r);
+        read(&mut lib);
+        let names: Vec<&str> = lib.assets.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["A, changed", "B kept", "C", "Piece"]);
         let _ = std::fs::remove_dir_all(r.omsi.parent().unwrap());
     }
 

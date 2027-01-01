@@ -854,8 +854,9 @@ fn every_vehicle_lane_continues_around_a_two_arm_bend() {
         let place = |x: f64, z: f64| (arm.pos + roads::right(along) * x).extend(z);
         lanes.extend(lanes_at(model, 1.0, i, arm.at_end, place, along));
     }
-    // A third arm without paths still makes this a multi-arm junction.
-    assert_eq!(auto_ways(&lanes, 3, false).len(), 2);
+    // A third arm without paths still makes this a multi-arm junction: a turn from the lane on
+    // its side, and the lane beside it goes on too.
+    assert_eq!(auto_ways(&lanes, 3, false).len(), 3);
     let ways = auto_ways(&lanes, 2, false);
     assert!(ways.iter().all(|&(_, _, blinker, _)| blinker == 0));
     let recs = paths_of(DVec3::ZERO, &[None; 2], ways);

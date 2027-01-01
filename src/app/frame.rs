@@ -246,6 +246,9 @@ impl App {
                 self.ed.apply_scales(roots);
             }
         }
+        if let Some(say) = self.ed.random_next.take() && self.ed.doc.is_some() {
+            crate::ui::random_object(&mut self.ui, &mut self.ed, &self.lib, say);
+        }
         self.mesh_frame();
         self.shape_frame();
         self.terrain_hook();

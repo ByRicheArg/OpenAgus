@@ -272,6 +272,10 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
         to.abs() < 0.1 || to * (of(w) - of(-w)) > 0.0
     };
     let (mut out, mut ways) = (Vec::new(), Vec::new());
+    // (the lanes going out that are come to; and the ways there would be to each lane of a
+    // street of one way: to, its lane, how good it is, the way)
+    let mut fed: std::collections::HashSet<(usize, usize)> = Default::default();
+    let mut more: Vec<(usize, usize, f64, Vec<PathRec>)> = Vec::new();
     for (arm, &(l0, e0)) in ends.iter().enumerate() {
         let w0 = if e0 == 0 { 1.0 } else { -1.0 };
         if !drives(l0, w0) {
@@ -283,7 +287,7 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
         let mut open: Vec<(f64, usize, f64, f64, Vec<Leg>, bool)> = vec![(0.0, l0, s0, w0, Vec::new(), false)];
         let mut done: std::collections::HashSet<(usize, i64, bool)> = Default::default();
         let mut reached: std::collections::HashSet<usize> = Default::default();
-        let (mut led, mut spare): (std::collections::HashSet<usize>, Vec<(usize, usize, f64, Vec<PathRec>)>) = Default::default();
+        let (mut led, mut spare): (std::collections::HashSet<usize>, Vec<(usize, usize, f64, Vec<PathRec>, usize)>) = Default::default();
         let mut tried: std::collections::HashMap<usize, usize> = Default::default();
         while !open.is_empty() {
             let i = (0..open.len()).min_by(|a, b| open[*a].0.total_cmp(&open[*b].0)).unwrap();
@@ -337,7 +341,13 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
             let turn = roads::signed_deg(along(w1.0, w1.2, w1.3) - along(l0, s0, w0));
             // (where there is a lane for that turn it alone leads there, and nowhere else)
             let own_lane = turning[arm].filter(|a| turn * a.turns() < -40.0);
-            for n in if own_lane.is_some() { cars.max(1) - 1..cars } else { 0..first.len() } {
+            // (the lanes going out there, each of which is to be come to where it is of one way)
+            let (lo, _, _, wo) = *w1;
+            let leaving = pick(lo, wo);
+            let each = if own_lane.is_none() && turning[to].is_none() && !drives(lo, -wo) && leaving.iter().filter(|q| !q.bus).count() > 1 { leaving.iter().filter(|q| !q.bus).count() } else { 0 };
+            let which = if own_lane.is_some() { cars.max(1) - 1..cars } else { 0..first.len() };
+            for (n, onto) in which.flat_map(|n| std::iter::once((n, None)).chain((0..each).map(move |q| (n, Some(q))))) {
+                if onto.is_some() && first[n].bus { continue }
                 let (bus, own) = (first[n].bus, cars);
                 // (a turn to the right keeps by the kerb, one to the left by the middle; a lane
                 // with none there waits: it takes it only when it has no other way)
@@ -353,6 +363,8 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                     (v[i.unwrap_or(0).min(v.len() - 1)], fits)
                 };
                 let mut at: Vec<(Lane, bool)> = legs.iter().map(|(l, _, _, w)| lane(&pick(*l, *w))).collect();
+                if let (Some(q), Some(last)) = (onto, at.last_mut()) { *last = (leaving[q], true) }
+                let ends_on = at.last().and_then(|a| leaving.iter().position(|q| q.x == a.0.x && q.bus == a.0.bus)).unwrap_or(0);
                 if let Some(a) = own_lane {
                     let (x, width, z) = a.lane();
                     at[0] = (Lane { x: x * w0, z, way: w0, width, bus: false }, true);
@@ -459,28 +471,38 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                     acc += s.length;
                     PathRec { seg: s, z0, z1: zs.0 + (zs.1 - zs.0) * acc / total - base, kind: 0, width, direction: 0, blinker: blinker_of(turn), light: lit.take(), from: Some(arm) }
                 }).collect::<Vec<_>>();
-                if own_lane.is_some() {
+                if let Some(q) = onto {
+                    more.push((to, q, sharp + turn.abs() * 0.2 + n.abs_diff(q) as f64, if sharp < 40.0 { recs } else { Vec::new() }));
+                } else if own_lane.is_some() {
                     reached.insert(to);
+                    fed.insert((to, ends_on));
                     ways.push((arm, if turning[arm].is_some_and(|a| a.turns() > 0.0) { cars } else { 0 }, to, 0));
                     out.extend(recs);
                 } else if easy && at.iter().all(|q| q.1) {
                     ways.push((arm, n + usize::from(turning[arm].is_some_and(|a| a.turns() < 0.0)), to, 0));
                     led.insert(n);
                     reached.insert(to);
+                    fed.insert((to, ends_on));
                     out.extend(recs);
                 } else {
-                    spare.push((n, to, sharp, recs));
+                    spare.push((n, to, sharp, recs, ends_on));
                 }
             }
         }
         // (the best of each lane to each road, for a lane with no other way and a road no other leads to)
         spare.sort_by(|a, b| a.2.total_cmp(&b.2));
         let mut got: std::collections::HashSet<(usize, usize)> = Default::default();
-        for (n, to, sharp, recs) in spare {
+        for (n, to, sharp, recs, ends_on) in spare {
             if (!led.contains(&n) || (!reached.contains(&to) && sharp < 40.0)) && got.insert((n, to)) {
+                fed.insert((to, ends_on));
                 out.extend(recs);
             }
         }
+    }
+    // (an avenue of one way that begins here: every lane of it is driven onto)
+    more.sort_by(|a, b| a.2.total_cmp(&b.2));
+    for (to, q, _, recs) in more {
+        if !recs.is_empty() && fed.insert((to, q)) { out.extend(recs) }
     }
     (out, ways)
 }

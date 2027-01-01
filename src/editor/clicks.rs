@@ -290,7 +290,7 @@ impl Editor {
                 self.begin_plant_stroke();
             }
             Tool::Objects => {
-                self.place_object(lib, shift);
+                if self.place_object(lib, shift).is_some() && self.random_each { self.random_next = Some(false) }
             }
             Tool::Tiles => self.tile_click(shift),
             // (its clicks are taken further up)

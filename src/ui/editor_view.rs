@@ -466,6 +466,12 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 }
                 ui.separator();
                 menu_caption(ui, tr("This map", "Эта карта"));
+                if menu_item(ui, Icon::Edit, tr("Name, description and picture…", "Name, description and picture…"), "", true) {
+                    // (they stand in the map's properties, shown while nothing is selected)
+                    ed.set_tool(Tool::Select);
+                    ed.select(None);
+                    st.dock.sides = true;
+                }
                 if menu_item(ui, Icon::Tune, tr("Map settings…", "Настройки карты…"), "", true) {
                     actions.push(Action::MapSettings);
                 }

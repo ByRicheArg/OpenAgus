@@ -110,6 +110,11 @@ fn put(ed: &mut Editor, roots: &Roots, a: Ask) -> Made {
 fn trains_run_on_a_double_track() {
     let (mut ed, a, d) = crate::editor::rehearse_tests::troubled("trains");
     let roots = a.roots();
+    // (a map's trains of before, which went to and fro: each run is a train of its own now)
+    let trip = |n: &str| omsi_timetable::TourTrip { trip: n.into(), profile: 0, departure: 5.0 };
+    let old = vec![omsi_timetable::Tour { number: "1".into(), ai_group: GROUP.into(), extra: "1023".into(), trips: vec![trip("a"), trip("b"), trip("a")] }];
+    let new = one_run_each(old);
+    assert!(new.len() == 3 && new.iter().all(|t| t.trips.len() == 1 && t.extra == "1023") && new[2].number == "3");
     let n = ed.doc.as_ref().unwrap().tiles.len();
     println!("TRAINS tiles {n} {:?}", ed.doc.as_ref().unwrap().order);
     lay(&mut ed, &roots, 0, &[DVec2::new(30.0, 20.0), DVec2::new(40.0, 150.0), DVec2::new(75.0, 280.0)]);
@@ -137,6 +142,7 @@ fn trains_run_on_a_double_track() {
     crate::doc::save::save(ed.doc.as_mut().unwrap()).unwrap();
     let game = crate::ai_game::check(ed.doc.as_ref().unwrap(), &roots, false, true);
     println!("TRAINS game {game:?}");
+    assert!(ed.doc.as_ref().unwrap().timetable.lines.iter().filter(|l| l.name == m.line).all(|l| l.tours.len() > 150 && l.tours.iter().all(|t| t.trips.len() == 1)));
     let own = game.lines.iter().find(|l| l.name == m.line).unwrap();
     assert!(own.trips > 150 && own.run == own.trips, "{own:?}");
     // tried in the editor: every car on the rails, one behind the other
@@ -147,9 +153,18 @@ fn trains_run_on_a_double_track() {
     while r.loading() { r.tick(0.02, here); std::thread::sleep(std::time::Duration::from_millis(5)); }
     let (mut most, mut far, mut worst) = (0, 0.0f64, 0.0f64);
     let mut first: HashMap<u64, DVec3> = HashMap::new();
-    for _ in 0..1600 {
+    let mut stood: HashMap<u64, (DVec3, f64)> = HashMap::new();
+    let (mut gone, mut longest) = (HashSet::new(), 0.0f64);
+    for _ in 0..4200 {
         r.tick(0.05, here);
         let v = r.vehicles();
+        // (one that has come to its last station stops there and is taken away)
+        gone.extend(first.keys().copied().filter(|k| !v.iter().any(|x| x.0 == *k)));
+        for c in v.chunks(2) {
+            let s = stood.entry(c[0].0).or_insert((c[0].2, 0.0));
+            if (s.0 - c[0].2).length() < 0.02 { s.1 += 0.05 } else { *s = (c[0].2, 0.0) }
+            longest = longest.max(s.1);
+        }
         most = most.max(v.len());
         for c in v.chunks(2) {
             far = far.max((*first.entry(c[0].0).or_insert(c[0].2) - c[0].2).length());
@@ -163,7 +178,9 @@ fn trains_run_on_a_double_track() {
         }
     }
     println!("TRAINS cars {most}, the furthest went {far:.0} m, off the rails {worst:.2} m");
+    println!("TRAINS {} gone at the end, the longest stood {longest:.0} s", gone.len());
     assert!(most == 4 && far > 90.0 && worst < 0.6);
+    assert!(gone.len() >= 2 && longest < 60.0, "{gone:?} {longest}");
     while lines(ed.doc.as_ref().unwrap()).len() == 1 { ed.undo() }
     assert!(ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).all(|o| o.file != STOP));
     let _ = std::fs::remove_dir_all(d);

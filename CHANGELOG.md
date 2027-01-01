@@ -4,6 +4,14 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.27 - 2027-01-01
+
+- A map's name, description and picture are changed from the start page, without opening it.
+- Shift+N takes an object at random of the open folder, the favourites or what was searched for; another one after each click, if asked.
+- Every lane of a one-way avenue goes on at a junction, and every one is driven onto where it begins; boulevards' junctions are made again when a map is opened.
+- Trains are taken off at the end of their run. Articulated buses keep their rear, parked and as light copies for the AI.
+- The catalogue of objects is kept between starts: only what changed is read.
+
 ## 0.9.26 - 2027-01-01
 
 - New AI trains, own models: San Martín (SDD7 and GT22 with Puzhen coaches), Belgrano Norte (G22, metre gauge), and the CSR electric trains of Mitre, Roca and Sarmiento; tracks without a third rail. The diesels' engine sound is Ron Furto's.

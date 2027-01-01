@@ -1806,6 +1806,30 @@ impl App {
                     }
                 }
             }
+            Action::EditMapCard(cfg) => match crate::map_card::Card::open(&cfg) {
+                Ok(c) => (self.ui.welcome_pick, self.ui.map_card) = (Some(cfg), Some(c)),
+                Err(e) => self.ed.error(format!("{}: {e:#}", tr("Could not read the map", "Could not read the map"))),
+            },
+            Action::MapCardPicture => {
+                let Some(file) = rfd::FileDialog::new().add_filter(tr("Pictures", "Картинки"), &["png", "jpg", "jpeg", "bmp", "tga", "webp", "gif"]).set_title(tr("Import the map's thumbnail", "Импорт картинки карты")).pick_file() else { return };
+                if let Some(c) = &mut self.ui.map_card {
+                    c.error = c.take_picture(&file).err().map(|e| format!("{}: {e}", tr("Could not use the picture", "Не удалось использовать картинку")));
+                }
+            }
+            Action::SaveMapCard => {
+                if let Some(mut c) = self.ui.map_card.take() {
+                    match c.save() {
+                        Ok(()) => {
+                            self.ui.welcome_pictures.remove(&c.cfg);
+                            if let Some(r) = &self.roots { self.ui.maps = install::list_maps(r) }
+                        }
+                        Err(e) => {
+                            c.error = Some(format!("{}: {e:#}", tr("Could not save", "Не удалось сохранить")));
+                            self.ui.map_card = Some(c);
+                        }
+                    }
+                }
+            }
             Action::BinMap(cfg) => {
                 if let Some(r) = &self.roots {
                     match bin_map(&r.content, &cfg) {

@@ -55,7 +55,8 @@ impl App {
         if self.ed.doc.is_none() {
             return failed("no map is open in OpenAgus");
         }
-        if self.lib.scanning || self.opening {
+        // (what is on the map can be looked at while the catalogue is still being read)
+        if self.opening || self.lib.scanning && !["now", "map_info", "query", "inspect", "render", "editor_state", "timetable", "street_check"].contains(&c.name.as_str()) {
             return failed("OpenAgus is still reading the map or the catalogue: try again in a few seconds");
         }
         let edits = self.prefs.live_edits;

@@ -665,3 +665,73 @@ fn a_short_diagonal_between_two_streets_is_driven() {
     }
     assert!(bad.is_empty(), "{} wrong: {bad:?}", bad.len());
 }
+
+/// An avenue of one way with a boulevard, four lanes that all go the same way, between a street
+/// for both ways and one of one way (the avenue at the Plaza La Roche of Morón): every lane that
+/// comes in goes on, and every lane of the avenue is driven onto.
+#[test]
+fn every_lane_of_a_one_way_avenue_goes_on() {
+    use super::median_tests::settle;
+    use crate::lane_count::{changed, flowed, Flow, Side};
+    let at = |p: &[(f64, f64)]| -> Vec<DVec2> { p.iter().map(|p| DVec2::new(p.0, p.1)).collect() };
+    let mut bad = Vec::new();
+    for (name, joined, through) in [("apart", false, false), ("plaza", true, false), ("through", false, true), ("square", true, true)] {
+        let (mut ed, mut a, d) = begin(&format!("oneway{name}"));
+        let plain = ed.road_type.clone().unwrap();
+        let roots = a.roots();
+        let (three, _) = changed(&roots, &plain, Side::Right, true).unwrap();
+        let (four, _) = changed(&roots, &three, Side::Left, true).unwrap();
+        let avenue = crate::boulevard::make(&roots, &flowed(&roots, &four, Flow::Along, false).unwrap(), &crate::boulevard::Look { width: 4.5, ..Default::default() }, false).unwrap();
+        let street = flowed(&roots, &plain, Flow::Along, false).unwrap();
+        for f in [&avenue, &street] { a.spline_wait(f, 5000).unwrap(); }
+        let mut lines = vec![
+            (plain.clone(), at(&[(30.4, 20.0), (30.6, 126.0)])),
+            (avenue.clone(), at(&[(30.6, 126.0), (150.0, 125.6)])),
+            (street.clone(), at(&[(151.0, 240.0), (150.0, 125.6), (149.2, 20.0)])),
+            (street.clone(), at(&[(30.6, 126.0), (26.0, 157.0), (25.9, 240.0)])),
+        ];
+        if through {
+            lines.pop();
+            lines[0].1.extend(at(&[(26.0, 157.0), (25.9, 240.0)]));
+        }
+        if joined { lines.push((street.clone(), at(&[(36.0, 126.0), (80.0, 169.2), (200.0, 169.2)]))) }
+        for (t, p) in &lines {
+            ed.road_type = Some(t.clone());
+            draw(&mut ed, &mut a, p);
+            settle(&mut ed, &mut a);
+        }
+        // (a street drawn from a corner that stood already is joined to it)
+        println!("ONEWAY {name}: made {:?}", ed.auto_junctions_on_map(&mut a, None));
+        settle(&mut ed, &mut a);
+        let doc = ed.doc.as_ref().unwrap();
+        let free: Vec<String> = doc.tiles.iter().flat_map(|(k, t)| t.tile.splines.iter().map(move |s| (tile_origin(*k).x + s.pos[0], tile_origin(*k).y + s.pos[1], s.id))).filter(|p| (p.0 - 30.0).abs() < 14.0 && (p.1 - 126.0).abs() < 14.0).map(|p| format!("{} {:.1} {:.1}", p.2, p.0, p.1)).collect();
+        println!("ONEWAY {name}: roads begin near {free:?}, junctions {:?}", ed.own_plates());
+        let mut files = crate::timetable::network::Files::new(vec![d.join("content"), d.join("omsi")]);
+        let net = crate::timetable::network::Network::build(doc, &mut files);
+        let lanes: Vec<usize> = (0..net.lanes.len()).filter(|i| !net.lanes[*i].against && !net.lanes[*i].rail && net.lanes[*i].length() > 1.0).collect();
+        // (of the avenue: those that lie along it, its four lanes)
+        let along = |i: usize| { let (p, q) = (net.lanes[i].pts[0], *net.lanes[i].pts.last().unwrap()); net.lanes[i].spline && (p.y - 125.8).abs() < 9.0 && (q.y - 125.8).abs() < 9.0 && q.x > p.x + 4.0 };
+        let avenue: Vec<usize> = lanes.iter().copied().filter(|i| along(*i)).collect();
+        println!("ONEWAY {name}: {} lanes, {} of the avenue", lanes.len(), avenue.len());
+        assert!(avenue.len() >= 4);
+        for &i in &avenue {
+            let (p, q) = (net.lanes[i].pts[0], *net.lanes[i].pts.last().unwrap());
+            if !net.lanes[i].next.iter().any(|n| !net.lanes[*n].against) { bad.push(format!("{name}: a lane of it ends at {:.1} {:.1}", q.x, q.y)) }
+            if !lanes.iter().any(|j| net.lanes[*j].next.contains(&i)) { bad.push(format!("{name}: none leads onto its lane at {:.1} {:.1}", p.x, p.y)) }
+        }
+        // (and round the junction where it begins: no street is left lying over another)
+        let near = |p: DVec3| (p.truncate() - DVec2::new(30.6, 126.0)).length() < 24.0;
+        for &i in lanes.iter().filter(|i| net.lanes[**i].spline && !avenue.contains(i)) {
+            let (p, q) = (net.lanes[i].pts[0], *net.lanes[i].pts.last().unwrap());
+            if near(q) && net.lanes[i].next.is_empty() { bad.push(format!("{name}: a street's lane ends at {:.1} {:.1}", q.x, q.y)) }
+            let _ = p;
+        }
+        if let Ok(out) = std::env::var("LOOK_OUT") {
+            ed.set_tool(crate::editor::Tool::Logic);
+            ed.select(None);
+            for (n, x, y) in [("este", 148.0, 125.0), ("oeste", 42.0, 132.0)] { super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/mano-{name}-{n}.png"), DVec3::new(x, y, 0.2), 62.0, 0.0, 88.0, 12.0) }
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

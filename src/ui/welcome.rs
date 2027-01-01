@@ -153,6 +153,13 @@ pub fn welcome(root: &mut egui::Ui, st: &mut UiState, prefs: &Prefs, omsi: Optio
                                         let folder = cfg.parent().and_then(|d| d.file_name()).map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
                                         ui.painter().text(egui::pos2(pic.right() + 10.0, rect.top() + 37.0), egui::Align2::LEFT_CENTER, format!("{kind} · {folder}"), egui::FontId::proportional(11.0), pal().text_dim);
                                         resp.clone().on_hover_text(cfg.display().to_string());
+                                        if st.maps.iter().any(|m| m.cfg == *cfg && m.in_content) {
+                                            let at = egui::Rect::from_center_size(egui::pos2(rect.right() - 26.0, rect.center().y), Vec2::splat(30.0));
+                                            let r = ui.interact(at, ui.id().with(("map card", cfg)), Sense::click()).on_hover_text(tr("Name, description and picture…", "Name, description and picture…"));
+                                            if r.hovered() { ui.painter().rect_filled(at, CornerRadius::same(4), pal().hover); }
+                                            icons::paint(ui.painter(), Icon::Edit, at.center(), 18.0, if r.hovered() || on { pal().text_strong } else { pal().text_dim });
+                                            if r.clicked() { actions.push(Action::EditMapCard(cfg.clone())) }
+                                        }
                                         if resp.clicked() {
                                             st.welcome_pick = Some(cfg.clone());
                                         }
@@ -173,6 +180,10 @@ pub fn welcome(root: &mut egui::Ui, st: &mut UiState, prefs: &Prefs, omsi: Optio
                                                 actions.push(Action::RevealMap(cfg.clone()));
                                                 ui.close();
                                             }
+                                            if ui.add_enabled(in_content, egui::Button::new(icons::labelled(Icon::Edit, tr("Name, description and picture…", "Name, description and picture…")))).on_disabled_hover_text(tr("This one is of OMSI 2 itself: make a copy, and change the copy", "This one is of OMSI 2 itself: make a copy, and change the copy")).clicked() {
+                                                actions.push(Action::EditMapCard(cfg.clone()));
+                                                ui.close();
+                                            }
                                             if in_content {
                                                 ui.separator();
                                                 if ui.button(icons::labelled(Icon::Delete, tr("Move to Open Agus's bin", "Убрать в корзину Open Agus"))).on_hover_text(tr("Its folder goes into openMapper\\bin in the content folder, from where it can be put back by hand", "Её папка переносится в openMapper\\bin в папке контента, откуда её можно вернуть вручную")).clicked() {
@@ -188,10 +199,16 @@ pub fn welcome(root: &mut egui::Ui, st: &mut UiState, prefs: &Prefs, omsi: Optio
                             ui.horizontal_top(|ui| {
                                 let open = st.welcome_pick.clone();
                                 let r = ui.add_enabled(open.is_some(), egui::Button::new(icons::labelled(Icon::Open, tr("Open", "Открыть"))).min_size(Vec2::new(96.0, 26.0)));
-                                let enter = open.is_some() && st.new_map.is_none() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                let card = open.clone().filter(|p| st.maps.iter().any(|m| m.cfg == *p && m.in_content));
+                                if ui.add_enabled(card.is_some(), egui::Button::new(icons::labelled(Icon::Edit, tr("Name, description and picture…", "Name, description and picture…"))).min_size(Vec2::new(96.0, 26.0))).on_disabled_hover_text(tr("Choose a map of yours in the list. One of OMSI 2 itself has to be copied first (right click)", "Choose a map of yours in the list. One of OMSI 2 itself has to be copied first (right click)")).clicked() && let Some(p) = card {
+                                    actions.push(Action::EditMapCard(p));
+                                }
+                                let enter = open.is_some() && st.map_card.is_none() && st.new_map.is_none() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                 if let (Some(p), true) = (open, r.clicked() || enter) {
                                     actions.push(Action::Open(p));
                                 }
+                            });
+                            ui.horizontal(|ui| {
                                 ui.add(egui::Label::new(RichText::new(tr("Double-click a map to open it. Maps of OMSI 2 are saved as a copy into openOMSI's content folder; the original stays untouched.", "Двойной клик: открыть карту. Карты OMSI 2 сохраняются копией в папку контента openOMSI; оригинал не меняется.")).small().color(pal().text_dim)).wrap());
                             });
                         });
@@ -241,6 +258,7 @@ pub fn welcome(root: &mut egui::Ui, st: &mut UiState, prefs: &Prefs, omsi: Optio
             });
         });
     });
+    if let Some(mut c) = st.map_card.take() && c.window(&root.ctx().clone(), actions) { st.map_card = Some(c) }
     about(root.ctx(), st);
 }
 

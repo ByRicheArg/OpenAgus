@@ -285,6 +285,12 @@ impl AssetBrowser {
         self.confirm(root.ctx(), lib, actions);
     }
 
+    /// The objects of the folder shown (or of what was searched for).
+    pub fn objects<'a>(&self, lib: &'a Library, favourites: &[String]) -> Vec<&'a Asset> {
+        if self.show == Show::Textures { return Vec::new() }
+        self.build_cache(0, lib, favourites, &[]).items.iter().filter_map(|i| lib.assets.get(*i)).filter(|a| a.kind == Kind::Object).collect()
+    }
+
     fn build_cache(&self, key: u64, lib: &Library, favourites: &[String], textures: &[String]) -> Cache {
         let q = self.search.trim().to_lowercase();
         let tree = [Kind::Object, Kind::Spline].into_iter().map(|k| (k, tree_of(lib.assets.iter().filter(|a| a.kind == k).map(folder_of)))).collect();

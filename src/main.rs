@@ -72,6 +72,7 @@ mod lane_count;
 mod lanes;
 mod lanes_edit;
 mod makers;
+mod map_card;
 mod mapgroups;
 mod merge;
 mod meshedit;

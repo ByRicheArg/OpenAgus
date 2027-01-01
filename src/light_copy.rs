@@ -58,6 +58,9 @@ pub struct Light {
     pictures: Vec<image::RgbaImage>,
     pub saved: Saved,
     pub paint: Option<String>,
+    /// What is coupled behind it (the rear of an articulated bus), whether that is turned round,
+    /// and how far back its middle lies.
+    behind: Option<Box<(Light, bool, f32)>>,
 }
 
 /// A triangle of the vehicle, with what it is painted with.
@@ -121,10 +124,14 @@ impl Picture {
 impl Light {
     /// All of it with no more than some `most` triangles, for seeing it from farther off.
     fn fewer(&self, most: usize, off: f32) -> Mesh {
-        let mut at: HashMap<(u32, [i32; 2], u32), u32> = HashMap::new();
-        let (mut places, mut looks, mut own, mut idx) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let mut all = self.body.clone();
         for w in &self.wheels { all.append(&w.mesh, 0); }
+        Light::simpler(&all, most, off)
+    }
+
+    fn simpler(all: &Mesh, most: usize, off: f32) -> Mesh {
+        let mut at: HashMap<(u32, [i32; 2], u32), u32> = HashMap::new();
+        let (mut places, mut looks, mut own, mut idx) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for f in &all.faces {
             for (v, u) in f.verts.iter().zip(&f.uvs) {
                 idx.push(*at.entry((*v, (*u * 8192.0).round().as_ivec2().to_array(), f.material)).or_insert_with(|| {
@@ -148,8 +155,61 @@ impl Light {
         out
     }
 
-    /// Made of the vehicle file `rel`, in its paint number `paint`.
+    /// Made of the vehicle file `rel`, in its paint number `paint`, with all that is coupled
+    /// behind it.
     pub fn of(roots: &Roots, rel: &str, paint: Option<usize>, o: Options) -> Result<Light, String> {
+        let mut parts = vec![(Light::part(roots, rel, paint, o)?, false)];
+        let mut seen = vec![parts[0].0.ty.def.path.clone()];
+        while parts.len() < 6 {
+            let (last, turned) = parts.last().unwrap();
+            let Some((path, turned)) = omsi_vehicle::vehicle::next_coupled(&last.ty.def, *turned, true) else { break };
+            if omsi_vehicle::vehicle::chain_has_part(&seen, &path) { break }
+            let Some(rel) = [&roots.content, &roots.omsi].into_iter().find_map(|r| path.strip_prefix(r).ok()).map(|r| r.to_string_lossy().replace('/', "\\")) else { break };
+            // (the paint of the same name, or the one in the same place of its list)
+            let names = paints(roots, &rel);
+            let paint = parts[0].0.paint.as_ref().and_then(|p| names.iter().position(|n| n.eq_ignore_ascii_case(p))).or(paint.filter(|p| *p < names.len()));
+            match Light::part(roots, &rel, paint, o) {
+                Ok(l) => { seen.push(path); parts.push((l, turned)) }
+                Err(e) => { log::warn!("light copy: what is coupled behind it is left out: {e}"); break }
+            }
+        }
+        let (mut behind, mut was): (Option<Box<(Light, bool, f32)>>, Option<(Light, bool)>) = (None, None);
+        for (mut l, turned) in parts.into_iter().rev() {
+            if let Some((b, b_turned)) = was.take() {
+                // (the one's hind coupling on the other's front one: their own ends where they have none)
+                let (lo, hi) = (b.size(), l.size());
+                let (fore, hind) = if b_turned { (b.ty.def.coupling_back.as_ref().map(|c| c.pos[1]).unwrap_or(lo.0.y), -1.0) } else { (b.ty.def.coupling_front.as_ref().map(|c| c.pos[1]).unwrap_or(lo.1.y), 1.0) };
+                let own = if turned { -l.ty.def.coupling_front.as_ref().map(|c| c.pos[1]).unwrap_or(hi.1.y) } else { l.ty.def.coupling_back.as_ref().map(|c| c.pos[1]).unwrap_or(hi.0.y) };
+                behind = Some(Box::new((b, b_turned, own - fore * hind)));
+            }
+            l.behind = behind.take();
+            was = Some((l, turned));
+        }
+        Ok(was.unwrap().0)
+    }
+
+    /// It and all behind it in one piece, standing straight.
+    fn whole(&self) -> (Mesh, Vec<image::RgbaImage>) {
+        let mut all = self.body.clone();
+        for w in &self.wheels { all.append(&w.mesh, 0); }
+        let mut pictures = self.pictures.clone();
+        let (mut part, mut at, mut way) = (self, 0.0f32, 1.0f32);
+        while let Some(b) = &part.behind {
+            at += b.2;
+            way = if b.1 { -1.0 } else { 1.0 };
+            let mut m = b.0.body.clone();
+            for w in &b.0.wheels { m.append(&w.mesh, 0); }
+            for p in &mut m.positions { *p = Vec3::new(p.x * way, p.y * way + at, p.z); }
+            for f in &mut m.faces { f.material += pictures.len() as u32; }
+            all.append(&m, 0);
+            pictures.extend(b.0.pictures.iter().cloned());
+            part = &b.0;
+        }
+        let _ = way;
+        (all, pictures)
+    }
+
+    fn part(roots: &Roots, rel: &str, paint: Option<usize>, o: Options) -> Result<Light, String> {
         let path = [&roots.content, &roots.omsi].into_iter().map(|r| omsi_cfg::resolve_path(r, rel)).find(|p| omsi_cfg::vfs::exists(p)).ok_or_else(|| format!("{} {rel}", tr("Not found:", "Не найдено:")))?;
         let ty = Arc::new(VehicleType::load(&roots.omsi, &path).map_err(|e| format!("{rel}: {e:#}"))?);
         // (what its script shows once it is set up, and its paint asks for)
@@ -323,7 +383,7 @@ impl Light {
             triangles: (was, body.faces.len() + made.iter().map(|w| w.mesh.faces.len()).sum::<usize>()),
             pictures: (heavy, kept.iter().map(|p| p.width() as u64 * p.height() as u64 * 4).sum()),
         };
-        Ok(Light { paint: scheme.map(|s| s.name.clone()), ty, body, wheels: made, pictures: kept, saved })
+        Ok(Light { paint: scheme.map(|s| s.name.clone()), ty, body, wheels: made, pictures: kept, saved, behind: None })
     }
 
     /// The box it takes (least and greatest corner).
@@ -332,7 +392,11 @@ impl Light {
     }
 
     fn materials(&self, stem: &str) -> Vec<Material> {
-        (0..self.pictures.len()).map(|i| Material { name: format!("M{i}"), color: [1.0; 4], texture: Some(format!("{stem}_{i}.png")), specular: [if i == 0 { 0.6 } else { 0.25 }; 3], power: 40.0, ..Default::default() }).collect()
+        Light::materials_of(self.pictures.len(), stem)
+    }
+
+    fn materials_of(n: usize, stem: &str) -> Vec<Material> {
+        (0..n).map(|i| Material { name: format!("M{i}"), color: [1.0; 4], texture: Some(format!("{stem}_{i}.png")), specular: [if i == 0 { 0.6 } else { 0.25 }; 3], power: 40.0, ..Default::default() }).collect()
     }
 
     fn stem(&self) -> String {
@@ -350,8 +414,13 @@ impl Light {
         Ok(())
     }
 
-    /// Written as a vehicle of its own for the AI's lists: its file.
+    /// Written as a vehicle of its own for the AI's lists: its file. What is coupled behind it is
+    /// another one, coupled in the game as the real one is.
     pub fn write_vehicle(&self, content: &Path) -> anyhow::Result<String> {
+        self.write_part(content, false)
+    }
+
+    fn write_part(&self, content: &Path, rear: bool) -> anyhow::Result<String> {
         let stem = self.stem();
         let car = !self.ty.def.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("bus"));
         let rel = format!("{FOLDER}\\{stem}.{}", if car { "ovh" } else { "bus" });
@@ -378,35 +447,49 @@ impl Light {
         let bb = d.bounding_box.unwrap_or([hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, 0.0, (hi.y + lo.y) * 0.5, (hi.z + lo.z) * 0.5]);
         let plain = |s: &str| s.chars().filter(|c| c.is_ascii() && *c != '[').collect::<String>();
         let mut t = String::new();
-        let _ = write!(t, "[friendlyname]\n{}\n{} (IA)\n{}\n\n[description]\nCopia liviana para la IA hecha por Open Agus de {}. No pesa como el original y no se maneja.\n[end]\n\n", plain(&d.manufacturer), plain(&d.type_name), plain(self.paint.as_deref().unwrap_or("Standard")), plain(&d.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+        // (a rear part has no name of its own: it only ever comes with its front)
+        if !rear { let _ = write!(t, "[friendlyname]\n{}\n{} (IA)\n{}\n\n[description]\nCopia liviana para la IA hecha por Open Agus de {}. No pesa como el original y no se maneja.\n[end]\n\n", plain(&d.manufacturer), plain(&d.type_name), plain(self.paint.as_deref().unwrap_or("Standard")), plain(&d.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())); }
         if car { t.push_str("[type]\n0\n\n") }
         let _ = write!(t, "[ai_veh_type]\n{}\n\n[model]\nmodel\\{stem}.cfg\n\n[boundingbox]\n{}\n{}\n{}\n{}\n{}\n{}\n\n", d.ai_veh_type, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5]);
         let _ = write!(t, "[mass]\n{}\n\n[momentofintertia]\n{}\n{}\n{}\n\n[schwerpunkt]\n{}\n\n[rollwiderstand]\n{}\n\n[rot_pnt_long]\n{}\n\n[inv_min_turnradius]\n{}\n\n[ai_deltaheight]\n{}\n\n", d.mass, d.moment_of_inertia[0], d.moment_of_inertia[1], d.moment_of_inertia[2], d.cog_height, d.rolling_resistance, d.rot_pnt_long, d.inv_min_turn_radius, d.ai_delta_height);
         for a in &d.axles {
             let _ = write!(t, "[newachse]\nachse_long\n{}\nachse_maxwidth\n{}\nachse_minwidth\n{}\nachse_raddurchmesser\n{}\nachse_feder\n{}\nachse_maxforce\n{}\nachse_daempfer\n{}\nachse_antrieb\n{}\n\n", a.long, a.max_width, a.min_width, a.wheel_diameter, a.spring, a.max_force, a.damper, a.driven as u8);
         }
+        if let Some(b) = &self.behind {
+            let file = b.0.write_part(content, true)?;
+            let at = d.coupling_back.as_ref().map(|c| c.pos).unwrap_or([0.0, lo.y, 0.3]);
+            let _ = write!(t, "[coupling_back]\n{}\n{}\n{}\n\n[couple_back]\n{}\n{}\n\n", at[0], at[1], at[2], file.rsplit('\\').next().unwrap_or(&file), b.1);
+        }
+        if rear {
+            let at = d.coupling_front.as_ref().map(|c| c.pos).unwrap_or([0.0, hi.y, 0.3]);
+            let _ = write!(t, "[coupling_front]\n{}\n{}\n{}\n\n", at[0], at[1], at[2]);
+            if let Some(c) = d.coupling_front_character { let _ = write!(t, "[coupling_front_character]\n{}\n{}\n{}\n{}\n\n", c[0], c[1], c[2], c[3]); }
+        }
         std::fs::write(&path, t)?;
         Ok(rel)
     }
 
-    /// Written as an object that stands where it is put: its file and its box.
+    /// Written as an object that stands where it is put, all that is coupled behind it with it:
+    /// its file and its box.
     pub fn write_object(&self, content: &Path) -> anyhow::Result<crate::parked::Bus> {
         let stem = self.stem();
         let rel = format!("{STILL}\\{stem}.sco");
         let path = omsi_cfg::resolve_path(content, &rel);
         let dir = path.parent().unwrap_or(content);
         std::fs::create_dir_all(dir.join("model"))?;
-        self.write_pictures(&dir.join("texture"), &stem)?;
-        let materials = self.materials(&stem);
-        let mut all = self.body.clone();
-        for w in &self.wheels { all.append(&w.mesh, 0); }
-        for (n, m) in [("", all), ("_medio", self.fewer(12_000, 0.03)), ("_lejos", self.fewer(3_000, 0.12))] {
+        let (all, pictures) = self.whole();
+        std::fs::create_dir_all(dir.join("texture"))?;
+        for (i, p) in pictures.iter().enumerate() { p.save(dir.join("texture").join(format!("{stem}_{i}.png")))? }
+        let materials = Light::materials_of(pictures.len(), &stem);
+        let more = if self.behind.is_some() { 3 } else { 2 };
+        let (lo, hi) = all.positions.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+        let (mid, far) = (Light::simpler(&all, 6_000 * more, 0.03), Light::simpler(&all, 1_500 * more, 0.12));
+        for (n, m) in [("", all), ("_medio", mid), ("_lejos", far)] {
             std::fs::write(dir.join("model").join(format!("{stem}{n}.o3d")), openmapper_mesh::export::to_o3d(&m, &materials).0)?;
         }
         let plain = |s: &str| s.chars().filter(|c| c.is_ascii() && *c != '[').collect::<String>();
         let name = format!("{} {} {}", plain(&self.ty.def.manufacturer), plain(&self.ty.def.type_name), plain(self.paint.as_deref().unwrap_or("")));
-        std::fs::write(&path, still(&name, &stem, &[], self.size()))?;
-        let (lo, hi) = self.size();
+        std::fs::write(&path, still(&name, &stem, &[], (lo, hi)))?;
         Ok(crate::parked::Bus { file: rel, lo: lo.truncate().as_dvec2(), hi: hi.truncate().as_dvec2() })
     }
 }
@@ -697,6 +780,48 @@ mod tests {
             ed.set_tool(crate::editor::Tool::Select);
             ed.select(None);
             crate::editor::look_tests::look(&mut ed, &mut a, &dir, &format!("{out}/copia.png"), glam::DVec3::new(123.0, 121.0, 1.4), 17.0, 215.0, 16.0, 11.0);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// An articulated bus keeps its rear: one long object, and two vehicles coupled for the AI.
+    #[test]
+    fn an_articulated_bus_keeps_its_rear() {
+        let d = std::env::temp_dir().join(format!("oa-artic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let roots = Roots { omsi: d.clone(), content: d.clone() };
+        let front = Livery { size: Size::Long, line: "166".into(), ..Default::default() }.write_full(&d).unwrap();
+        let rear = Livery { size: Size::Short, line: "166".into(), ..Default::default() }.write(&d).unwrap();
+        let at = |r: &str| omsi_cfg::resolve_path(&d, r);
+        let add = |r: &str, t: String| { let b = std::fs::read(at(r)).unwrap(); let b = omsi_cfg::decode_text(&b); std::fs::write(at(r), format!("{b}\n{t}")).unwrap() };
+        add(&front, format!("[coupling_back]\n0\n-6.3\n0.3\n\n[couple_back]\n{}\nfalse\n", rear.rsplit('\\').next().unwrap()));
+        add(&rear, "[coupling_front]\n0\n4.4\n0.3\n".into());
+        let l = Light::of(&roots, &front, None, Options::default()).unwrap();
+        let b = l.behind.as_ref().expect("its rear");
+        assert!((b.2 + 10.7).abs() < 0.01 && !b.1, "{}", b.2);
+        let o = l.write_object(&d).unwrap();
+        // (from the front's nose, 6 m before its middle, to the rear's end, 4.1 m behind its own)
+        assert!((o.hi.y - 6.0).abs() < 0.2 && (o.lo.y + 10.7 + 4.1).abs() < 0.2, "{o:?}");
+        let m = crate::assets::load_object(&at(&o.file), &d, &d).unwrap();
+        assert!((m.hi.y - m.lo.y - 20.8).abs() < 0.4, "{} {}", m.lo.y, m.hi.y);
+        let f = l.write_vehicle(&d).unwrap();
+        let t = VehicleType::load(&d, &at(&f)).unwrap();
+        let (next, turned) = omsi_vehicle::vehicle::next_coupled(&t.def, false, true).unwrap();
+        let r = VehicleType::load(&d, &next).unwrap();
+        assert!(!turned && r.def.is_rear_section() && (r.def.coupling_front.as_ref().unwrap().pos[1] - 4.4).abs() < 1e-3 && (t.def.coupling_back.as_ref().unwrap().pos[1] + 6.3).abs() < 1e-3);
+        if let Ok(out) = std::env::var("LOOK_OUT") {
+            let (mut ed, mut a, dir) = crate::editor::rehearse_tests::troubled("articlook");
+            let f = l.write_object(&dir.join("content")).unwrap().file;
+            let doc = ed.doc.as_mut().unwrap();
+            let id = doc.new_id();
+            let t = doc.tiles.get_mut(&(0, 0)).unwrap();
+            t.tile.objects.push(omsi_map::MapObject { file: f, id, pos: [120.0, 120.0, 0.0], ..Default::default() });
+            t.touch_content();
+            ed.set_tool(crate::editor::Tool::Select);
+            ed.select(None);
+            crate::editor::look_tests::look(&mut ed, &mut a, &dir, &format!("{out}/articulado.png"), glam::DVec3::new(120.0, 116.0, 1.4), 22.0, 215.0, 16.0, 11.0);
             let _ = std::fs::remove_dir_all(dir);
         }
         let _ = std::fs::remove_dir_all(d);

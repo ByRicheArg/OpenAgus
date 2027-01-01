@@ -363,6 +363,20 @@ pub(super) fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &L
     }
 }
 
+/// The objects of the shelf on the screen, or those searched for. Of the favourites only the
+/// starred ones, where there are any.
+pub(super) fn objects<'a>(st: &mut UiState, lib: &'a Library) -> Vec<&'a Asset> {
+    if !st.search.trim().is_empty() { return lib.filter(Kind::Object, None, &st.search).collect() }
+    match st.dock.objects {
+        Shelf::Favourites => {
+            let of = |v: &[String]| v.iter().filter_map(|r| lib.find(r)).filter(|a| a.kind == Kind::Object).collect::<Vec<_>>();
+            let starred = of(&st.favourites);
+            if starred.is_empty() { of(&st.recent_assets) } else { starred }
+        }
+        tab => st.dock.sorted.get(lib, tab),
+    }
+}
+
 /// The objects of a shelf (or what a Logic kind places), as cards.
 #[allow(clippy::too_many_arguments)]
 fn shelf(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thumbs: &HashMap<String, Option<Thumb>>, wanted: &mut Vec<(String, bool)>, rows: usize, actions: &mut Vec<Action>) {

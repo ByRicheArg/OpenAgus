@@ -128,4 +128,53 @@ fn start_page_to_look_at() {
             welcome(&mut ui, &mut st, &Prefs::default(), Some(std::path::Path::new("C:\\OMSI 2")), &mut Vec::new());
         });
     }
+    // (with maps in the list, and one's name, description and picture open)
+    let dir = std::env::temp_dir().join(format!("oa-start-{}", std::process::id()));
+    let mut maps = Vec::new();
+    for (name, about, pic) in [("Moron City", "Centro de Morón: la plaza, la estación del Sarmiento y la línea 236.", "01-san-martin"), ("Belgrano Norte", "", "02-belgrano-norte"), ("Línea Roca", "", "04-roca")] {
+        let d = dir.join("maps").join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("global.cfg"), crate::map_card::write("[name]\nx\n\n[version]\n14\n", name, about)).unwrap();
+        let _ = std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/capturas/0.9.26").join(format!("{pic}.jpg")), d.join("picture.jpg"));
+        maps.push(crate::install::MapEntry { name: name.into(), cfg: d.join("global.cfg"), in_content: true });
+    }
+    let pick = maps[0].cfg.clone();
+    for card in [false, true] {
+        let mut st = UiState { maps: maps.clone(), welcome_pick: Some(pick.clone()), map_card: card.then(|| crate::map_card::Card::open(&pick).unwrap()), ..Default::default() };
+        crate::editor::look_tests::look_ui(&format!("{out}/inicio{}.png", if card { "_ficha" } else { "" }), 1366, 768, |ctx| {
+            let mut ui = egui::Ui::new(ctx.clone(), egui::Id::new("whole"), egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1366.0, 768.0))));
+            welcome(&mut ui, &mut st, &Prefs::default(), Some(std::path::Path::new("C:\\OMSI 2")), &mut Vec::new());
+        });
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// One at random of the favourites, then of what is searched for: each comes once before any
+/// comes again, and nothing that is not in the list does.
+#[test]
+fn one_at_random_is_of_the_list_in_sight() {
+    let mut lib = crate::library::roads_for_tests(&[("Splines\\a.sli", 4.0)]);
+    let plain = lib.assets[0].clone();
+    for n in ["casa 1", "casa 2", "casa 3", "casa 4", "arbol", "parada"] {
+        let rel = format!("Sceneryobjects\\Cosas\\{n}.sco");
+        lib.assets.push(crate::library::Asset { kind: Kind::Object, haystack: rel.to_lowercase(), rel, name: n.into(), category: Category::Objects, is_bus_stop: n == "parada", ..plain.clone() });
+    }
+    lib.reindex_for_tests();
+    let mut ed = Editor::default();
+    let mut st = UiState::default();
+    let of = |n: &str| format!("Sceneryobjects\\Cosas\\{n}.sco");
+    let mut take = |st: &mut UiState, ed: &mut Editor, n: usize| (0..n).map(|_| { random_object(st, ed, &lib, false); ed.object_type.clone().unwrap() }).collect::<Vec<_>>();
+    // (the list searched: the houses, each once, then all over again)
+    st.search = "casa".into();
+    let v = take(&mut st, &mut ed, 8);
+    for w in [&v[..4], &v[4..]] { let mut w = w.to_vec(); w.sort(); assert_eq!(w, (1..5).map(|i| of(&format!("casa {i}"))).collect::<Vec<_>>()) }
+    assert!(v.windows(2).all(|w| w[0] != w[1]), "{v:?}");
+    assert_eq!(ed.tool, Tool::Objects);
+    // (the favourites, in the browser and in the dock; a stop is not taken among others)
+    st.search.clear();
+    st.favourites = vec![of("arbol"), of("casa 2"), of("parada")];
+    st.dock.objects = dock_tools::Shelf::Favourites;
+    assert_eq!(dock_tools::objects(&mut st, &lib).len(), 3);
+    st.object_cat = None;
+    assert!(take(&mut st, &mut ed, 12).iter().all(|r| *r != of("parada") && r.ends_with(".sco")));
 }

@@ -158,6 +158,11 @@ impl Dock {
         self.on && ed.doc.is_some() && !ed.shape_drawing() && !ed.shape_editing() && !ed.mesh.as_ref().is_some_and(|m| m.editing)
     }
 
+    /// The card of this object brought into sight, where its shelf is open.
+    pub fn show_object(&mut self, rel: &str) {
+        self.reveal = Some(rel.to_string());
+    }
+
     /// The view without what the dock covers at its foot.
     pub fn free(&self, view: egui::Rect) -> egui::Rect {
         match self.taken {

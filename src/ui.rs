@@ -101,6 +101,11 @@ pub enum Action {
     RevealMap(PathBuf),
     /// Welcome list: a copy of a map made in the content folder under a new name.
     CopyMap(PathBuf),
+    /// Welcome list: a map's name, description and picture, in a window.
+    EditMapCard(PathBuf),
+    /// That window: another picture chosen on the disk; what is in it saved.
+    MapCardPicture,
+    SaveMapCard,
     /// Welcome list: a content folder map moved into openMapper's bin.
     BinMap(PathBuf),
     /// The Road types window (road maker, junction styles).
@@ -437,7 +442,9 @@ pub struct UiState {
     /// The season the view shows (View menu; None: summer).
     pub season: Option<&'static str>,
     /// The maps' pictures on the welcome screen, small (None: the map has none).
-    welcome_pictures: HashMap<PathBuf, Option<egui::TextureHandle>>,
+    pub welcome_pictures: HashMap<PathBuf, Option<egui::TextureHandle>>,
+    /// The window with a map's name, description and picture, on the start page.
+    pub map_card: Option<crate::map_card::Card>,
 }
 
 impl Default for UiState {
@@ -504,6 +511,7 @@ impl Default for UiState {
             time_speed: 1.0,
             season: None,
             welcome_pictures: HashMap::new(),
+            map_card: None,
         }
     }
 }
@@ -786,12 +794,14 @@ mod dock_tools;
 mod left_panel;
 mod quick_bar;
 mod quick_dialog;
+mod random_object;
 mod right_panel;
 mod scatter_panel;
 mod terrain_more;
 mod welcome;
 pub use dialogs::*;
 pub use editor_view::*;
+pub use random_object::random_object;
 use left_panel::*;
 pub(crate) use right_panel::*;
 pub use welcome::*;

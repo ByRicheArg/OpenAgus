@@ -285,6 +285,13 @@ impl Editor {
         let _ = self.place_object(lib, false);
     }
 
+    /// A number from 0 to 1, another one in each run.
+    pub fn chance(&mut self) -> f64 {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
+        let mixed = (now / 100).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40;
+        (self.plant_rng.next() as f64 + mixed as f64 / (1u64 << 24) as f64).fract()
+    }
+
     /// OMSI 2's editor's N: put the object chosen in the catalogue at the cursor and go into
     /// move mode for it, as that editor does.
     pub fn new_object(&mut self, lib: &Library) {

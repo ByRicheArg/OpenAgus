@@ -397,8 +397,40 @@ fn cars_ways<'a>(lanes: &[&'a LaneEnd], arm_count: usize, fork: bool) -> Vec<(&'
     // (a turning lane leads only the way it is for, and the lanes beside it not that way)
     if !joint {
         turn_lane::keep_turns(&mut out);
+        no_lane_left(lanes, arms, &mut out);
     }
     out
+}
+
+/// A street of one way with many lanes that ends at another, or begins at one: the lanes beside
+/// the one that turns turn beside it, and every lane that leaves is come to. (Of an avenue of
+/// four lanes only the one at the kerb went on, and only that one was driven onto.)
+fn no_lane_left<'a>(lanes: &[&'a LaneEnd], arms: usize, ways: &mut Vec<(&'a LaneEnd, &'a LaneEnd, i32, usize)>) {
+    let of = |arm: usize, incoming: bool| {
+        let mut v: Vec<&'a LaneEnd> = lanes.iter().copied().filter(|l| l.arm == arm && l.kind == 0 && l.incoming == incoming).collect();
+        v.sort_by(|a, b| if incoming { b.side.total_cmp(&a.side) } else { a.side.total_cmp(&b.side) });
+        v
+    };
+    let place = |v: &[&LaneEnd], l: &LaneEnd| v.iter().position(|x| std::ptr::eq(*x, l));
+    for i in 0..arms {
+        let ins = of(i, true);
+        if ins.iter().any(|l| l.turn.is_some()) { continue }
+        let led: Vec<(usize, usize, i32)> = ways.iter().filter(|w| w.3 == i).filter_map(|w| Some((place(&ins, w.0)?, w.1.arm, w.2))).collect();
+        for k in (0..ins.len()).filter(|k| !led.iter().any(|l| l.0 == *k)) {
+            let Some(&(_, j, blinker)) = led.iter().min_by_key(|l| l.0.abs_diff(k)) else { continue };
+            let outs = of(j, false);
+            let n = outs.len();
+            let to = if blinker == 2 { n - 1 - (ins.len() - 1 - k).min(n - 1) } else { k.min(n - 1) };
+            ways.push((ins[k], outs[to], blinker, i));
+        }
+    }
+    for j in (0..arms).filter(|j| of(*j, true).is_empty()) {
+        let outs = of(j, false);
+        let fed: Vec<(usize, &'a LaneEnd, i32, usize)> = ways.iter().filter(|w| w.1.arm == j && w.0.turn.is_none()).filter_map(|w| Some((place(&outs, w.1)?, w.0, w.2, w.3))).collect();
+        for k in (0..outs.len()).filter(|k| !fed.iter().any(|f| f.0 == *k)) {
+            if let Some(&(_, a, blinker, i)) = fed.iter().min_by_key(|f| f.0.abs_diff(k)) { ways.push((a, outs[k], blinker, i)) }
+        }
+    }
 }
 
 /// The vehicle paths through the junction, with traffic waiting at its arm's light.
@@ -2384,7 +2416,8 @@ pub fn reach(doc: &Document, assets: &mut Assets, centre: DVec3, arms: &[Arm]) -
 }
 
 /// The line that says a junction's medians end rounded: one of an earlier version has it not.
-pub const ROUND_ENDS: &str = "openMapper ends: round 2\n";
+/// (3: and every lane of an avenue of one way goes on through it)
+pub const ROUND_ENDS: &str = "openMapper ends: round 3\n";
 
 /// The same for a piece cut into a street: its boulevard runs on through it.
 pub const RUNS_ON: &str = "openMapper ends: on\n";

@@ -1189,18 +1189,23 @@ fn save_shot(gpu: &Gpu, tex: &wgpu::Texture, path: &Path) -> anyhow::Result<()> 
 
 /// OMSI's map picture: 370 × 280, the middle of the view cut to that shape.
 fn save_map_picture(img: image::RgbaImage, crop: [u32; 4], path: &Path) -> anyhow::Result<()> {
-    let (w, h) = (crop[2].min(img.width().saturating_sub(crop[0])), crop[3].min(img.height().saturating_sub(crop[1])));
-    anyhow::ensure!(w > 8 && h > 8, "the view is too small");
-    let (pw, ph) = (370u32, 280u32);
-    let (cw, ch) = if w * ph > h * pw { (h * pw / ph, h) } else { (w, w * ph / pw) };
-    let (x, y) = (crop[0] + (w - cw) / 2, crop[1] + (h - ch) / 2);
-    let cut = image::imageops::crop_imm(&img, x, y, cw, ch).to_image();
-    let small = image::imageops::resize(&cut, pw, ph, image::imageops::FilterType::Triangle);
+    let small = map_picture(&img, crop)?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     image::DynamicImage::ImageRgba8(small).to_rgb8().save_with_format(path, image::ImageFormat::Jpeg)?;
     Ok(())
+}
+
+/// The middle of a picture's part at the size of a map's picture.
+pub(crate) fn map_picture(img: &image::RgbaImage, crop: [u32; 4]) -> anyhow::Result<image::RgbaImage> {
+    let (w, h) = (crop[2].min(img.width().saturating_sub(crop[0])), crop[3].min(img.height().saturating_sub(crop[1])));
+    anyhow::ensure!(w > 8 && h > 8, "the view is too small");
+    let (pw, ph) = (370u32, 280u32);
+    let (cw, ch) = if w * ph > h * pw { (h * pw / ph, h) } else { (w, w * ph / pw) };
+    let (x, y) = (crop[0] + (w - cw) / 2, crop[1] + (h - ch) / 2);
+    let cut = image::imageops::crop_imm(img, x, y, cw, ch).to_image();
+    Ok(image::imageops::resize(&cut, pw, ph, image::imageops::FilterType::Triangle))
 }
 
 /// The window's picture as it was drawn.

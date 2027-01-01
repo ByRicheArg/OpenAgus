@@ -838,6 +838,11 @@ pub struct Editor {
     // objects
     pub object_type: Option<String>,
     pub place_heading: f64,
+    /// Another object of the list at random is taken in hand in the next frame (true: its name
+    /// is told), and after each one placed; those taken since the list was last gone through.
+    pub random_next: Option<bool>,
+    pub random_each: bool,
+    pub random_seen: std::collections::HashSet<String>,
     pub align_to_road: bool,
     /// How far (m) from a road Auto-Align still pulls an object to it (status bar).
     pub align_reach: f64,
@@ -1166,6 +1171,9 @@ impl Default for Editor {
             inherit_type: true,
             object_type: None,
             place_heading: 0.0,
+            random_next: None,
+            random_each: false,
+            random_seen: Default::default(),
             align_to_road: true,
             align_reach: crate::install::default_align_reach(),
             align_front: true,

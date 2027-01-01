@@ -4,6 +4,30 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.27 - 2027-01-01
+
+### Nombre, descripción y foto del mapa, desde la pantalla de inicio
+- Cada mapa tuyo tiene un lápiz en la lista. También está el botón «Nombre, descripción y foto…» debajo.
+- Elegís cualquier foto y se recorta sola. Se guarda sin tener que abrir el mapa.
+- Con el mapa abierto está en el menú Mapa.
+- Los mapas del propio OMSI 2 no se tocan: primero hacés una copia con clic derecho.
+
+### Un objeto al azar
+- Con Mayús+N te queda en la mano un objeto al azar de la lista que estás viendo: la carpeta abierta, los favoritos o lo que buscaste. Apretás de nuevo y sale otro, sin repetir hasta que salieron todos.
+- Con «Otro al azar después de cada clic» cambia solo cada vez que ponés uno.
+- También hay un botón en la herramienta Objetos. La tecla se puede cambiar en los ajustes.
+
+### Arreglado: avenidas de mano única
+- En una avenida de mano única con varios carriles, el cruce conectaba uno solo y los demás quedaban cortados. Ahora siguen todos, con boulevard o sin él, y donde empieza la avenida se entra a todos.
+- Los cruces con boulevard que ya tenías se rehacen solos al abrir el mapa.
+
+### Arreglado: trenes y colectivos
+- Los trenes desaparecen cuando paran en la última estación. Antes se quedaban esperando hasta la vuelta. Los que ya tenías puestos se arreglan al abrir el mapa; después guardalo.
+- Los colectivos articulados salen enteros, estacionados y en la IA. Los que ya pusiste, borralos y ponelos de nuevo.
+
+### Abre más rápido
+- El programa leía todos los objetos de OMSI cada vez que lo abrías, y con muchos instalados tardaba minutos. Ahora los recuerda: la primera vez tarda como siempre y después lee solo lo que cambió.
+
 ## 0.9.26 - 2027-01-01
 
 ### Trenes nuevos: San Martín, Belgrano Norte, Mitre y Roca

@@ -1,0 +1,4 @@
+01-ficha.jpg	Nombre, descripción y foto del mapa, desde la pantalla de inicio
+02-inicio.jpg	El lápiz de cada mapa los abre
+03-avenida.jpg	Avenida de mano única con boulevard: los cuatro carriles siguen
+04-avenida-empieza.jpg	Donde empieza la avenida se entra a todos sus carriles

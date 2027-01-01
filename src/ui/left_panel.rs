@@ -429,6 +429,12 @@ pub(super) fn object_options(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library) 
             ui.add_enabled(ed.align_front, egui::DragValue::new(&mut ed.road_setback).range(0.0..=30.0).speed(0.1).suffix(" m"));
         });
     }
+    // one of the list at random
+    ui.horizontal(|ui| {
+        let b = ui.small_button(icons::labelled(Icon::Shuffle, &format!("{}{}", tr("One at random", "One at random"), crate::controls::key_hint(crate::controls::Cmd::RandomObject))));
+        if b.on_hover_text(tr("Takes an object of the list you see: the open folder, the favourites or what you searched for. Again for another", "Takes an object of the list you see: the open folder, the favourites or what you searched for. Again for another")).clicked() { ed.random_next = Some(true) }
+    });
+    if check(ui, &mut ed.random_each, tr("Another at random after each click", "Another at random after each click")).changed() && ed.random_each { ed.random_next = Some(true) }
     // the plant brush
     check(ui, &mut ed.plant_brush, icons::labelled(Icon::Brush, tr("Spray brush: paint trees or any objects", "Кисть-распылитель: рисовать деревьями или любыми объектами")));
     if ed.plant_brush {

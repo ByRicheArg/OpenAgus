@@ -184,6 +184,7 @@ pub enum Cmd {
     ToolTiles,
     ToolTraffic,
     NewObject,
+    RandomObject,
     Rotate,
     XformMove,
     XformRotate,
@@ -229,7 +230,7 @@ use Cmd::*;
 
 pub const ALL: &[Cmd] = &[
     Forward, Back, Left, Right, TurnLeft, TurnRight, LookDown, View2d, Focus, TileGrid, Overview, Assets, Lines, Traffic, Imagery, ToolSelect, ToolRoads, ToolObjects, ToolLogic,
-    ToolTerrain, ToolPaint, ToolTiles, ToolTraffic, NewObject, XformMove, XformRotate, XformScale, SnapVertex, SnapEdge, EditMesh, JoinObjects, Rotate, Ruler, Knife, CompleteTo, BuildRoad, Confirm, BrushSmaller, BrushLarger, Delete, Group, Ungroup, Copy, Cut, Paste, Duplicate, SelectAll, Undo,
+    ToolTerrain, ToolPaint, ToolTiles, ToolTraffic, NewObject, RandomObject, XformMove, XformRotate, XformScale, SnapVertex, SnapEdge, EditMesh, JoinObjects, Rotate, Ruler, Knife, CompleteTo, BuildRoad, Confirm, BrushSmaller, BrushLarger, Delete, Group, Ungroup, Copy, Cut, Paste, Duplicate, SelectAll, Undo,
     Redo, Save, Find, Commands, Settings, TestDrive, Picture, Polygon, PolygonClick, NextPiece, PrevPiece,
     HideSelected, HideUnselected, UnhideAll, PasteSpecial, Underground, SwapRoads,
 ];
@@ -264,6 +265,7 @@ impl Cmd {
             ToolTiles => "tool_tiles",
             ToolTraffic => "tool_traffic",
             NewObject => "new_object",
+            RandomObject => "random_object",
             Rotate => "rotate",
             XformMove => "gizmo_move",
             XformRotate => "gizmo_rotate",
@@ -334,6 +336,7 @@ impl Cmd {
             ToolTiles => tr("Tool: Tiles", "Инструмент: Тайлы"),
             ToolTraffic => tr("Tool: Traffic rules", "Инструмент: Правила движения"),
             NewObject => tr("Place a new object at the cursor", "Поставить новый объект у курсора"),
+            RandomObject => tr("Take an object of the list at random", "Take an object of the list at random"),
             Rotate => tr("Turn the object (Shift: the other way)", "Повернуть объект (Shift: в другую сторону)"),
             Ruler => tr("Ruler", "Линейка"),
             Knife => tr("Knife", "Нож"),
@@ -404,6 +407,7 @@ impl Cmd {
             ToolTiles => Chord::key(KeyCode::Digit7),
             ToolTraffic => Chord::key(KeyCode::Digit8),
             NewObject => Chord::key(KeyCode::KeyN),
+            RandomObject => Chord { code: KeyCode::KeyN, ctrl: false, shift: true },
             Rotate => Chord::key(KeyCode::KeyR),
             XformMove => Chord::key(KeyCode::KeyV),
             XformRotate => Chord::key(KeyCode::KeyC),

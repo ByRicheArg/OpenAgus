@@ -113,7 +113,7 @@ fn map_at(tag: &str, at: (f64, f64)) -> (Editor, Assets, std::path::PathBuf, cra
 #[test]
 fn the_far_places_go_where_they_are() {
     use crate::landmarks::{self, PIECES};
-    for i in [9usize, 10, 12, 13, 15, 16, 17, 18] {
+    for i in [9usize, 10, 12, 13, 15, 16, 17, 18, 24] {
         let p = &PIECES[i];
         let (mut ed, mut a, d, geo) = map_at(&format!("far{i}"), p.at);
         for t in ed.doc.as_mut().unwrap().tiles.values_mut() {
@@ -129,7 +129,7 @@ fn the_far_places_go_where_they_are() {
         if p.stem.starts_with("Libertad") {
             let m = object_matrix(DVec3::new(at.x, at.y, 0.0), o.rot);
             let h = |x: f32, y: f32| { let q = m.transform_point3(Vec3::new(x, y, 0.0)); (0..9).map(|i| doc.ground(DVec2::new(q.x as f64 + i as f64 * 4.0, q.y as f64))).fold((f64::MAX, f64::MIN), |b, z| (b.0.min(z), b.1.max(z))) };
-            let (inside, outside) = (h(0.0, 120.0), h(-90.0, 330.0));
+            let (inside, outside) = (h(0.0, 120.0), h(-66.0, 385.0));
             assert!(inside.1 - inside.0 < 0.02 && outside.1 - outside.0 > 0.3, "{inside:?} {outside:?}");
         }
         let _ = std::fs::remove_dir_all(d);

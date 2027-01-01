@@ -169,7 +169,12 @@ pub struct Network {
     pub stops: Vec<(TileKey, i64, DVec3)>,
     /// Files still to be found (paths of them are missing).
     pub missing_files: usize,
+    /// The lanes by the squares of the ground they pass, made when first asked for.
+    cells: std::sync::OnceLock<HashMap<(i32, i32), Vec<u32>>>,
 }
+
+/// The side of those squares (m).
+const CELL: f64 = 60.0;
 
 fn lane_of(key: PathKey, mut pts: Vec<DVec3>, file_length: f64, internal: usize, (reversed, against): (bool, bool), (spline, rail): (bool, bool)) -> Lane {
     if reversed {
@@ -259,12 +264,39 @@ impl Network {
         net
     }
 
+    /// The lanes that may pass within `reach` metres of `p`, in their order.
+    pub fn lanes_by(&self, p: DVec2, reach: f64) -> Vec<usize> {
+        let cell = |v: f64| (v / CELL).floor() as i32;
+        let cells = self.cells.get_or_init(|| {
+            let mut out: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+            for (i, l) in self.lanes.iter().enumerate() {
+                let (lo, hi) = l.pts.iter().fold((l.pts[0], l.pts[0]), |b, p| (b.0.min(*p), b.1.max(*p)));
+                for x in cell(lo.x)..=cell(hi.x) {
+                    for y in cell(lo.y)..=cell(hi.y) {
+                        out.entry((x, y)).or_default().push(i as u32);
+                    }
+                }
+            }
+            out
+        });
+        let mut out: Vec<usize> = Vec::new();
+        for x in cell(p.x - reach)..=cell(p.x + reach) {
+            for y in cell(p.y - reach)..=cell(p.y + reach) {
+                out.extend(cells.get(&(x, y)).into_iter().flatten().map(|i| *i as usize));
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// `(spline, rail)`: a spline's path; a track.
     pub(crate) fn add(&mut self, key: PathKey, pts: Vec<DVec3>, file_length: f64, internal: usize, direction: i32, kind: (bool, bool)) {
         if pts.len() < 2 {
             return;
         }
         // (the way traffic goes first; a one-way path's other way after it)
+        self.cells = Default::default();
         let ways: &[(bool, bool)] = match direction {
             0 => &[(false, false), (true, true)],
             1 => &[(true, false), (false, true)],

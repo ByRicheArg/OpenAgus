@@ -4,8 +4,10 @@
 
 use egui::RichText;
 use glam::DVec3;
+use std::sync::mpsc::Receiver;
 
-use crate::ai_try::{AiTry, REACH};
+use crate::ai_game::Report;
+use crate::ai_try::{AiTry, FIRST, REACH};
 use crate::camera::Camera;
 use crate::editor::Editor;
 use crate::i18n::tr;
@@ -14,21 +16,47 @@ use crate::install::Roots;
 use crate::render::{FrameExtras, Ghost};
 use crate::theme::pal;
 
+/// What is made ready beside the window: the lanes with their traffic, the figures of the
+/// people, and what the game makes of the map.
+struct Made {
+    run: Result<AiTry, String>,
+    people: Vec<String>,
+    game: Report,
+}
+
+struct Making {
+    rx: Receiver<Made>,
+    /// The map as it was, and where.
+    of: u64,
+    at: DVec3,
+    reach: f64,
+}
+
 #[derive(Default)]
 pub struct AiTryUi {
     run: Option<AiTry>,
+    /// Another being made ready; the one there is drives on meanwhile.
+    making: Option<Making>,
+    /// It is made, and its vehicles are still being read.
+    next_run: Option<(AiTry, u64, DVec3, f64)>,
     error: Option<String>,
     map: Option<std::path::PathBuf>,
     /// The figures of the people, made when first needed.
     people: Vec<String>,
-    /// The map as it was when the lanes were taken.
+    /// The map as it was when the lanes were taken, and when it was last looked at.
     made_for: u64,
+    seen: u64,
     at: DVec3,
+    reach: f64,
     roots: Option<Roots>,
     stuck: Vec<DVec3>,
     next: usize,
-    /// What the game will make of the map as it is saved.
-    game: Option<crate::ai_game::Report>,
+    /// What the game will make of the map as it is saved, and whether it had changes then.
+    game: Option<Report>,
+    game_dirty: bool,
+    looking: Option<Receiver<Report>>,
+    /// How many, how fast and who, kept when it starts again.
+    keep: Option<(usize, f32, bool, bool)>,
 }
 
 fn stamp(ed: &Editor) -> u64 {
@@ -37,32 +65,77 @@ fn stamp(ed: &Editor) -> u64 {
 
 impl AiTryUi {
     pub fn toggle(&mut self, ed: &Editor, roots: Option<&Roots>, at: DVec3) {
-        if self.run.take().is_some() {
-            return;
+        if self.run.is_some() || self.making.is_some() || self.next_run.is_some() {
+            return self.stop();
         }
-        self.start(ed, roots, at);
+        self.start(ed, roots, at, FIRST);
     }
 
-    fn start(&mut self, ed: &Editor, roots: Option<&Roots>, at: DVec3) {
+    fn stop(&mut self) {
+        (self.run, self.making, self.next_run, self.looking) = (None, None, None, None);
+    }
+
+    /// Have the traffic round `at` made ready on a thread of its own: on a big map that takes
+    /// some seconds, in which the window goes on.
+    fn start(&mut self, ed: &Editor, roots: Option<&Roots>, at: DVec3, reach: f64) {
         let (Some(doc), Some(roots)) = (ed.doc.as_ref(), roots) else { return };
-        let was = self.run.take().map(|r| (r.want, r.speed, r.buses, r.people));
-        match AiTry::start(doc, roots, at) {
-            Ok(mut r) => {
-                if let Some(w) = was { (r.want, r.speed, r.buses, r.people) = w }
-                self.run = Some(r);
-                self.error = None;
-            }
-            Err(e) => self.error = Some(e),
-        }
-        if self.people.is_empty() {
-            self.people = (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).map_err(|e| log::warn!("people: {e}")).ok()).collect();
-        }
+        if self.making.is_some() || self.next_run.is_some() { return }
+        if self.run.is_none() { (self.error, self.game) = (None, None) }
         self.roots = Some(roots.clone());
         self.map = Some(doc.dir.clone());
-        self.made_for = stamp(ed);
-        self.at = at;
-        self.stuck.clear();
-        self.game = Some(crate::ai_game::check(doc, roots, doc.is_dirty(), false));
+        self.game_dirty = doc.is_dirty();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (copy, roots, dirty) = (doc.to_read(), roots.clone(), doc.is_dirty());
+        self.making = Some(Making { rx, of: stamp(ed), at, reach });
+        std::thread::spawn(move || {
+            let t = std::time::Instant::now();
+            let run = AiTry::start(&copy, &roots, at, reach);
+            let people = (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).map_err(|e| log::warn!("people: {e}")).ok()).collect();
+            let game = crate::ai_game::check(&copy, &roots, dirty, false);
+            log::info!("trying the AI: {reach:.0} m round made ready in {:.1} s", t.elapsed().as_secs_f32());
+            let _ = tx.send(Made { run, people, game });
+        });
+    }
+
+    /// What is ready taken: the traffic goes over to the new lanes where it is.
+    fn take(&mut self) {
+        match self.making.as_ref().map(|m| m.rx.try_recv()) {
+            Some(Ok(made)) => {
+                let m = self.making.take().unwrap();
+                (self.people, self.game) = (made.people, Some(made.game));
+                match made.run {
+                    Ok(r) => self.next_run = Some((r, m.of, m.at, m.reach)),
+                    // (no street there: the one that drives goes on)
+                    Err(_) if self.run.is_some() => (self.at, self.made_for, self.reach) = (m.at, m.of, m.reach),
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                self.making = None;
+                self.error = Some(tr("The AI could not be started here: the log says why", "The AI could not be started here: the log says why").into());
+            }
+            _ => {}
+        }
+        if self.next_run.as_mut().is_some_and(|n| n.0.ready()) {
+            let (mut r, of, at, reach) = self.next_run.take().unwrap();
+            if let Some(k) = self.keep.take() { (r.want, r.speed, r.buses, r.people) = k }
+            if let Some(old) = self.run.take() { r.go_on_from(&old) }
+            (self.run, self.made_for, self.at, self.reach) = (Some(r), of, at, reach);
+            self.stuck.clear();
+        }
+        if let Some(r) = self.looking.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            (self.game, self.looking) = (Some(r), None);
+        }
+    }
+
+    /// What the game makes of the saved map, looked at beside the window (`lines`: its lines
+    /// too, which takes longest).
+    fn look(&mut self, ed: &Editor, lines: bool) {
+        let (Some(doc), Some(roots)) = (ed.doc.as_ref(), self.roots.clone()) else { return };
+        let (copy, dirty) = (doc.to_read(), doc.is_dirty());
+        let (tx, rx) = std::sync::mpsc::channel();
+        (self.looking, self.game_dirty) = (Some(rx), dirty);
+        std::thread::spawn(move || { let _ = tx.send(crate::ai_game::check(&copy, &roots, dirty, lines && !dirty)); });
     }
 
     /// Esc: the camera leaves the vehicle it goes with.
@@ -91,8 +164,12 @@ impl AiTryUi {
     }
 
     pub fn tick(&mut self, ctx: &egui::Context, ed: &Editor, dt: f32, cam: &mut Camera) {
-        if self.run.is_some() && ed.doc.as_ref().map(|d| &d.dir) != self.map.as_ref() {
-            self.run = None;
+        if (self.run.is_some() || self.making.is_some() || self.next_run.is_some()) && ed.doc.as_ref().map(|d| &d.dir) != self.map.as_ref() {
+            self.stop();
+        }
+        self.take();
+        if self.making.is_some() || self.next_run.is_some() || self.looking.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         let Some(r) = self.run.as_mut() else { return };
         r.tick(dt, cam.target);
@@ -106,10 +183,16 @@ impl AiTryUi {
         if self.next % 30 == 0 {
             self.stuck = r.stuck();
         }
-        // (gone far: the lanes there are taken)
-        if !r.loading() && (cam.target - self.at).truncate().length() > REACH * 0.6 {
-            let roots = self.roots.clone();
-            self.start(ed, roots.as_ref(), cam.target);
+        if self.next % 90 == 1 {
+            // (gone far, few lanes taken yet, or the streets changed and nobody is at them now:
+            // the lanes there are taken, the traffic going on meanwhile)
+            let now = stamp(ed);
+            let still = std::mem::replace(&mut self.seen, now) == now;
+            let far = (cam.target - self.at).truncate().length() > self.reach - 620.0;
+            if far || self.reach < REACH || now != self.made_for && still {
+                let roots = self.roots.clone();
+                self.start(ed, roots.as_ref(), cam.target, REACH);
+            }
         }
         ctx.request_repaint();
     }
@@ -121,23 +204,26 @@ impl AiTryUi {
             if !open { self.error = None }
         }
         if self.run.is_none() {
+            if self.making.is_none() && self.next_run.is_none() { return }
+            let mut open = true;
+            egui::Window::new(icons::labelled(Icon::Car, tr("Try the AI", "Try the AI"))).id(egui::Id::new("ai try window")).open(&mut open).default_pos(view.left_top() + egui::vec2(12.0, 12.0)).default_width(300.0).resizable(false).show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(if self.making.is_some() { tr("Making the streets ready…", "Making the streets ready…") } else { tr("Reading the vehicles…", "Reading the vehicles…") });
+                });
+                ui.label(RichText::new(tr("You can go on working meanwhile.", "You can go on working meanwhile.")).small().color(pal().text_dim));
+            });
+            if !open { self.stop() }
             return;
         }
-        let changed = self.next % 60 == 1 && stamp(ed) != self.made_for;
         let mut open = true;
         let (mut again, mut go) = (false, None);
+        let busy = self.looking.is_some();
         let stuck = &self.stuck;
         let game = &self.game;
         let (mut look, mut mend) = (false, None);
         let r = self.run.as_mut().unwrap();
         egui::Window::new(icons::labelled(Icon::Car, tr("Try the AI", "Try the AI"))).id(egui::Id::new("ai try window")).open(&mut open).default_pos(view.left_top() + egui::vec2(12.0, 12.0)).default_width(300.0).resizable(false).show(ctx, |ui| {
-            if r.loading() {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(tr("Reading the vehicles…", "Reading the vehicles…"));
-                });
-                return;
-            }
             let (cars, buses, people) = r.counts();
             ui.label(format!("{} {cars}   {} {buses}   {} {people}", tr("Cars:", "Cars:"), tr("Buses:", "Buses:"), tr("People:", "People:")));
             ui.horizontal(|ui| {
@@ -178,7 +264,9 @@ impl AiTryUi {
                     let (c, t) = if l.trips > 0 && l.run == l.trips { (pal().ok, format!("{}: {} {}", l.name, l.trips, tr("departures a day", "departures a day"))) } else { (pal().error, format!("{}: {}/{}. {}", l.name, l.run, l.trips, l.why)) };
                     ui.label(RichText::new(t).color(c));
                 }
-                if r.lines() > 0 && g.lines.is_empty() { look = ui.button(icons::labelled(Icon::Check, tr("See if the lines run in the game", "See if the lines run in the game"))).on_hover_text(tr("Runs the saved timetable through openOMSI's own: it may take some seconds", "Runs the saved timetable through openOMSI's own: it may take some seconds")).clicked() }
+                if busy {
+                    ui.horizontal(|ui| { ui.spinner(); ui.label(tr("Looking at it as the game does…", "Looking at it as the game does…")); });
+                } else if r.lines() > 0 && g.lines.is_empty() { look = ui.add_enabled(!self.game_dirty, egui::Button::new(icons::labelled(Icon::Check, tr("See if the lines run in the game", "See if the lines run in the game")))).on_hover_text(tr("Runs the saved timetable through openOMSI's own: it may take some seconds", "Runs the saved timetable through openOMSI's own: it may take some seconds")).clicked() }
                 if !g.lines.is_empty() { ui.label(RichText::new(tr("A bus comes at the hours of its line: in the game choose a day and a time when it runs.", "A bus comes at the hours of its line: in the game choose a day and a time when it runs.")).small().color(pal().text_dim)); }
                 ui.separator();
             }
@@ -206,19 +294,20 @@ impl AiTryUi {
                 Some(f) => { if crate::ai_game::mend(ed, &roots, f) { *save = true } }
                 None => {}
             }
-            // (looked at again once the map is saved)
-            let doc = ed.doc.as_ref().filter(|_| look || self.next % 60 == 2);
-            if let Some(doc) = doc {
-                let asked = look || self.game.as_ref().is_some_and(|g| !g.lines.is_empty());
-                let stale = self.game.as_ref().is_some_and(|g| g.notes.iter().any(|n| n.fix == Some(crate::ai_game::Fix::Save))) != doc.is_dirty();
-                if look || stale { self.game = Some(crate::ai_game::check(doc, &roots, doc.is_dirty(), asked && !doc.is_dirty())) }
-            }
+        }
+        // (looked at again once the map is saved, or has changes again)
+        let other = self.next % 60 == 2 && self.looking.is_none() && self.game.is_some() && ed.doc.as_ref().is_some_and(|d| d.is_dirty() != self.game_dirty);
+        if look || other {
+            let asked = look || self.game.as_ref().is_some_and(|g| !g.lines.is_empty());
+            self.look(ed, asked);
         }
         if !open {
-            self.run = None;
-        } else if again || changed && self.run.as_ref().is_some_and(|r| !r.loading()) {
+            self.stop();
+        } else if again {
             let (roots, at) = (self.roots.clone(), self.at);
-            self.start(ed, roots.as_ref(), at);
+            self.keep = self.run.as_ref().map(|r| (r.want, r.speed, r.buses, r.people));
+            self.stop();
+            self.start(ed, roots.as_ref(), at, FIRST);
         }
     }
 }
@@ -237,7 +326,7 @@ mod tests {
         let (mut ed, mut a, d, _) = crate::editor::photo_street_tests::built("aitry", &crate::editor::photo_street_tests::blocks(openmapper_roadnet::Region::Argentina), true);
         let roots = a.roots();
         let at = DVec3::new(255.0, 150.0, 0.0);
-        let mut r = AiTry::start(ed.doc.as_ref().unwrap(), &roots, at).unwrap();
+        let mut r = AiTry::start(ed.doc.as_ref().unwrap(), &roots, at, REACH).unwrap();
         r.want = 40;
         let t = std::time::Instant::now();
         while r.loading() { r.tick(0.02, at); std::thread::sleep(std::time::Duration::from_millis(5)); }

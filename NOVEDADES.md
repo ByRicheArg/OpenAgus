@@ -4,6 +4,25 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.21 - 2027-01-01
+
+### Arreglado: el editor se tildaba
+Estas herramientas trabajaban con la ventana parada, y en un mapa grande parecía colgado. Ahora lo hacen aparte: ves el avance y podés seguir trabajando. Los tiempos son en un mapa de prueba de 282 tiles, del tamaño de un recorrido entero.
+- **«Probar la IA»** tardaba unos 16 segundos en arrancar, y volvía a frenar cada vez que te movías lejos o cambiabas una calle. Ahora tarda poco más de 1 segundo y el tránsito sigue andando mientras se actualiza.
+- **«Ver si las líneas circulan en el juego»** tardaba más de un minuto y medio. Ahora, poco más de 1 segundo.
+- **«Colectivos de la IA»:** poner las líneas es casi 3 veces más rápido y dice por cuál va. La lista de colectivos instalados y sus skins también se leen aparte.
+- **«Flechas del recorrido»** busca los giros 3 veces más rápido.
+- **Recuperar un autoguardado, abrir un mapa y volver a una copia anterior** muestran un cartel mientras cargan, en vez de dejar la ventana congelada.
+- **Los edificios reales de Argentina** se leen aparte antes de ponerse.
+
+Si igual se te tilda algo, mandame el archivo `openagus.log`, que está en la carpeta `.openomsi/logs` de tu usuario de Windows: dice qué estaba haciendo el editor en ese momento.
+
+### Nuevo: los predios de la línea 216, hechos de nuevo
+- **Morón y Libertad,** modelados de cero mirando las vistas 3D de Google Earth: galpones de techo curvo, oficinas, portones, playones, canteros y árboles en su lugar.
+- **El galpón de enfrente,** cruzando Rawson, es nuevo.
+- Van vacíos: los colectivos los ponés vos con «Colectivos estacionados».
+- Están en la pestaña «Argentina» de los objetos.
+
 ## 0.9.20 - 2026-12-31
 
 ### Arreglado: autos que andaban en «Probar la IA» y no en el juego

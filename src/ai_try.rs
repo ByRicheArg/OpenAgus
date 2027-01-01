@@ -19,8 +19,10 @@ use crate::i18n::tr;
 use crate::install::Roots;
 use crate::place::Pose;
 
-/// How far round the place looked at the lanes are taken (m), and how far cars are kept.
+/// How far round the place looked at the lanes are taken (m): at first few, to be soon at it,
+/// then more; and how far cars are kept.
 pub const REACH: f64 = 1500.0;
+pub const FIRST: f64 = 650.0;
 const NEAR: f64 = 420.0;
 /// Cars do not come up nearer than this to the place looked at (m), but at the start.
 const OUT_OF_SIGHT: f64 = 130.0;
@@ -202,10 +204,32 @@ fn lanes_round(doc: &Document, defs: &mut Defs, at: DVec2, reach: f64) -> (Vec<L
     (lanes, lights, of)
 }
 
-/// The lanes of the whole map, as the game has them.
+/// The lanes of the whole map, as the game has them, to put trips on and not to drive: who
+/// crosses whom at the junctions, which takes by far the longest, is left out (it is worked
+/// out for the lanes of objects, which these do not say they are).
 pub fn lanes_all(doc: &Document, roots: &Roots) -> (Vec<Lane>, Vec<TrafficLightController>, hashbrown::HashMap<i64, usize>) {
     let mut defs = Defs { roots: vec![roots.content.clone(), roots.omsi.clone()], ..Default::default() };
-    lanes_round(doc, &mut defs, DVec2::ZERO, 1e9)
+    let mut all = lanes_round(doc, &mut defs, DVec2::ZERO, 1e9);
+    all.0.iter_mut().filter(|l| l.source == 2).for_each(|l| l.source = 3);
+    all
+}
+
+/// `Network::link` without the search for a roundabout from every lane of the map, which on a
+/// town takes longer than all the rest: only from the lanes that bend the way a roundabout
+/// does (`rings`), or from none. (The search passes over a lane that turns the other way: the
+/// others are given a turn round on the spot for as long as it lasts.)
+pub fn link(net: &mut Network, rings: bool) {
+    let side = if net.left_hand { -1.0 } else { 1.0 };
+    let mut kept: Vec<(usize, usize)> = Vec::new();
+    for (i, l) in net.lanes.iter_mut().enumerate() {
+        let turn: f32 = l.headings.windows(2).map(|w| (w[1] - w[0] + 540.0).rem_euclid(360.0) - 180.0).sum();
+        if rings && turn * side < -8.0 { continue }
+        let Some(end) = l.headings.last().copied() else { continue };
+        kept.push((i, l.headings.len()));
+        l.headings.extend([end + side * 120.0, end + side * 240.0, end]);
+    }
+    net.link(1.5);
+    for (i, n) in kept { net.lanes[i].headings.truncate(n) }
 }
 
 /// The ways of the map's trips on the traffic's lanes.
@@ -221,7 +245,7 @@ fn plans(doc: &Document, net: &Network, roots: &Roots) -> Vec<BusPlan> {
     let mut out: Vec<BusPlan> = Vec::new();
     for t in &doc.timetable.trips {
         let at: Vec<Option<DVec3>> = t.stations.iter().map(|id| place.get(id).copied()).collect();
-        let r = crate::timetable::way::of_trip(&own, &doc.timetable, &t.name, &order, &at, left);
+        let r = crate::timetable::way::saved(&own, &doc.timetable, &t.name, &order, &at, left);
         if r.lanes.is_empty() || r.stops.len() < 2 {
             continue;
         }
@@ -258,15 +282,16 @@ fn plans(doc: &Document, net: &Network, roots: &Roots) -> Vec<BusPlan> {
 }
 
 impl AiTry {
-    /// The traffic of the map round `at`. Its vehicles are read beside it.
-    pub fn start(doc: &Document, roots: &Roots, at: DVec3) -> Result<AiTry, String> {
+    /// The traffic of the map `reach` metres round `at`. Its vehicles are read beside it.
+    /// (It takes its time on a big map: not for the window's thread.)
+    pub fn start(doc: &Document, roots: &Roots, at: DVec3, reach: f64) -> Result<AiTry, String> {
         let mut defs = Defs { roots: vec![roots.content.clone(), roots.omsi.clone()], ..Default::default() };
-        let (lanes, lights, of) = lanes_round(doc, &mut defs, at.truncate(), REACH);
+        let (lanes, lights, of) = lanes_round(doc, &mut defs, at.truncate(), reach);
         if !lanes.iter().any(|l| l.kind == LaneKind::Street) {
             return Err(tr("There are no streets with lanes here: go to the part of the map you want to try", "There are no streets with lanes here: go to the part of the map you want to try").into());
         }
         let mut net = Network { lanes, left_hand: doc.global.left_hand_traffic, ..Default::default() };
-        net.link(1.5);
+        link(&mut net, true);
         let plans = plans(doc, &net, roots);
         let none = RandomTypes { types: Vec::new(), groups: Vec::new(), group_curves: false, group_uvg: Vec::new(), uvg_defaults: Vec::new() };
         let walks: Vec<usize> = net.lanes.iter().enumerate().filter(|(_, l)| l.kind == LaneKind::Sidewalk && l.length() > 2.0).map(|(i, _)| i).collect();
@@ -331,6 +356,48 @@ impl AiTry {
         self.loading.is_some()
     }
 
+    /// The vehicles taken once they are read. Whether they are.
+    pub fn ready(&mut self) -> bool {
+        let Some(rx) = &self.loading else { return true };
+        match rx.try_recv() {
+            Ok(got) => {
+                self.missing = self.missing.saturating_sub(got.len());
+                for (f, t, w, bus) in got {
+                    if let Some(key) = bus { self.fleet.push((f, t, key)) } else { self.cars.push((f, t, w)) }
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+            Err(_) => return false,
+        }
+        self.loading = None;
+        true
+    }
+
+    /// Go on from another that drove on the lanes as they were: everybody where he was, as
+    /// far as there is still a lane, and the one followed.
+    pub fn go_on_from(&mut self, old: &AiTry) {
+        (self.want, self.speed, self.buses, self.people, self.paused) = (old.want, old.speed, old.buses, old.people, old.paused);
+        self.sim.day_time = old.sim.day_time;
+        if !old.started || !self.ready() { return }
+        let here = |net: &Network, lane: usize| { let l = old.sim.net.lanes.get(lane)?; net.find(l.key?, Some(l.reversed)).filter(|n| net.lanes[*n].reversed == l.reversed && (net.lanes[*n].start() - l.start()).length() < 1.0) };
+        for c in &old.sim.cars {
+            let (Some(file), Some(lane)) = (old.files.get(&c.id), here(&self.sim.net, c.state.lane)) else { continue };
+            let s = c.state.s.clamp(0.1, (self.sim.net.lanes[lane].length() - 0.1).max(0.1));
+            let id = if c.is_bus() {
+                let Some(line) = old.lines.get(&c.id) else { continue };
+                let Some((i, k)) = self.plans.iter().enumerate().filter(|(_, p)| p.line == *line).find_map(|(i, p)| p.route.iter().position(|l| *l == lane).map(|k| (i, k))) else { continue };
+                self.bus(i, k, Some((s, file)))
+            } else {
+                let Some((f, t, _)) = self.cars.iter().find(|x| x.0 == *file).cloned() else { continue };
+                self.put(f, t, lane, s, None)
+            };
+            if old.follow == Some(c.id) { self.follow = id }
+        }
+        for p in &mut self.plans { p.wait = old.plans.iter().find(|o| o.line == p.line).map_or(20.0, |o| o.wait.max(5.0)) }
+        self.walkers = old.walkers.iter().filter_map(|w| Some(Walker { lane: here(&self.sim.net, w.lane)?, s: w.s, speed: w.speed, seed: w.seed })).collect();
+        self.started = true;
+    }
+
     pub fn counts(&self) -> (usize, usize, usize) {
         let b = self.sim.cars.iter().filter(|c| c.is_bus()).count();
         (self.sim.cars.len() - b, b, self.walkers.len())
@@ -358,19 +425,7 @@ impl AiTry {
 
     /// A frame of `dt` seconds, `at` being looked at.
     pub fn tick(&mut self, dt: f32, at: DVec3) {
-        if let Some(rx) = &self.loading {
-            match rx.try_recv() {
-                Ok(got) => {
-                    self.missing = self.missing.saturating_sub(got.len());
-                    for (f, t, w, bus) in got {
-                        if let Some(key) = bus { self.fleet.push((f, t, key)) } else { self.cars.push((f, t, w)) }
-                    }
-                    self.loading = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.loading = None,
-                Err(_) => return,
-            }
-        }
+        if !self.ready() { return }
         self.centre = at;
         if self.paused {
             return;
@@ -456,22 +511,31 @@ impl AiTry {
                 }
             }
             for k in starts {
-                let p = &self.plans[i];
-                let fit: Vec<(String, Arc<VehicleType>, String)> = self.fleet.iter().filter(|f| p.files.iter().any(|x| x.eq_ignore_ascii_case(&f.2))).cloned().collect();
-                let (route, line) = (p.route[k..].to_vec(), p.line.clone());
-                let first = p.stops.iter().find(|s| s.0 == 0 && k == 0).map(|s| s.1);
-                let day = self.sim.day_time;
-                let stops: Vec<bus_service::Stop> = p.stops.iter().filter(|s| s.0 >= k).map(|s| bus_service::Stop { ri: s.0 - k, s: s.1, bay: 0.0, depart: day - 600.0, id: s.2, side: 0.0 }).collect();
-                let named = stops.iter().map(|s| (s.id, String::new(), s.depart as f32, s.depart as f32)).collect();
-                let pick = self.rand() as usize;
-                let of = if fit.is_empty() { &self.fleet } else { &fit };
-                let (f, t, _) = of[pick % of.len()].clone();
-                let s = first.unwrap_or(1.0).min(self.sim.net.lanes[route[0]].length() - 0.5).max(0.1);
-                let lane = route[0];
-                let setup = BusSetup { route, stops, number: None, hof: None, timetable: bus_service::AiTimetable { line: line.clone(), terminus: String::new(), stops: named } };
-                if let Some(id) = self.put(f, t, lane, s, Some(setup)) { self.lines.insert(id, line); } else if k == 0 { self.plans[i].wait = 5.0 }
+                if self.bus(i, k, None).is_none() && k == 0 { self.plans[i].wait = 5.0 }
             }
         }
+    }
+
+    /// A bus of plan `i` put on its way from the way's lane `k` on, at its first stop or (`there`)
+    /// so far along that lane, the vehicle of that file.
+    fn bus(&mut self, i: usize, k: usize, there: Option<(f32, &str)>) -> Option<u64> {
+        let pick = self.rand() as usize;
+        let p = &self.plans[i];
+        let fit: Vec<(String, Arc<VehicleType>, String)> = self.fleet.iter().filter(|f| p.files.iter().any(|x| x.eq_ignore_ascii_case(&f.2))).cloned().collect();
+        let (route, line) = (p.route[k..].to_vec(), p.line.clone());
+        let from = there.map_or(f32::MIN, |t| t.0);
+        let first = p.stops.iter().find(|s| s.0 == 0 && k == 0).map(|s| s.1);
+        let day = self.sim.day_time;
+        let stops: Vec<bus_service::Stop> = p.stops.iter().filter(|s| s.0 > k || s.0 == k && s.1 > from).map(|s| bus_service::Stop { ri: s.0 - k, s: s.1, bay: 0.0, depart: day - 600.0, id: s.2, side: 0.0 }).collect();
+        let named = stops.iter().map(|s| (s.id, String::new(), s.depart as f32, s.depart as f32)).collect();
+        let of = if fit.is_empty() { &self.fleet } else { &fit };
+        let (f, t, _) = there.and_then(|t| of.iter().find(|x| x.0 == t.1)).or(of.get(pick % of.len().max(1)))?.clone();
+        let lane = *route.first()?;
+        let s = there.map(|t| t.0).or(first).unwrap_or(1.0).min(self.sim.net.lanes[lane].length() - 0.5).max(0.1);
+        let setup = BusSetup { route, stops, number: None, hof: None, timetable: bus_service::AiTimetable { line: line.clone(), terminus: String::new(), stops: named } };
+        let id = self.put(f, t, lane, s, Some(setup))?;
+        self.lines.insert(id, line);
+        Some(id)
     }
 
     /// The people: along the footways, on over the crossings, back at an end.
@@ -504,7 +568,7 @@ impl AiTry {
             if on.is_empty() {
                 // (back the way he came, where the path is walked both ways)
                 let l = &net.lanes[w.lane];
-                match net.lanes.iter().position(|m| m.key == l.key && m.reversed != l.reversed) {
+                match l.key.and_then(|k| net.find(k, Some(!l.reversed))).filter(|b| net.lanes[*b].reversed != l.reversed) {
                     Some(b) => (w.lane, w.s) = (b, 0.0),
                     None => w.s = 0.0,
                 }
@@ -562,5 +626,48 @@ fn tests_own(content: &std::path::Path, omsi: &std::path::Path, lines: &[String]
     if !out.iter().any(|v| v.3.is_some()) {
         let names: Vec<String> = crate::ugarte::SKINS.iter().map(|s| s.1.to_string()).collect();
         out.extend(lines.iter().filter_map(|l| { let f = crate::ugarte::write(content, crate::light_copy::paint_of(&names, l)).ok()?; Some((f.clone(), Arc::new(VehicleType::load_ai(omsi, &omsi_cfg::resolve_path(content, &f)).ok()?), 1.0, Some(String::new()))) }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The roundabouts are found as the game finds them, and nothing else of the lanes changes.
+    #[test]
+    fn rings_are_found_from_few_lanes() {
+        let made = |left_hand: bool| {
+            let side = if left_hand { -1.0 } else { 1.0 };
+            let (r, at) = (16.0, |a: f64| DVec3::new(16.0 * a.cos(), 16.0 * side * a.sin(), 0.0));
+            let mut lanes = Vec::new();
+            let mut add = |pts: Vec<DVec3>, id: i64| {
+                let mut l = LaneBuilder::polyline(pts, LaneKind::from_code(0), 3.0);
+                (l.source, l.key) = (2, Some(LaneKey { tile: (0, 0), id, path: lanes.len() as u16 }));
+                lanes.push(l);
+            };
+            for q in 0..4 {
+                let a = q as f64 * std::f64::consts::FRAC_PI_2;
+                add((0..=12).map(|i| at(a + i as f64 / 12.0 * std::f64::consts::FRAC_PI_2)).collect(), 1);
+                // (a street in and one out, and a block of streets round it)
+                let (p, d) = (at(a), at(a) / r);
+                let t = DVec3::new(-d.y, d.x, 0.0) * side;
+                add(vec![p + d * 40.0 - t * 12.0, p + d * 12.0 - t * 8.0, p - t * 1.0, p], 2);
+                add(vec![p, p + t * 1.0 + d * 0.3, p + d * 12.0 + t * 8.0, p + d * 40.0 + t * 12.0], 3);
+            }
+            Network { lanes, left_hand, ..Default::default() }
+        };
+        for left in [false, true] {
+            let (mut a, mut b, mut c) = (made(left), made(left), made(left));
+            a.link(1.5);
+            link(&mut b, true);
+            link(&mut c, false);
+            let rings = |n: &Network| n.lanes.iter().map(|l| l.ring).collect::<Vec<_>>();
+            assert_eq!(rings(&a).iter().filter(|r| **r).count(), 4, "the roundabout's four lanes");
+            assert_eq!(rings(&a), rings(&b));
+            for n in [&b, &c] {
+                assert!(a.lanes.iter().zip(&n.lanes).all(|(x, y)| x.next == y.next && x.headings == y.headings));
+                assert_eq!(a.conflicts, n.conflicts);
+            }
+        }
     }
 }

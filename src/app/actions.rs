@@ -5,37 +5,6 @@ use super::*;
 impl App {
     // ------------------------------------------------------------------ actions
 
-    pub(super) fn open_map(&mut self, cfg: &Path) {
-        let Some(roots) = &self.roots else { return };
-        // (what was open is saved or its changes were dropped; an autosave of an earlier
-        // session still offered is not this map's)
-        if self.ed.doc.is_some() && self.recover.is_none() {
-            crate::doc::autosave::clear(&roots.content);
-        }
-        // (a big map is read and its tiles made ready for the view here, the window waiting:
-        // the log says so if that wait is long enough for the watchdog to write)
-        crate::logging::busy("opening the map");
-        // (what other programs wrote since is read: openOMSI's listings of folders start afresh)
-        omsi_cfg::content_changed();
-        // an installation's map that openMapper saved is edited as its copy in the content
-        // folder; what OMSI 2's editor changed in the installation's since is offered then
-        let copy = crate::doc::sync::copy_of(roots, cfg);
-        if copy.is_some() {
-            self.ed.toast(tr("Opened Open Agus's copy of this map in the content folder (the OMSI 2 folder's own is never written)", "Открыта копия этой карты Open Agus в папке контента (карта в папке OMSI 2 не изменяется)"));
-        }
-        let cfg = copy.as_deref().unwrap_or(cfg);
-        let loaded = Document::load(roots, cfg, |_| {});
-        match loaded {
-            Ok(doc) => {
-                self.prefs.push_recent(cfg);
-                self.ui.vcs.map_opened(&doc, &self.collab.name);
-                self.after_open(doc);
-            }
-            Err(e) => self.ed.error(format!("{}: {e}", tr("Could not open the map", "Не удалось открыть карту"))),
-        }
-        crate::logging::busy("");
-    }
-
     /// The camera kept for the map open now, to open it there next time.
     pub(super) fn remember_view(&mut self) {
         if let Some(doc) = &self.ed.doc {
@@ -64,17 +33,10 @@ impl App {
         }
     }
 
-    pub(super) fn after_open(&mut self, mut doc: Document) {
+    pub(super) fn after_open(&mut self, ready: super::opening::Ready) {
+        let super::opening::Ready { doc, regrown, mend } = ready;
         self.remember_view();
-        // (scaled copies of a name OMSI 2 does not read, made by an earlier openMapper)
         if let Some(roots) = &self.roots {
-            crate::scaled::renew_old_copies(roots, &mut doc);
-            // (the asphalt of junctions made before 0.9.4, without the road's leaves and gutter)
-            let pictures = omsi_cfg::resolve_path(&roots.content, &format!("Sceneryobjects\\openMapper\\{}\\texture", crate::junction::folder_name(&doc)));
-            let n = crate::junction::renew_plain(&pictures);
-            if n > 0 {
-                log::info!("{n} pictures of junctions' asphalt made clean");
-            }
             // (the houses put before the fronts from photographs get theirs)
             let (roots, houses) = (roots.clone(), crate::zone::made_on(&doc));
             if !houses.is_empty() {
@@ -129,19 +91,15 @@ impl App {
             g.renderer.reset_map(same);
         }
         self.crossing.map_gone();
-        // (boulevards laid by an earlier version: the grass of their street's own footway)
-        if let Some(r) = self.roots.as_ref() {
-            let types: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.splines.iter()).map(|s| s.file.clone()).filter(|f| crate::boulevard::is_one(f)).collect();
-            for rel in crate::boulevard::regrown(r, &types.into_iter().collect::<Vec<_>>()) {
-                if let Some(a) = self.assets.as_mut() {
-                    let dir = omsi_cfg::resolve_path(&r.content, &rel).parent().map(|d| d.to_path_buf()).unwrap_or_default();
-                    a.forget_spline(&rel, &dir);
-                }
+        if let (Some(r), Some(a)) = (self.roots.as_ref(), self.assets.as_mut()) {
+            for rel in regrown {
+                let dir = omsi_cfg::resolve_path(&r.content, &rel).parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                a.forget_spline(&rel, &dir);
             }
         }
         // (the street maker's junctions of earlier versions: buses fell through them)
         let mended = match (self.roots.as_ref(), self.assets.as_mut()) {
-            (Some(r), Some(a)) => crate::cjunction::map::mend(r, a, &doc, self.ed.asphalt.as_deref()),
+            (Some(r), Some(a)) => crate::cjunction::map::mend(r, a, mend, self.ed.asphalt.as_deref()),
             _ => 0,
         };
         self.choose_tiles(&doc);
@@ -713,7 +671,8 @@ impl App {
                 t.touch_terrain();
             }
         }
-        self.after_open(doc);
+        let ready = super::opening::Ready::of(doc, roots);
+        self.after_open(ready);
         self.ed.set_tool(Tool::Roads);
         if options.real_place {
             self.osm.open = true;
@@ -977,24 +936,6 @@ impl App {
             self.ed.open(doc);
         }
         self.ed.toast(format!("{} {}", tr("Read in again, changed on disk by another program:", "Загружено заново, изменено на диске другой программой:"), done.describe()));
-    }
-
-    /// Bring an autosave's changes back (or drop them).
-    pub(super) fn recover_autosave(&mut self, yes: bool, meta: &crate::doc::autosave::Meta) {
-        let Some(roots) = &self.roots else { return };
-        if !yes {
-            crate::doc::autosave::drop_found(meta);
-            return;
-        }
-        match crate::doc::autosave::restore(roots, meta) {
-            Ok(doc) => {
-                // (this openMapper's own from now on: cleared when the map is saved)
-                crate::doc::autosave::adopt(&roots.content, meta);
-                self.after_open(doc);
-                self.ed.toast(tr("The unsaved changes are back. Save to keep them.", "Несохранённые изменения возвращены. Сохраните, чтобы оставить их."));
-            }
-            Err(e) => self.ed.error(format!("{}: {e}", tr("Could not restore the changes", "Не удалось вернуть изменения"))),
-        }
     }
 
     /// Map > Check in openOMSI: saved, then run by the game offscreen with its checks, its
@@ -1339,6 +1280,10 @@ impl App {
     }
 
     pub(super) fn do_action(&mut self, a: Action, el: &ActiveEventLoop) {
+        // (a map on its way takes the place of this one: only leaving the program goes on)
+        if self.coming.is_some() && !matches!(a, Action::Quit) {
+            return;
+        }
         let guarded = matches!(a, Action::Close | Action::Open(_) | Action::OpenDialog | Action::NewMap { .. } | Action::Quit | Action::RestoreBackup(_) | Action::ReloadFromDisk);
         // (the map is about to be left or its files replaced: a save still writing lands first,
         // so it is not cut short, nor counted as changes to lose)
@@ -1402,8 +1347,8 @@ impl App {
                             d.timetable.dirty = false;
                             d.tiles.values_mut().for_each(|t| t.dirty = false);
                         }
-                        self.open_map(&dir.join("global.cfg"));
-                        self.ed.toast(format!("{} ({n})", tr("The map is back as it was before that save", "Карта возвращена к виду до того сохранения")));
+                        let say = format!("{} ({n})", tr("The map is back as it was before that save", "Карта возвращена к виду до того сохранения"));
+                        self.open_saying(&dir.join("global.cfg"), Some(say));
                     }
                     Err(e) => self.ed.error(format!("{}: {e}", tr("Could not go back", "Не удалось вернуть"))),
                 }
@@ -1651,36 +1596,7 @@ impl App {
                 self.streets.open &= !self.blocks.open;
             }
             a @ (Action::Landmarks { .. } | Action::Texalar) => {
-                let (put, round) = (!matches!(a, Action::Landmarks { put: false }), matches!(a, Action::Texalar));
-                let Some(roots) = self.roots.clone() else { return };
-                match crate::landmarks::install(&roots.content) {
-                    Err(e) => return self.ed.toast(format!("{e:#}")),
-                    Ok(files) => {
-                        for f in files {
-                            self.lib.add_file(&roots.content, &f, crate::library::Kind::Object);
-                        }
-                    }
-                }
-                if !put {
-                    return;
-                }
-                let Some(geo) = self.geo.georef() else {
-                    self.geo.open = true;
-                    return self.ed.toast(tr("The map has no place on the Earth yet: find it here first, or put each piece with a click", "The map has no place on the Earth yet: find it here first, or put each piece with a click"));
-                };
-                if let Some(a) = self.assets.as_mut() {
-                    if round {
-                        let done = crate::landmarks::texalar_street(&mut self.ed, a, geo);
-                        self.lib.add_file(&roots.content, &omsi_cfg::resolve_path(&roots.content, &crate::landmarks::ring_file()), crate::library::Kind::Spline);
-                        return self.ed.toast(match done {
-                            Some(true) => tr("Street of the roundabout laid: draw your streets up to it and they join by themselves", "Street of the roundabout laid: draw your streets up to it and they join by themselves"),
-                            Some(false) => tr("The street of the roundabout lies there already", "The street of the roundabout lies there already"),
-                            None => tr("The map has no tiles where the roundabout of Texalar is: add them first", "The map has no tiles where the roundabout of Texalar is: add them first"),
-                        });
-                    }
-                    let r = crate::landmarks::put_all(&mut self.ed, a, geo);
-                    self.ed.toast(crate::landmarks::say(&r));
-                }
+                self.land(!matches!(a, Action::Landmarks { put: false }), matches!(a, Action::Texalar));
             }
             Action::ZoneStreets => {
                 self.erase.close();

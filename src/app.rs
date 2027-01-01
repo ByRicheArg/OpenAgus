@@ -120,6 +120,9 @@ pub struct App {
     texture_scan: Option<std::sync::mpsc::Receiver<Vec<String>>>,
     /// The houses of the map given fronts from photographs after it was opened: their files.
     renewed: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
+    /// A map being read, and the real buildings being written and put.
+    coming: Option<opening::Opening>,
+    landing: Option<opening::Landing>,
     /// The maps of the installation, listed on a thread of their own at the start.
     maps_scan: Option<std::sync::mpsc::Receiver<Vec<install::MapEntry>>>,
     /// How many assets the switch catalogue was made from (made again when the library changes).
@@ -282,6 +285,8 @@ impl App {
             last: Instant::now(),
             swatches: HashMap::new(),
             renewed: None,
+            coming: None,
+            landing: None,
             drive: Default::default(),
             texture_files: Vec::new(),
             texture_scan: None,
@@ -583,7 +588,8 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         let Some(g) = self.gfx.as_mut() else { return };
         // (a screenshot run takes no input: keys typed into another window must not reach it)
-        if self.shot.is_some() && matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::CursorMoved { .. } | WindowEvent::Ime(_)) {
+        // (nor does one that waits for a map)
+        if (self.shot.is_some() || self.coming.is_some()) && matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::CursorMoved { .. } | WindowEvent::Ime(_)) {
             return;
         }
         if !matches!(event, WindowEvent::RedrawRequested | WindowEvent::Occluded(_)) {
@@ -1228,6 +1234,7 @@ pub(crate) fn read_frame(gpu: &Gpu, tex: &wgpu::Texture) -> anyhow::Result<image
 mod actions;
 mod frame;
 mod live_hook;
+mod opening;
 mod sign_hook;
 mod terrain_hook;
 mod multi_check;

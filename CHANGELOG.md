@@ -4,6 +4,13 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.21 - 2027-01-01
+
+- Fixed: the window stood still while the newer tools worked. On a map of 282 tiles "Try the AI" took 16 s to start (and again whenever the camera went far or a street changed), looking at the lines as the game does 100 s, the AI's buses 24 s. They work beside the window now, with their progress shown, and take 1 to 9 s.
+- Most of that was openOMSI's search for roundabouts, made from every lane of the map: it is made from the lanes that bend as a roundabout's do.
+- A map is opened, an autosave brought back and a backup restored beside the window.
+- The two depots of line 216 (Morón and Libertad) modelled again, and the yard across the street.
+
 ## 0.9.20 - 2026-12-31
 
 - Fixed: cars that drove in "Try the AI" and not in the game. A car group put on the streets was saved without its curve over the day (`unsched_trafficdens.txt`), which openOMSI takes for no traffic.

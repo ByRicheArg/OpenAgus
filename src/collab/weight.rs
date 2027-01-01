@@ -97,7 +97,7 @@ fn a_whole_line_comes_to_a_friend() {
         g.time("take in what came", || bruno.c.tick(&mut bruno.ed, Some(&bruno.roots)));
         if let Some(doc) = bruno.c.take_joined() {
             g.time("open the map", || {
-                crate::cjunction::map::mend(&rb, &mut bruno.a, &doc, None);
+                crate::cjunction::map::mend(&rb, &mut bruno.a, crate::cjunction::map::to_mend(&rb, &doc), None);
                 bruno.ed.open(doc);
                 bruno.ed.content_dir = Some(rb.content.clone());
                 bruno.ed.makers_again(&mut bruno.a);

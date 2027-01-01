@@ -562,19 +562,11 @@ pub fn write_object(roots: &Roots, doc: &Document, j: &Junction, asphalt: Option
 
 /// The junctions of this kind on a map made before they said that wheels roll on them
 /// (`[surface]`), written again where they are, their roads' medians ended as now. How many.
-pub fn mend(roots: &Roots, assets: &mut Assets, doc: &Document, asphalt: Option<&std::path::Path>) -> usize {
-    let files: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| o.file.to_lowercase().starts_with("sceneryobjects\\openmapper\\")).map(|o| o.file.clone()).collect();
+pub fn mend(roots: &Roots, assets: &mut Assets, files: Vec<String>, asphalt: Option<&std::path::Path>) -> usize {
     let mut n = 0;
     for rel in files {
         let sco = omsi_cfg::resolve_path(&roots.content, &rel);
-        let end = sco.file_name().is_some_and(|f| f.to_string_lossy().starts_with("rn_end_"));
-        if !end && !Junction::spec_path(&sco).is_file() {
-            continue;
-        }
         let Some(text) = std::fs::read(&sco).ok().map(|b| omsi_cfg::decode_text(&b).to_string()) else { continue };
-        if text.lines().any(|l| l.trim().eq_ignore_ascii_case("[surface]")) {
-            continue;
-        }
         let again = Junction::read(&sco).is_some_and(|mut j| {
             for a in &mut j.arms {
                 // (which way the road lay is known by its lanes)
@@ -594,6 +586,16 @@ pub fn mend(roots: &Roots, assets: &mut Assets, doc: &Document, asphalt: Option<
         log::info!("{n} junctions made to be driven on");
     }
     n
+}
+
+/// The map's junctions that [`mend`] has to make again.
+pub fn to_mend(roots: &Roots, doc: &Document) -> Vec<String> {
+    let files: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| o.file.to_lowercase().starts_with("sceneryobjects\\openmapper\\")).map(|o| o.file.clone()).collect();
+    files.into_iter().filter(|rel| {
+        let sco = omsi_cfg::resolve_path(&roots.content, rel);
+        let end = sco.file_name().is_some_and(|f| f.to_string_lossy().starts_with("rn_end_"));
+        (end || Junction::spec_path(&sco).is_file()) && std::fs::read(&sco).is_ok_and(|b| !omsi_cfg::decode_text(&b).lines().any(|l| l.trim().eq_ignore_ascii_case("[surface]")))
+    }).collect()
 }
 
 /// The folder saved junctions are kept in, under the content folder.

@@ -340,7 +340,7 @@ pub fn with_lane(net: &Network, lanes: &[usize], l: usize) -> Vec<usize> {
 /// (of a road's two lanes the one whose side of the road `p` lies on).
 pub fn lane_at(net: &Network, p: DVec3, reach: f64, ways: Ways, left_hand: bool) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
-    for (i, l) in net.lanes.iter().enumerate() {
+    for (i, l) in net.lanes_by(p.truncate(), reach).into_iter().map(|i| (i, &net.lanes[i])) {
         if l.rail != (ways == Ways::Rail) {
             continue;
         }
@@ -356,6 +356,18 @@ pub fn lane_at(net: &Network, p: DVec3, reach: f64, ways: Ways, left_hand: bool)
         }
     }
     best.map(|b| b.0)
+}
+
+/// The way of trip `name` as the game drives it: the one saved with it where the map still has
+/// all of it, one after the other, else as [`of_trip`] finds it.
+pub fn saved(net: &Network, tt: &super::Timetable, name: &str, order: &[TileKey], positions: &[Option<DVec3>], left_hand: bool) -> Route {
+    if let Some(lanes) = tt.track(name).filter(|t| t.entries.len() > 1).and_then(|t| lanes_of_track(net, &t.entries, order).into_iter().collect::<Option<Vec<usize>>>()).filter(|l| gaps(net, l).is_empty()) {
+        let r = along(net, &lanes, positions, left_hand);
+        if r.ok() {
+            return r;
+        }
+    }
+    of_trip(net, tt, name, order, positions, left_hand)
 }
 
 /// The way of trip `name` through its stops at `positions`: its paths picked by hand where

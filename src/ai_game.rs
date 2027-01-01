@@ -138,7 +138,7 @@ pub fn check(doc: &Document, roots: &Roots, unsaved: bool, lines: bool) -> Repor
     }
     let (lanes, lights, of) = crate::ai_try::lanes_all(doc, roots);
     let mut net = Network { lanes, left_hand: doc.global.left_hand_traffic, ..Default::default() };
-    net.link(1.5);
+    crate::ai_try::link(&mut net, false);
     if !net.lanes.iter().any(|l| l.kind == LaneKind::Street && !l.no_cars && l.density > 0.0) {
         r.notes.push(Note { bad: true, text: tr("No street of the map lets cars in", "No street of the map lets cars in").into(), fix: None });
     }

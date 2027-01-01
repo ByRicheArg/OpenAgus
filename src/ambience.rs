@@ -118,12 +118,57 @@ fn fleet(buses: &[(String, String)]) -> Vec<omsi_map::ailists::AiTypGroup> {
     buses.iter().enumerate().map(|(i, (file, paint))| omsi_map::ailists::AiTypGroup { file: file.clone(), entries: (1..=each).map(|n| omsi_map::DepotEntry { number: (i * each + n).to_string(), paint: paint.clone(), ..Default::default() }).collect() }).collect()
 }
 
-/// Put them on the map.
-pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made {
+/// A way with the part of it that lies on the map.
+struct Part {
+    way: Arc<Way>,
+    /// Where that part begins along it, and how long all of it is (m).
+    from: f64,
+    whole: f64,
+    line: Vec<DVec2>,
+    stops: Vec<(DVec2, String)>,
+}
+
+/// Lines being put on the map, a piece of the work at a time: [`begin`], then [`Work::stops`]
+/// until it has no more, then [`Work::job`] beside the window, then [`Work::end`].
+pub struct Work {
+    parts: Arc<Vec<Part>>,
+    bus: BTreeMap<String, Vec<(String, String)>>,
+    every: f32,
+    stops: bool,
+    next: usize,
+    mark: u64,
+    /// The map it is for.
+    dir: std::path::PathBuf,
+    made: Made,
+}
+
+/// What takes longest of it, with a copy of the map: the ways along the streets.
+pub struct Job {
+    doc: crate::doc::Document,
+    roots: crate::install::Roots,
+    parts: Arc<Vec<Part>>,
+    bus: BTreeMap<String, Vec<(String, String)>>,
+    every: f32,
+    made: Made,
+}
+
+pub struct Done {
+    timetable: crate::timetable::Timetable,
+    traffic: crate::traffic::Traffic,
+    /// How many trips, lines and depots the map had.
+    had: (usize, usize, usize),
+    made: Made,
+}
+
+fn counts(doc: &crate::doc::Document) -> (usize, usize, usize) {
+    (doc.timetable.trips.len(), doc.timetable.lines.len(), doc.traffic.groups.len())
+}
+
+/// The lines looked for on the map; those put before get their other buses.
+pub fn begin(ed: &mut Editor, g: &Georef, ask: &Ask) -> Option<Work> {
     let mut made = Made::default();
-    if ed.doc.is_none() { return made }
+    ed.doc.as_ref()?;
     let mark = ed.history.mark();
-    let roots = assets.roots();
     // the lines put before keep their track and their times: other buses for them
     let had: BTreeMap<String, String> = ask.bus.keys().map(|n| (n.clone(), format!("IA {n}"))).filter(|(_, d)| ed.doc.as_ref().is_some_and(|doc| doc.traffic.groups.iter().any(|g| g.is_depot && g.name.eq_ignore_ascii_case(d)))).collect();
     if !had.is_empty() && let Some(doc) = ed.doc.as_mut() {
@@ -136,122 +181,167 @@ pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made 
         ed.history.push_snapshot(tr("Buses of the AI", "Buses of the AI"), before);
     }
     // the part of each on the map, and its stops there
-    let mut ways: Vec<(&Way, f64, f64, Vec<DVec2>, Vec<(DVec2, String)>)> = Vec::new();
-    for Real { way: w, stops } in &ask.ways {
-        let w: &Way = w;
-        if had.contains_key(&name(w)) { continue }
+    let mut parts: Vec<Part> = Vec::new();
+    for Real { way, stops } in &ask.ways {
+        if had.contains_key(&name(way)) { continue }
         let doc = ed.doc.as_ref().unwrap();
-        let line: Vec<DVec2> = w.path.iter().map(|p| g.world(p.0, p.1)).collect();
+        let line: Vec<DVec2> = way.path.iter().map(|p| g.world(p.0, p.1)).collect();
         let whole: f64 = line.windows(2).map(|x| (x[1] - x[0]).length()).sum();
         let on = |p: DVec2| doc.tiles.contains_key(&crate::doc::tile_of(p));
-        let Some((from, part)) = on_map(&line, &on) else {
-            made.not.push((w.name(), tr("hardly any of it is on the map", "hardly any of it is on the map").into()));
+        let Some((from, line)) = on_map(&line, &on) else {
+            made.not.push((way.name(), tr("hardly any of it is on the map", "hardly any of it is on the map").into()));
             continue;
         };
-        let stops: Vec<(DVec2, String)> = stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone())).filter(|(p, _)| on(*p) && by(&part, *p).is_some() && part.iter().any(|q| (*q - *p).length() < 45.0)).collect();
-        ways.push((w, from, whole, part, stops));
+        let stops = stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone())).filter(|(p, _)| on(*p) && by(&line, *p).is_some() && line.iter().any(|q| (*q - *p).length() < 45.0)).collect();
+        parts.push(Part { way: way.clone(), from, whole, line, stops });
     }
-    if ways.is_empty() {
-        ed.history.merge_since(mark, tr("Buses of the AI", "Buses of the AI"));
-        return made;
+    Some(Work { parts: Arc::new(parts), bus: ask.bus.clone(), every: ask.every, stops: ask.stops, next: 0, mark, dir: ed.doc.as_ref()?.dir.clone(), made })
+}
+
+impl Work {
+    /// How much of it is done, of how much.
+    pub fn at(&self) -> (usize, usize) {
+        (self.next.min(self.parts.len()), self.parts.len())
     }
-    if ask.stops {
-        for (_, _, _, part, stops) in &ways {
-            let p = ed.place_line_stops(assets, stops, part, Kind::Pole);
-            made.stops += p.by_road + p.loose;
-        }
+
+    /// Whether the map it is for is still the one that is open.
+    pub fn is_of(&self, ed: &Editor) -> bool {
+        ed.doc.as_ref().is_some_and(|d| d.dir == self.dir)
     }
-    let Some(doc) = ed.doc.as_mut() else { return made };
-    let before = crate::history::Snapshot { global: Some((doc.global.clone(), doc.order.clone())), timetable: Some(doc.timetable.clone()), traffic: Some(doc.traffic.clone()), ..Default::default() };
-    let all = crate::stops::all(doc);
-    let ids: Vec<_> = all.iter().filter_map(|f| crate::selection::object_by_id(doc, f.id).map(|(k, _)| (k, f.id))).collect();
-    let entries = crate::timetable::stop_entries(doc, &ids);
-    doc.timetable.sync_stops(entries);
-    let mut files = Files::new(vec![roots.content.clone(), roots.omsi.clone()]);
-    let net = Network::build(doc, &mut files);
-    let left = doc.global.left_hand_traffic;
-    let mut lines: BTreeMap<String, String> = BTreeMap::new();
-    for (w, from, whole, part, stops) in &ways {
-        let title = name(w);
-        // the map's stops by its side of the way, in the order it passes them
-        let mut there: Vec<(f64, i64)> = Vec::new();
-        for (p, _) in stops {
-            let near = all.iter().filter_map(|s| { let d = (s.at - *p).length(); let (along, side) = by(part, s.at)?; (d < 40.0 && (if left { -side } else { side }) > -1.0 && side.abs() < 30.0).then_some((d, along, s.id)) }).min_by(|a, b| a.0.total_cmp(&b.0));
-            if let Some((_, along, id)) = near && there.iter().all(|t| t.1 != id) { there.push((along, id)) }
-        }
-        there.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // the longest run of them the roads join
-        let mut ids: Vec<i64> = there.iter().map(|t| t.1).collect();
-        let mut why = tr("the map has not two of its stops", "the map has not two of its stops").to_string();
-        let mut length = None;
-        for _ in 0..6 {
-            if ids.len() < 2 { break }
-            let at: Vec<_> = ids.iter().map(|id| crate::timetable::stop_world(doc, &mut files, *id)).collect();
-            let r = route::find(&net, &at, left, None);
-            if r.ok() {
-                length = Some(r.length());
-                break;
+
+    /// The stops of the next way put. False: there are no more.
+    pub fn stops(&mut self, ed: &mut Editor, assets: &mut Assets) -> bool {
+        let Some(p) = self.parts.get(self.next).filter(|_| self.stops) else { return false };
+        let n = ed.place_line_stops(assets, &p.stops, &p.line, Kind::Pole);
+        self.made.stops += n.by_road + n.loose;
+        self.next += 1;
+        true
+    }
+
+    /// What is left to do away from the window (None: nothing).
+    pub fn job(&mut self, ed: &Editor, roots: &crate::install::Roots) -> Option<Job> {
+        let doc = ed.doc.as_ref().filter(|_| !self.parts.is_empty())?;
+        Some(Job { doc: doc.to_read(), roots: roots.clone(), parts: self.parts.clone(), bus: self.bus.clone(), every: self.every, made: std::mem::take(&mut self.made) })
+    }
+
+    /// The map takes what was found; all of it one step to undo.
+    pub fn end(mut self, ed: &mut Editor, done: Option<Done>) -> Made {
+        if let (Some(d), Some(doc)) = (done, ed.doc.as_mut()) {
+            self.made = d.made;
+            if counts(doc) != d.had {
+                // (lines made or taken away meanwhile: they are not to be lost)
+                self.made.ways = 0;
+                self.made.lines.clear();
+                self.made.not.push((String::new(), tr("the map's lines were changed meanwhile: do it again", "the map's lines were changed meanwhile: do it again").into()));
+            } else if self.made.ways > 0 {
+                let before = crate::history::Snapshot { timetable: Some(std::mem::replace(&mut doc.timetable, d.timetable)), traffic: Some(std::mem::replace(&mut doc.traffic, d.traffic)), ..Default::default() };
+                ed.history.push_snapshot(tr("Buses of the AI", "Buses of the AI"), before);
             }
-            why = tr("its streets are not joined, or not all of them are on the map", "its streets are not joined, or not all of them are on the map").to_string();
-            let (mut cut, mut bad): (Vec<usize>, Vec<usize>) = (vec![0], Vec::new());
-            for p in &r.problems { match p { Problem::NoWay(i) | Problem::OffWay(i) => cut.push(i + 1), Problem::NoObject(i) | Problem::NoRoad(i) => { bad.push(*i); cut.push(*i); cut.push(i + 1) } } }
-            cut.push(ids.len());
-            cut.sort();
-            cut.dedup();
-            let best = cut.windows(2).filter(|c| !bad.contains(&c[0])).max_by_key(|c| c[1].min(ids.len()).saturating_sub(c[0])).map(|c| (c[0], c[1].min(ids.len())));
-            match best { Some((a, b)) if b - a < ids.len() => ids = ids[a..b].to_vec(), _ => break }
         }
-        let Some(length) = length else {
-            made.not.push((w.name(), why));
-            continue;
-        };
-        let line = lines.entry(title.clone()).or_insert_with(|| {
-            let l = doc.timetable.add_line(&title);
-            if let Some(l) = doc.timetable.lines.iter_mut().find(|x| x.name == l) { l.user_allowed = false }
-            l
-        }).clone();
-        let label = |id: i64| all.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default();
-        let safe = |s: String| s.chars().filter(|c| !"/\\:*?\"<>|".contains(*c)).take(40).collect::<String>().trim().to_string();
-        let (trip, ok) = route::add_trip(doc, &mut files, &net, &line, &format!("{line}_{}-{}", safe(label(ids[0])), safe(label(ids[ids.len() - 1]))), &ids);
-        if ok.is_err() { continue }
-        let (t, _) = times(w, ask.every);
-        // (its share of the whole way's time; else at the pace of a town bus)
-        let pace = t.minutes.map(|m| m as f64 / whole.max(1.0)).filter(|p| (0.0015..0.0060).contains(p)).unwrap_or(1.0 / 283.0);
-        let minutes = ((length * pace).ceil() as f32).max(2.0);
-        let start = there.iter().find(|x| x.1 == ids[0]).map_or(0.0, |x| x.0);
-        let after = ((from + start) * pace).round() as f32;
-        if let Some(x) = doc.timetable.trip_mut(&trip) {
-            x.terminus = w.to.clone();
-            if let Some(p) = x.profiles.first_mut() { p.factor = minutes }
-        }
-        doc.timetable.touch_trip(&trip);
-        let runs = Runs { trip: trip.clone(), minutes, after };
-        let depot = format!("IA {line}");
-        let one = Times { ways: vec![t], ..Default::default() };
-        let tours = real::tours(&one, [Some(&runs), None], 4.0, &depot);
-        if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == line) {
-            for mut t in tours { t.number = (l.tours.len() + 1).to_string(); l.tours.push(t) }
-        }
-        doc.timetable.touch_line(&line);
-        made.ways += 1;
-        if !made.lines.contains(&line) { made.lines.push(line.clone()) }
-        // the depot its buses come from
-        if !doc.traffic.groups.iter().any(|x| x.name.eq_ignore_ascii_case(&depot)) && let Some(buses) = ask.bus.get(&title) {
-            let hof = doc.traffic.depots().find_map(|d| d.hof.clone()).unwrap_or_else(|| "Grundorf".into());
-            let mut d = crate::traffic::depot(&depot, &hof, "");
-            d.typgroups = fleet(buses);
-            doc.traffic.groups.push(d);
-            doc.traffic.touch(crate::traffic::File::AiLists);
-        }
+        ed.history.merge_since(self.mark, tr("Buses of the AI", "Buses of the AI"));
+        self.made
     }
-    if made.ways == 0 {
-        doc.timetable = before.timetable.unwrap_or_default();
-        doc.traffic = before.traffic.unwrap_or_default();
-    } else {
-        ed.history.push_snapshot(tr("Buses of the AI", "Buses of the AI"), before);
+}
+
+/// Put them on the map, all at once.
+#[cfg(test)]
+pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made {
+    let Some(mut w) = begin(ed, g, ask) else { return Made::default() };
+    while w.stops(ed, assets) {}
+    let job = w.job(ed, &assets.roots());
+    w.end(ed, job.map(Job::run))
+}
+
+impl Job {
+    /// Each way's stops of the map, its way along the streets, its departures and its depot.
+    pub fn run(self) -> Done {
+        let Job { mut doc, roots, parts, bus, every, mut made } = self;
+        let doc = &mut doc;
+        let had = counts(doc);
+        let all = crate::stops::all(doc);
+        let ids: Vec<_> = all.iter().filter_map(|f| crate::selection::object_by_id(doc, f.id).map(|(k, _)| (k, f.id))).collect();
+        let entries = crate::timetable::stop_entries(doc, &ids);
+        doc.timetable.sync_stops(entries);
+        let mut files = Files::new(vec![roots.content.clone(), roots.omsi.clone()]);
+        let net = Network::build(doc, &mut files);
+        let left = doc.global.left_hand_traffic;
+        let mut lines: BTreeMap<String, String> = BTreeMap::new();
+        for Part { way: w, from, whole, line: part, stops } in parts.iter() {
+            let w: &Way = w;
+            let title = name(w);
+            // the map's stops by its side of the way, in the order it passes them
+            let mut there: Vec<(f64, i64)> = Vec::new();
+            for (p, _) in stops {
+                let near = all.iter().filter_map(|s| { let d = (s.at - *p).length(); let (along, side) = by(part, s.at)?; (d < 40.0 && (if left { -side } else { side }) > -1.0 && side.abs() < 30.0).then_some((d, along, s.id)) }).min_by(|a, b| a.0.total_cmp(&b.0));
+                if let Some((_, along, id)) = near && there.iter().all(|t| t.1 != id) { there.push((along, id)) }
+            }
+            there.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // the longest run of them the roads join
+            let mut ids: Vec<i64> = there.iter().map(|t| t.1).collect();
+            let mut why = tr("the map has not two of its stops", "the map has not two of its stops").to_string();
+            let mut length = None;
+            for _ in 0..6 {
+                if ids.len() < 2 { break }
+                let at: Vec<_> = ids.iter().map(|id| crate::timetable::stop_world(doc, &mut files, *id)).collect();
+                let r = route::find(&net, &at, left, None);
+                if r.ok() {
+                    length = Some(r.length());
+                    break;
+                }
+                why = tr("its streets are not joined, or not all of them are on the map", "its streets are not joined, or not all of them are on the map").to_string();
+                let (mut cut, mut bad): (Vec<usize>, Vec<usize>) = (vec![0], Vec::new());
+                for p in &r.problems { match p { Problem::NoWay(i) | Problem::OffWay(i) => cut.push(i + 1), Problem::NoObject(i) | Problem::NoRoad(i) => { bad.push(*i); cut.push(*i); cut.push(i + 1) } } }
+                cut.push(ids.len());
+                cut.sort();
+                cut.dedup();
+                let best = cut.windows(2).filter(|c| !bad.contains(&c[0])).max_by_key(|c| c[1].min(ids.len()).saturating_sub(c[0])).map(|c| (c[0], c[1].min(ids.len())));
+                match best { Some((a, b)) if b - a < ids.len() => ids = ids[a..b].to_vec(), _ => break }
+            }
+            let Some(length) = length else {
+                made.not.push((w.name(), why));
+                continue;
+            };
+            let line = lines.entry(title.clone()).or_insert_with(|| {
+                let l = doc.timetable.add_line(&title);
+                if let Some(l) = doc.timetable.lines.iter_mut().find(|x| x.name == l) { l.user_allowed = false }
+                l
+            }).clone();
+            let label = |id: i64| all.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default();
+            let safe = |s: String| s.chars().filter(|c| !"/\\:*?\"<>|".contains(*c)).take(40).collect::<String>().trim().to_string();
+            let (trip, ok) = route::add_trip(doc, &mut files, &net, &line, &format!("{line}_{}-{}", safe(label(ids[0])), safe(label(ids[ids.len() - 1]))), &ids);
+            if ok.is_err() { continue }
+            let (t, _) = times(w, every);
+            // (its share of the whole way's time; else at the pace of a town bus)
+            let pace = t.minutes.map(|m| m as f64 / whole.max(1.0)).filter(|p| (0.0015..0.0060).contains(p)).unwrap_or(1.0 / 283.0);
+            let minutes = ((length * pace).ceil() as f32).max(2.0);
+            let start = there.iter().find(|x| x.1 == ids[0]).map_or(0.0, |x| x.0);
+            let after = ((from + start) * pace).round() as f32;
+            if let Some(x) = doc.timetable.trip_mut(&trip) {
+                x.terminus = w.to.clone();
+                if let Some(p) = x.profiles.first_mut() { p.factor = minutes }
+            }
+            doc.timetable.touch_trip(&trip);
+            let runs = Runs { trip: trip.clone(), minutes, after };
+            let depot = format!("IA {line}");
+            let one = Times { ways: vec![t], ..Default::default() };
+            let tours = real::tours(&one, [Some(&runs), None], 4.0, &depot);
+            if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == line) {
+                for mut t in tours { t.number = (l.tours.len() + 1).to_string(); l.tours.push(t) }
+            }
+            doc.timetable.touch_line(&line);
+            made.ways += 1;
+            if !made.lines.contains(&line) { made.lines.push(line.clone()) }
+            // the depot its buses come from
+            if !doc.traffic.groups.iter().any(|x| x.name.eq_ignore_ascii_case(&depot)) && let Some(buses) = bus.get(&title) {
+                let hof = doc.traffic.depots().find_map(|d| d.hof.clone()).unwrap_or_else(|| "Grundorf".into());
+                let mut d = crate::traffic::depot(&depot, &hof, "");
+                d.typgroups = fleet(buses);
+                doc.traffic.groups.push(d);
+                doc.traffic.touch(crate::traffic::File::AiLists);
+            }
+        }
+        Done { timetable: std::mem::take(&mut doc.timetable), traffic: std::mem::take(&mut doc.traffic), had, made }
     }
-    ed.history.merge_since(mark, tr("Buses of the AI", "Buses of the AI"));
-    made
 }
 
 #[cfg(test)]
@@ -308,7 +398,7 @@ mod tests {
         let doc = ed.doc.as_ref().unwrap();
         // (it is driven)
         let at = DVec2::new(150.0, 150.0).extend(0.0);
-        let mut r = crate::ai_try::AiTry::start(doc, &roots, at).unwrap();
+        let mut r = crate::ai_try::AiTry::start(doc, &roots, at, crate::ai_try::REACH).unwrap();
         r.want = 0;
         while r.loading() { r.tick(0.02, at); std::thread::sleep(std::time::Duration::from_millis(5)); }
         let mut most = 0;

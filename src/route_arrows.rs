@@ -82,7 +82,8 @@ fn outs(net: &Network, from: usize) -> Vec<(usize, DVec2)> {
     out
 }
 
-/// The turns of these lines' trips.
+/// The turns of these lines' trips. (The ways are looked up on the whole map: not for the
+/// window's thread.)
 pub fn turns(doc: &Document, roots: &Roots, lines: &BTreeSet<String>) -> Vec<Turn> {
     let mut files = Files::new(vec![roots.content.clone(), roots.omsi.clone()]);
     let net = Network::build(doc, &mut files);
@@ -92,7 +93,7 @@ pub fn turns(doc: &Document, roots: &Roots, lines: &BTreeSet<String>) -> Vec<Tur
         let of = doc.timetable.lines.iter().find(|l| l.tours.iter().any(|x| x.trips.iter().any(|y| y.trip.eq_ignore_ascii_case(&t.name)))).map(|l| l.name.clone()).unwrap_or_else(|| t.line.clone());
         if !lines.contains(&of) { continue }
         let at: Vec<Option<DVec3>> = t.stations.iter().map(|id| place.get(id).copied()).collect();
-        let r = crate::timetable::way::of_trip(&net, &doc.timetable, &t.name, &doc.timetable.order, &at, doc.global.left_hand_traffic);
+        let r = crate::timetable::way::saved(&net, &doc.timetable, &t.name, &doc.timetable.order, &at, doc.global.left_hand_traffic);
         let l = &r.lanes;
         let mut i = 0;
         while i < l.len() {
@@ -105,7 +106,7 @@ pub fn turns(doc: &Document, roots: &Roots, lines: &BTreeSet<String>) -> Vec<Tur
             let (on, n) = (dir(a.pts[0], a.pts[1]), b.pts.len());
             let goes = dir(b.pts[n - 2], b.pts[n - 1]);
             // (the ways one could take there, that are truly others)
-            let ends: Vec<DVec2> = net.lanes.iter().enumerate().filter(|(_, x)| !x.spline && !x.rail && (x.pts[0] - a.pts[0]).truncate().length() < 0.6 && dir(x.pts[0], x.pts[1]).dot(on) > 0.9).flat_map(|(i, _)| outs(&net, i)).map(|x| x.1).collect();
+            let ends: Vec<DVec2> = net.lanes_by(a.pts[0].truncate(), 1.0).into_iter().map(|i| (i, &net.lanes[i])).filter(|(_, x)| !x.spline && !x.rail && (x.pts[0] - a.pts[0]).truncate().length() < 0.6 && dir(x.pts[0], x.pts[1]).dot(on) > 0.9).flat_map(|(i, _)| outs(&net, i)).map(|x| x.1).collect();
             let ways = 1 + ends.iter().filter(|e| e.dot(goes) < 0.94).count().min(1);
             let Some(w) = way(on, goes, ways) else { continue };
             // back along the way for the sign
@@ -267,12 +268,20 @@ pub struct Made {
     pub files: Vec<String>,
 }
 
-/// All of them put, those there before taken away: one step to undo.
+/// All of them found and put at once.
+#[cfg(test)]
 pub fn put(ed: &mut Editor, assets: &mut Assets, ask: &Ask) -> anyhow::Result<Made> {
+    let Some(doc) = ed.doc.as_ref() else { return Ok(Made::default()) };
+    let found = turns(doc, &assets.roots(), &ask.lines);
+    place(ed, assets, ask, found)
+}
+
+/// Arrows and signs for the turns `found`, those there before taken away: one step to undo.
+pub fn place(ed: &mut Editor, assets: &mut Assets, ask: &Ask, found: Vec<Turn>) -> anyhow::Result<Made> {
     let roots = assets.roots();
     let mut r = Made::default();
     let Some(doc) = ed.doc.as_ref() else { return Ok(r) };
-    let all: Vec<Turn> = turns(doc, &roots, &ask.lines).into_iter().filter(|t| ask.straight || t.way != Way::Straight).collect();
+    let all: Vec<Turn> = found.into_iter().filter(|t| ask.straight || t.way != Way::Straight).collect();
     r.turns = all.len();
     let mut things: Vec<(String, DVec3, f64)> = Vec::new();
     let mut taken: Vec<(DVec3, DVec2)> = Vec::new();

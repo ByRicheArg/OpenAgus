@@ -276,6 +276,26 @@ impl Document {
         doc
     }
 
+    /// The map as another thread reads it: all of it but the paint on the ground and the
+    /// groups, so that what takes long need not hold the window.
+    pub fn to_read(&self) -> Document {
+        Document {
+            global: self.global.clone(),
+            tiles: self.tiles.iter().map(|(k, t)| (*k, TileDoc { tile: t.tile.clone(), terrain: t.terrain.clone(), masks: Vec::new(), chrono: t.chrono.clone(), water: t.water, terrain_rev: t.terrain_rev, mask_rev: t.mask_rev, content_rev: t.content_rev, dirty: t.dirty })).collect(),
+            order: self.order.clone(),
+            dir: self.dir.clone(),
+            source: self.source.clone(),
+            global_dirty: self.global_dirty,
+            fresh: self.fresh,
+            global_rev: self.global_rev,
+            timetable: self.timetable.clone(),
+            traffic: self.traffic.clone(),
+            descriptions: self.descriptions.clone(),
+            groups: Vec::new(),
+            global_extra: Vec::new(),
+        }
+    }
+
     /// Read a map. One of the installation is saved to the content folder (the original
     /// stays as it is).
     pub fn load(roots: &crate::install::Roots, cfg: &Path, mut progress: impl FnMut(f32)) -> anyhow::Result<Document> {

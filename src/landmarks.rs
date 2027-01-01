@@ -44,15 +44,16 @@ pub struct Piece {
 const ENTRADA: &[(f32, f32)] = &[(13.3, -5.7), (-2.1, 11.2), (-9.5, 4.5), (6.0, -12.4)];
 const FONDO: &[(f32, f32)] = &[(138.1, 245.5), (139.5, 174.4), (129.3, 163.2), (69.4, 221.9), (-37.6, 118.2), (-58.6, 119.6), (-156.2, 137.0), (-167.0, -54.1), (-161.8, -60.5), (-70.9, -82.6), (45.4, -110.9), (166.1, 125.3), (280.5, 7.2)];
 const BASE: &[(f32, f32)] = &[(21.4, -45.3), (-13.4, -32.8), (-124.6, 12.6), (-127.7, 16.6), (-118.8, 46.3), (-113.0, 49.3), (57.3, 39.4), (59.9, 34.0), (48.5, -2.2)];
-const PREDIO: &[(f32, f32)] = &[(14.1, -13.0), (-38.5, 1.2), (-44.4, 94.2), (-37.7, 115.4), (-4.1, 116.1), (48.1, 103.8), (56.7, 2.5), (19.5, -12.4)];
-const LIBERTAD: &[(f32, f32)] = &[(71.2, -31.8), (-2.2, -1.1), (-84.2, 37.2), (-97.9, 160.9), (-27.5, 405.4), (88.9, 432.2), (89.9, 410.0), (74.6, 14.3)];
+const PREDIO: &[(f32, f32)] = &[(-53.1, 112.3), (-48.1, 71.3), (-42.0, 4.6), (-37.5, 1.3), (2.8, 5.0), (11.0, 4.5), (36.9, 7.1), (55.1, 8.9), (59.0, 12.8), (44.6, 125.2)];
+const ENFRENTE: &[(f32, f32)] = &[(-12.0, -49.1), (18.0, -28.7), (48.0, -8.3), (48.3, 2.0), (45.0, 130.0), (22.0, 134.0), (17.0, 152.0), (17.0, 212.0), (-38.0, 214.0), (-38.0, -31.5), (-16.0, -33.0)];
+const LIBERTAD: &[(f32, f32)] = &[(-84.9, 23.2), (-9.0, -0.8), (2.8, -7.6), (19.3, -7.5), (20.7, -13.5), (88.4, -38.9), (94.4, 389.7), (28.3, 391.4), (20.0, 382.6), (1.5, 364.1), (-28.8, 350.9), (-36.3, 332.1), (-89.3, 333.5)];
 const ISLA: &[(f32, f32)] = &[(16.1, -6.9), (-15.0, -6.9), (-18.5, -6.0), (-21.1, -4.4), (-23.1, -1.8), (-23.4, 0.5), (-22.2, 3.4), (-19.2, 5.8), (-12.4, 7.5), (-5.1, 8.3), (4.7, 8.4), (20.7, 6.7), (27.0, 5.4), (28.7, 4.5), (29.1, 3.5), (28.7, -2.7), (27.7, -5.1), (24.2, -6.1)];
 const RONDA: &[(f32, f32)] = &[(21.4, -0.5), (23.1, 11.3), (17.5, 22.0), (6.8, 27.3), (-5.0, 25.3), (-13.4, 16.7), (-21.4, 0.5), (-23.1, -11.3), (-17.5, -22.0), (-6.8, -27.3), (5.0, -25.3), (13.4, -16.7)];
 
 /// The Obelisk stands in the middle of Corrientes and 9 de Julio.
 const OBELISCO: (f64, f64) = (-34.603711, -58.381617);
 
-pub const PIECES: [Piece; 24] = [
+pub const PIECES: [Piece; 25] = [
     Piece { stem: "Moron_Municipalidad", at: (-34.6506943, -58.6218961), turn: 2.67, ground: 0, plan: &[], lies: false },
     Piece { stem: "Moron_Plaza_San_Martin", at: (-34.6511902, -58.6219340), turn: 0.0, ground: 0, plan: &[], lies: false },
     Piece { stem: "Moron_Catedral", at: (-34.6517939, -58.6215813), turn: 181.5, ground: 0, plan: &[], lies: false },
@@ -77,6 +78,8 @@ pub const PIECES: [Piece; 24] = [
     Piece { stem: "Buenos_Aires_Casa_Rosada", at: (-34.6082306, -58.3707082), turn: 88.0, ground: 16, plan: &[], lies: false },
     Piece { stem: "Buenos_Aires_Congreso", at: (-34.6097679, -58.3921647), turn: 265.0, ground: 17, plan: &[], lies: false },
     Piece { stem: "Buenos_Aires_Cabildo", at: (-34.6088005, -58.3735801), turn: 266.8, ground: 18, plan: &[], lies: false },
+    // (the yard over the street from the depot of Morón, on ground of the same height)
+    Piece { stem: "Moron_Predio_216_Enfrente", at: (-34.64475, -58.61085), turn: 83.0, ground: 11, plan: ENFRENTE, lies: false },
 ];
 
 /// How many objects there are: the pieces, and the two squares without their trees.
@@ -180,6 +183,12 @@ struct Todo {
     at: DVec2,
     turn: f64,
     round: Vec<DVec2>,
+}
+
+/// Whether the models of all of them are read (asked for here, side by side).
+pub fn ready(assets: &mut Assets) -> bool {
+    static ALL: [Piece; PIECES.len()] = PIECES;
+    ALL.iter().filter(|p| assets.object(&p.file()).is_none() && !assets.failed(&p.file())).count() == 0
 }
 
 /// All of them put where they stand, the ground under each made level, the generated

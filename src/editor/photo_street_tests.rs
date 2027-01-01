@@ -220,8 +220,9 @@ fn buses_roll_on_every_junction_the_street_maker_lays() {
     super::tour_tests::tell("generator_without_ground", far, &bad);
     assert!(bad.iter().filter(|b| b.fall).count() > 100);
     let roots = a.roots();
-    assert_eq!(crate::cjunction::map::mend(&roots, &mut a, ed.doc.as_ref().unwrap(), None), cj.len());
-    assert_eq!(crate::cjunction::map::mend(&roots, &mut a, ed.doc.as_ref().unwrap(), None), 0);
+    let mend = |a: &mut Assets| crate::cjunction::map::mend(&roots, a, crate::cjunction::map::to_mend(&roots, ed.doc.as_ref().unwrap()), None);
+    assert_eq!(mend(&mut a), cj.len());
+    assert_eq!(mend(&mut a), 0);
     for (f, _) in &all {
         assert!(wheel(&content, f, if f.contains("rn_end_") { DVec2::new(0.3, 0.4) } else { DVec2::ZERO }).is_some(), "{f}");
     }

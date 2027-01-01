@@ -3,7 +3,7 @@
 //! nobody misses what was inside, fewer triangles and smaller pictures, its own paint. The
 //! vehicle itself is read and never changed.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -68,10 +68,29 @@ struct Tri {
 }
 
 /// The names of the paints a vehicle has.
+/// (Reads the vehicle: see [`paints_soon`] for the window.)
 pub fn paints(roots: &Roots, rel: &str) -> Vec<String> {
     if rel.eq_ignore_ascii_case(crate::ugarte::REL) { return crate::ugarte::SKINS.iter().map(|s| s.1.to_string()).collect() }
     let load = |r: &Path| { let p = omsi_cfg::resolve_path(r, rel); omsi_cfg::vfs::exists(&p).then(|| VehicleType::load_ai(&roots.omsi, &p).ok()).flatten() };
     load(&roots.content).or_else(|| load(&roots.omsi)).map(|t| t.paint_schemes.iter().map(|s| s.name.clone()).collect()).unwrap_or_default()
+}
+
+/// The same without waiting: None while they are being read, on a thread of their own.
+pub fn paints_soon(roots: &Roots, rel: &str) -> Option<Vec<String>> {
+    static KNOWN: std::sync::Mutex<BTreeMap<String, Option<Vec<String>>>> = std::sync::Mutex::new(BTreeMap::new());
+    let key = format!("{}|{}", roots.content.display(), rel.to_lowercase());
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(k) = known.get(&key) { return k.clone() }
+    if rel.eq_ignore_ascii_case(crate::ugarte::REL) { return Some(paints(roots, rel)) }
+    known.insert(key.clone(), None);
+    drop(known);
+    let (roots, rel) = (roots.clone(), rel.to_string());
+    std::thread::spawn(move || {
+        // (a vehicle that makes the reader panic has none)
+        let p = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| paints(&roots, &rel))).unwrap_or_default();
+        KNOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(key, Some(p));
+    });
+    None
 }
 
 struct Picture {

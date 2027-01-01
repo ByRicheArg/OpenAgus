@@ -41,8 +41,10 @@ impl App {
         if self.live.on() {
             self.serve_live();
         }
+        self.opening_on();
+        self.landing_on();
         if let Some(doc) = self.collab.take_joined() {
-            self.after_open(doc);
+            if let Some(ready) = self.roots.as_ref().map(|r| super::opening::Ready::of(doc, r)) { self.after_open(ready) }
             self.collab.joined_open(&mut self.ed);
         }
         let came = self.collab.take_files();
@@ -547,6 +549,8 @@ impl App {
             self.importer.window(&ctx, self.roots.as_ref());
             crate::ui_newmap::dialog(&ctx, &mut self.ui.new_map, self.roots.as_ref(), &self.texture_files, &self.swatches, &mut wanted_swatches, &mut actions);
             ui::confirm_unsaved(&ctx, &mut self.ui, &mut actions);
+            self.opening_window(&ctx);
+            self.landing_window(&ctx);
             if let Some(m) = &self.recover {
                 recover_answer = crate::doc::autosave::offer(&ctx, m);
             }
@@ -1029,7 +1033,7 @@ impl App {
         }
         // the changes kept every few minutes (not in the middle of an edit, nor while an
         // earlier session's autosave is still offered: there is one, it would be written over)
-        let editing = self.mouse.left || self.ed.history.is_open() || self.recover.is_some() || self.chrono.in_session();
+        let editing = self.mouse.left || self.coming.is_some() || self.ed.history.is_open() || self.recover.is_some() || self.chrono.in_session();
         self.autosave.tick(self.ed.doc.as_ref(), self.roots.as_ref().map(|r| r.content.as_path()), editing);
         // what other programs changed in the map's files read in (not in multiplayer as a
         // guest: that map is the host's)

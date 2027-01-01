@@ -220,7 +220,7 @@ fn entry_values(l: &Lane, order: &[TileKey], link: bool) -> Vec<f64> {
 /// distance and by which side of the road it stands on).
 pub fn candidates(net: &Network, p: DVec3, left_hand: bool, ways: Ways) -> Vec<(StopOn, f64)> {
     let mut c: Vec<(StopOn, f64)> = Vec::new();
-    for (i, l) in net.lanes.iter().enumerate().filter(|(_, l)| l.rail == ways.rail()) {
+    for (i, l) in net.lanes_by(p.truncate(), REACH).into_iter().map(|i| (i, &net.lanes[i])).filter(|(_, l)| l.rail == ways.rail()) {
         let (lo, hi) = bounds(l);
         if p.x < lo.x - REACH || p.y < lo.y - REACH || p.x > hi.x + REACH || p.y > hi.y + REACH {
             continue;
@@ -279,8 +279,10 @@ struct Reach {
 }
 
 /// The cheapest ways from `from` (left at `along`) to the start of every lane within `max`
-/// metres, on along the lanes or across to the lane beside.
-fn search(net: &Network, from: usize, along: f64, max: f64) -> HashMap<usize, Reach> {
+/// metres, on along the lanes or across to the lane beside. It ends once all of `to` are
+/// reached: theirs and those on the way to them are the cheapest then.
+fn search(net: &Network, from: usize, along: f64, max: f64, to: &[usize]) -> HashMap<usize, Reach> {
+    let mut left: std::collections::HashSet<usize> = to.iter().copied().collect();
     let mut best: HashMap<usize, Reach> = HashMap::new();
     let mut heap = BinaryHeap::new();
     let offer = |best: &mut HashMap<usize, Reach>, heap: &mut BinaryHeap<Node>, l: usize, r: Reach| {
@@ -302,6 +304,9 @@ fn search(net: &Network, from: usize, along: f64, max: f64) -> HashMap<usize, Re
     while let Some(Node(_, l)) = heap.pop() {
         if !done.insert(l) {
             continue;
+        }
+        if left.remove(&l) && left.is_empty() {
+            break;
         }
         let r = best[&l];
         let lane = &net.lanes[l];
@@ -440,7 +445,8 @@ fn find_on(net: &Network, positions: &[Option<DVec3>], left_hand: bool, ways: Wa
         let max = dist * 4.0 + 3000.0;
         for (pc, prev) in cands[i - 1].iter().enumerate() {
             let Some((cost0, _, _)) = best[i - 1][pc] else { continue };
-            let found = search(net, prev.0.lane, prev.0.along, max);
+            let to: Vec<usize> = cands[i].iter().filter(|c| c.0.lane != prev.0.lane || c.0.along < prev.0.along).map(|c| c.0.lane).collect();
+            let found = if to.is_empty() { HashMap::new() } else { search(net, prev.0.lane, prev.0.along, max, &to) };
             for (cc, cur) in cands[i].iter().enumerate() {
                 let lane = &net.lanes[cur.0.lane];
                 let leg = if cur.0.lane == prev.0.lane && cur.0.along >= prev.0.along {

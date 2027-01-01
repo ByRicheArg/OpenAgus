@@ -24,6 +24,8 @@ pub struct RouteArrowsUi {
     straight: bool,
     made: Option<Result<Made, String>>,
     gone: Option<usize>,
+    /// The turns being looked for, and what for.
+    finding: Option<(std::sync::mpsc::Receiver<Vec<arrows::Turn>>, Ask, std::path::PathBuf)>,
     pub news: Vec<String>,
 }
 
@@ -33,7 +35,23 @@ impl RouteArrowsUi {
         (self.made, self.gone) = (None, None);
     }
 
-    pub fn window(&mut self, ctx: &egui::Context, ed: &mut Editor, assets: Option<&mut Assets>) {
+    pub fn window(&mut self, ctx: &egui::Context, ed: &mut Editor, mut assets: Option<&mut Assets>) {
+        use std::sync::mpsc::TryRecvError;
+        // (another map was opened)
+        if self.finding.as_ref().is_some_and(|f| ed.doc.as_ref().is_none_or(|d| d.dir != f.2)) { self.finding = None }
+        match self.finding.as_ref().map(|f| f.0.try_recv()) {
+            Some(Ok(found)) if let Some(a) = assets.as_mut() => {
+                let (_, ask, _) = self.finding.take().unwrap();
+                let r = arrows::place(ed, a, &ask, found);
+                if let Ok(m) = &r { self.news = m.files.clone() }
+                // (else they would be there unseen)
+                ed.show_technical |= ask.arrows;
+                (self.made, self.gone) = (Some(r.map_err(|e| format!("{e:#}"))), None);
+            }
+            Some(Err(TryRecvError::Empty)) => ctx.request_repaint_after(std::time::Duration::from_millis(60)),
+            Some(_) => self.finding = None,
+            None => {}
+        }
         if !self.open { return }
         let mut open = true;
         let (mut go, mut clear) = (false, false);
@@ -69,6 +87,10 @@ impl RouteArrowsUi {
             ui.label(RichText::new(tr("They are always seen, by everybody. Their words can be changed like any other sign's.", "They are always seen, by everybody. Their words can be changed like any other sign's.")).small().color(pal().text_dim));
             check(ui, &mut self.straight, tr("Also where it goes straight on", "Also where it goes straight on"));
             ui.add_space(6.0);
+            if self.finding.is_some() {
+                ui.horizontal(|ui| { ui.spinner(); ui.label(tr("Finding the turns of the lines…", "Finding the turns of the lines…")); });
+                return;
+            }
             ui.horizontal(|ui| {
                 go = ui.add_enabled(!chosen.is_empty() && (a || self.signs) && assets.is_some(), egui::Button::new(icons::labelled(Icon::Signpost, if there > 0 { tr("Put them again", "Put them again") } else { tr("Put them on the map", "Put them on the map") }))).clicked();
                 clear = ui.add_enabled(there > 0, egui::Button::new(icons::labelled(Icon::Delete, tr("Take them away", "Take them away")))).clicked();
@@ -83,13 +105,12 @@ impl RouteArrowsUi {
             if let Some(n) = self.gone { ui.colored_label(pal().ok, format!("{} {n}", tr("Taken away:", "Taken away:"))); }
         });
         self.open = open;
-        if go && let Some(a) = assets {
+        if go && let (Some(a), Some(doc)) = (assets, ed.doc.as_ref()) {
             let ask = Ask { lines: chosen, arrows: !self.no_arrows, signs: self.signs, straight: self.straight };
-            let r = arrows::put(ed, a, &ask);
-            if let Ok(m) = &r { self.news = m.files.clone() }
-            // (else they would be there unseen)
-            ed.show_technical |= ask.arrows;
-            (self.made, self.gone) = (Some(r.map_err(|e| format!("{e:#}"))), None);
+            let (copy, roots, lines) = (doc.to_read(), a.roots(), ask.lines.clone());
+            let (tx, rx) = std::sync::mpsc::channel();
+            (self.finding, self.made, self.gone) = (Some((rx, ask, doc.dir.clone())), None, None);
+            std::thread::spawn(move || { let _ = tx.send(arrows::turns(&copy, &roots, &lines)); });
         } else if clear {
             (self.made, self.gone) = (None, Some(arrows::clear(ed)));
         }

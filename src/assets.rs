@@ -708,6 +708,11 @@ impl Assets {
         }
     }
 
+    /// Whether an object was tried and cannot be read.
+    pub fn failed(&self, rel: &str) -> bool {
+        matches!(self.objects.get(&norm_asset_key(rel)).or_else(|| self.objects.get(&rel.to_lowercase())).or_else(|| self.objects.get(rel)), Some(Slot::Failed))
+    }
+
     /// [`Assets::object`], waiting for the model when it has to be read first (for what is done
     /// once, on a click, not every frame): None if it cannot be read in `ms` milliseconds.
     pub fn object_wait(&mut self, rel: &str, ms: u64) -> Option<Arc<ObjectModel>> {

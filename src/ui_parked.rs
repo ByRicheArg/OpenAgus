@@ -15,7 +15,7 @@ use crate::install::Roots;
 use crate::parked::{self, outline, places, Bus, Order, Place};
 use crate::theme::pal;
 use crate::traffic::catalogue::Item;
-use crate::ui_ambience::{bus_list, fleet, Kit};
+use crate::ui_ambience::{bus_list, fleet_now, Kit};
 use crate::ui_area::Area;
 
 type Choice = (String, Option<usize>);
@@ -106,8 +106,8 @@ impl ParkedUi {
             ui.label(RichText::new(tr("For garages, terminals and the ends of the lines. They stand still, are light, and look as the ones that drive.", "For garages, terminals and the ends of the lines. They stand still, are light, and look as the ones that drive.")).color(pal().text_dim));
             ui.add_space(4.0);
             ui.label(RichText::new(tr("1. Which buses", "1. Which buses")).strong());
-            let list = self.fleet.get_or_insert_with(|| fleet(roots));
-            let mut kit = Kit { fleet: list, find: &mut self.find, paints: &mut self.paints, roots };
+            let list = fleet_now(ui, &mut self.fleet, roots);
+            let mut kit = Kit { fleet: &list, find: &mut self.find, paints: &mut self.paints, roots };
             bus_list(ui, "parked", &mut self.buses, &mut kit, None, 1);
             ui.add_space(6.0);
             ui.label(RichText::new(tr("2. How they stand", "2. How they stand")).strong());

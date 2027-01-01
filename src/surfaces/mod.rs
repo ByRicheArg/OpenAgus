@@ -4,6 +4,7 @@
 
 use image::{Rgba, RgbaImage};
 
+pub mod argentina;
 pub mod works;
 
 /// A whole number's own chance, 0..1.
@@ -453,6 +454,7 @@ fn draw(name: &str) -> RgbaImage {
         "om_signals.png" => crate::signal_kit::atlas(),
         "om_level_crossing.png" => works::barrier_sheet(),
         "om_level_panel.png" => works::panels(),
+        n if n.starts_with("om_bridge_ar_") => argentina::draw(n),
         "om_bridge_steel.png" => works::girder(true),
         "om_bridge_plate.png" => works::girder(false),
         "om_bridge_rail.png" => works::railing(),

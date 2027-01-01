@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.24 - 2027-01-01
+
+- Four bridges as those of Argentina: a low wall under a yellow rail, an old yellow wall under a tube, and New Jersey walls with or without a curved fence; prestressed girders, round columns under a cross beam, ends of precast panels.
+- Guard rails, New Jersey walls, walls of panels and curved fences laid along the selected roads' edge, on either side or both.
+
 ## 0.9.23 - 2027-01-01
 
 - The Toshiba trains come with their horn, doors and brake, by Riche. "Other sounds…" still takes those of a train of Open Rails or MSTS, motors and wheels included.

@@ -958,6 +958,7 @@ fn parallel_inner(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, k: TileKey,
     });
     ui.label(RichText::new(tr("Left and right of the way the road runs (its arrows with AI lanes shown)", "Слева и справа по ходу дороги (её стрелки при показе полос ИИ)")).small().color(pal().text_dim));
     ui.data_mut(|d| d.insert_temp(key, dist));
+    side_rows(ui, ed, width * 0.5);
     // a track's overhead wire: a wire spline laid on it, piece for piece
     // (whether the road copied is a track, read in its tile: one look-up, not one for every
     // spline of a selection of thousands - that was most of a frame)
@@ -986,6 +987,35 @@ fn parallel_inner(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, k: TileKey,
         }
     });
     ui.data_mut(|d| d.insert_temp(wkey, chosen));
+}
+
+/// A guard rail or a wall along the selected roads' edge.
+fn side_rows(ui: &mut egui::Ui, ed: &mut Editor, half: f64) {
+    use crate::bridge::Side;
+    let key = egui::Id::new("side thing");
+    let (mut i, mut gap): (usize, f64) = ui.data(|d| d.get_temp(key)).unwrap_or((0, 0.3));
+    ui.add_space(6.0);
+    ui.label(RichText::new(tr("Guard rails and walls", "Guard rails and walls")).strong());
+    egui::ComboBox::from_id_salt("side pick").selected_text(Side::ALL[i].name()).width(200.0).show_ui(ui, |ui| {
+        for (n, s) in Side::ALL.iter().enumerate() { ui.selectable_value(&mut i, n, s.name()); }
+    });
+    ui.horizontal(|ui| {
+        ui.label(tr("From its edge", "From its edge"));
+        ui.add(egui::DragValue::new(&mut gap).speed(0.05).range(-15.0..=15.0).max_decimals(2).suffix(" m"));
+    });
+    let mut go = None;
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(icons::labelled(Icon::Left, tr("To the left", "Слева"))).clicked() { go = Some((true, false)) }
+        if ui.button(icons::labelled(Icon::Right, tr("To the right", "Справа"))).clicked() { go = Some((false, true)) }
+        if ui.button(tr("Both sides", "Both sides")).clicked() { go = Some((true, true)) }
+    });
+    ui.data_mut(|d| d.insert_temp(key, (i, gap)));
+    if let (Some(sides), Some(content)) = (go, ed.content_dir.clone()) {
+        match Side::ALL[i].file(&content) {
+            Ok(f) => { ed.side_along(&f, half, gap, sides); }
+            Err(e) => ed.error(format!("{e:#}")),
+        }
+    }
 }
 
 /// The ground painted along the selected roads: a layer under them or beside them.

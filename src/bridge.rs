@@ -44,6 +44,14 @@ pub enum Style {
     Truss,
     /// Brick walls with a stone coping, on brick piers.
     Brick,
+    /// As those of the cities of Argentina: prestressed girders, a low wall and a yellow rail.
+    ArRail,
+    /// An older one of there: a wall painted yellow under a steel tube.
+    ArYellow,
+    /// Of a motorway of there (General Paz): New Jersey walls.
+    ArJersey,
+    /// The same under a curved white fence, where it passes over a track or a motorway.
+    ArFence,
     /// No bridge: the road in a cutting between walls, open above.
     Trench,
     /// No bridge: the road in a tunnel.
@@ -56,8 +64,13 @@ pub const CEILING: f64 = 5.4;
 pub const SLAB: f64 = 0.6;
 
 impl Style {
-    pub const ALL: [Style; 6] = [Style::Beams, Style::Slab, Style::Box, Style::Steel, Style::Truss, Style::Brick];
-    const EVERY: [Style; 8] = [Style::Beams, Style::Slab, Style::Box, Style::Steel, Style::Truss, Style::Brick, Style::Trench, Style::Tunnel];
+    pub const ALL: [Style; 10] = [Style::ArRail, Style::ArYellow, Style::ArJersey, Style::ArFence, Style::Beams, Style::Slab, Style::Box, Style::Steel, Style::Truss, Style::Brick];
+    const EVERY: [Style; 12] = [Style::ArRail, Style::ArYellow, Style::ArJersey, Style::ArFence, Style::Beams, Style::Slab, Style::Box, Style::Steel, Style::Truss, Style::Brick, Style::Trench, Style::Tunnel];
+
+    /// One of Argentina's: they share their girders and piers.
+    pub fn argentine(self) -> bool {
+        matches!(self, Style::ArRail | Style::ArYellow | Style::ArJersey | Style::ArFence)
+    }
 
     /// A bridge, not a road under the ground.
     pub fn is_bridge(self) -> bool {
@@ -72,6 +85,10 @@ impl Style {
             Style::Box => tr("Concrete box", "Бетонная коробка"),
             Style::Truss => tr("Steel lattice", "Стальные фермы"),
             Style::Brick => tr("Brick", "Кирпич"),
+            Style::ArRail => tr("Argentine: yellow rail", "Argentine: yellow rail"),
+            Style::ArYellow => tr("Argentine: yellow wall", "Argentine: yellow wall"),
+            Style::ArJersey => tr("Argentine: motorway", "Argentine: motorway"),
+            Style::ArFence => tr("Argentine: motorway with fence", "Argentine: motorway with fence"),
             Style::Trench => tr("Cutting with walls", "Выемка со стенами"),
             Style::Tunnel => tr("Tunnel", "Тоннель"),
         }
@@ -85,6 +102,10 @@ impl Style {
             Style::Box => "box",
             Style::Truss => "truss",
             Style::Brick => "brick",
+            Style::ArRail => "ar_rail",
+            Style::ArYellow => "ar_yellow",
+            Style::ArJersey => "ar_jersey",
+            Style::ArFence => "ar_fence",
             Style::Trench => "cutting",
             Style::Tunnel => "tunnel",
         }
@@ -102,6 +123,7 @@ impl Style {
             Style::Steel | Style::Truss => 0.95,
             Style::Box => 1.6,
             Style::Brick => 0.9,
+            Style::ArRail | Style::ArYellow | Style::ArJersey | Style::ArFence => 1.6,
             Style::Trench | Style::Tunnel => 0.3,
         }
     }
@@ -114,13 +136,14 @@ impl Style {
             Style::Steel | Style::Truss => 0.5,
             Style::Box => 0.4,
             Style::Brick => 0.9,
+            Style::ArRail | Style::ArYellow | Style::ArJersey | Style::ArFence => 0.4,
             Style::Trench | Style::Tunnel => 0.3,
         }
     }
 
     /// The picture its underside has.
     pub fn underside(self, content: &Path) -> PathBuf {
-        content.join("Splines").join("openMapper").join("texture").join(format!("{PICTURE}{}.png", if matches!(self, Style::Steel | Style::Truss) { "plate" } else { "concrete" }))
+        content.join("Splines").join("openMapper").join("texture").join(format!("{PICTURE}{}.png", if matches!(self, Style::Steel | Style::Truss) { "plate" } else if self.argentine() { "ar_hormigon" } else { "concrete" }))
     }
 
     /// How far the deck reaches out past the road on each side.
@@ -129,6 +152,8 @@ impl Style {
             Style::Beams => 0.3,
             Style::Slab => 0.18,
             Style::Steel | Style::Truss | Style::Box | Style::Brick => 0.4,
+            Style::ArRail | Style::ArYellow => 0.32,
+            Style::ArJersey | Style::ArFence => 0.48,
             Style::Trench | Style::Tunnel => 0.25,
         }
     }
@@ -198,7 +223,7 @@ fn add_deck(s: &mut Sli, style: Style) -> anyhow::Result<()> {
             return n.1;
         }
         let mut t = Texture::new(&format!("{PICTURE}{name}.png"));
-        if matches!(name, "rail" | "lattice" | "handrail") {
+        if matches!(name, "rail" | "lattice" | "handrail" | "ar_postes" | "ar_postes_zinc" | "ar_cerco") {
             t.alpha = Some(1);
         }
         s.textures.push(El::new(t));
@@ -217,6 +242,68 @@ fn add_deck(s: &mut Sli, style: Style) -> anyhow::Result<()> {
     };
     let b = style.beyond();
     let bottom = road - style.depth();
+    if style.argentine() {
+        let slab = road - style.slab();
+        // the girders, each an I, and the slab they carry
+        let (g0, g1) = (lo + 0.45, hi - 0.45);
+        let n = (((g1 - g0) / 1.9).round() as usize + 1).max(2);
+        let mut x = hi + b;
+        for i in (0..n).rev() {
+            let g = g0 + (g1 - g0) * i as f64 / (n - 1) as f64;
+            face(s, "ar_hormigon", 4.0, &[(x, slab), (g + 0.3, slab), (g + 0.3, slab - 0.12), (g + 0.1, slab - 0.24), (g + 0.1, bottom + 0.34), (g + 0.27, bottom + 0.2), (g + 0.27, bottom), (g - 0.27, bottom), (g - 0.27, bottom + 0.2), (g - 0.1, bottom + 0.34), (g - 0.1, slab - 0.24), (g - 0.3, slab - 0.12), (g - 0.3, slab)]);
+            x = g - 0.3;
+        }
+        face(s, "ar_hormigon", 4.0, &[(x, slab), (lo - b, slab)]);
+        // a strip with the picture as told: (x, height, how far across the picture)
+        let mut strip = |s: &mut Sli, name: &'static str, per: f64, both: bool, pts: &[(f64, f64, f64)]| {
+            let t = tex(s, name);
+            let pts: Vec<Pnt> = pts.iter().map(|p| Pnt { x: p.0, h: p.1, u: p.2, v: 1.0 / per }).collect();
+            if both { s.profiles.push(El::new(Profile { tex: t, pts: pts.iter().rev().copied().collect() })) }
+            s.profiles.push(El::new(Profile { tex: t, pts }));
+        };
+        for (e, h, way) in [(lo, hl, -1.0), (hi, hr, 1.0)] {
+            // (written for the left one, from outside over the top to the road: the right one's turned round)
+            let mut wall = |s: &mut Sli, name: &'static str, per: f64, both: bool, pts: &[(f64, f64, f64)]| {
+                let mut p: Vec<(f64, f64, f64)> = pts.iter().map(|q| (e + way * q.0, h + q.1, q.2)).collect();
+                if way > 0.0 { p.reverse() }
+                strip(s, name, per, both, &p);
+            };
+            let down = slab - h;
+            match style {
+                Style::ArJersey | Style::ArFence => {
+                    wall(s, "ar_jersey", 4.0, false, &[(b, down, 0.0), (b, 0.84, 0.94), (b - 0.2, 0.84, 1.0)]);
+                    wall(s, "ar_jersey", 4.0, false, &[(b - 0.2, 0.84, 0.94), (0.18, 0.33, 0.42), (0.02, 0.08, 0.1), (0.0, 0.0, 0.0)]);
+                    if style == Style::ArFence {
+                        // (it bends in over the road)
+                        let arc: Vec<(f64, f64, f64)> = (0..=6).map(|i| { let t = i as f64 / 6.0; (b - 0.1 + 0.12 * (t * std::f64::consts::PI).sin() - 0.62 * t * t * t, 0.84 + 2.35 * t, t) }).collect();
+                        wall(s, "ar_cerco", 2.0, true, &arc);
+                    }
+                }
+                _ => {
+                    let (name, top, per) = if style == Style::ArRail { ("ar_muro", 0.55, 4.0) } else { ("ar_muro_amarillo", 0.78, 4.0) };
+                    wall(s, name, per, false, &[(b, down, 0.0), (b, top, 0.94), (0.04, top, 1.0)]);
+                    wall(s, name, per, false, &[(0.04, top, 0.94), (0.0, 0.0, 0.0)]);
+                    let c = b * 0.5 + 0.02;
+                    if style == Style::ArRail {
+                        // the yellow rail on its posts, and the line along the foot
+                        let (z0, z1) = (top + 0.3, top + 0.4);
+                        for w in [[(c - 0.05, z0), (c + 0.05, z0)], [(c + 0.05, z0), (c + 0.05, z1)], [(c + 0.05, z1), (c - 0.05, z1)], [(c - 0.05, z1), (c - 0.05, z0)]] {
+                            wall(s, "ar_amarillo", 2.0, false, &[(w[0].0, w[0].1, 0.0), (w[1].0, w[1].1, 0.25)]);
+                        }
+                        for x in [c - 0.045, c + 0.045] { wall(s, "ar_postes", 2.0, true, &[(x, top - 0.02, 0.0), (x, z0, 1.0)]) }
+                        wall(s, "ar_amarillo", 2.0, false, &[(-0.02, 0.015, 0.0), (-0.16, 0.015, 0.4)]);
+                    } else {
+                        // a tube, six-sided
+                        let z = top + 0.3;
+                        let at = |i: usize| { let a = i as f64 / 6.0 * std::f64::consts::TAU; (c + 0.05 * a.cos(), z + 0.05 * a.sin()) };
+                        for i in 0..6 { let (p, q) = (at(i), at(i + 1)); wall(s, "ar_zinc", 2.0, false, &[(p.0, p.1, i as f64 / 6.0), (q.0, q.1, (i + 1) as f64 / 6.0)]) }
+                        for x in [c - 0.03, c + 0.03] { wall(s, "ar_postes_zinc", 2.0, true, &[(x, top - 0.02, 0.0), (x, z, 1.0)]) }
+                    }
+                }
+            }
+        }
+        return Ok(());
+    }
     match style {
         Style::Beams => {
             let slab = road - 0.55;
@@ -303,6 +390,7 @@ fn add_deck(s: &mut Sli, style: Style) -> anyhow::Result<()> {
             }
             face(s, "concrete", 4.0, &[(hi + b, bottom), (lo - b, bottom)]);
         }
+        Style::ArRail | Style::ArYellow | Style::ArJersey | Style::ArFence => {}
         Style::Trench | Style::Tunnel => {
             // a gutter each side, down to the foot of the wall
             face(s, "concrete", 4.0, &[(lo - b, hl), (lo, hl)]);
@@ -394,6 +482,7 @@ pub fn made(roots: &Roots, rel: &str, style: Option<Style>) -> anyhow::Result<St
     if let Some(x) = style {
         add_deck(&mut s, x)?;
         pictures(&tex_dir)?;
+        if x.argentine() { pictures_ar(&tex_dir)? }
     }
     let textures = Textures::of(roots, &from);
     for t in s.textures.iter().filter(|t| !t.name().to_lowercase().starts_with(PICTURE)) {
@@ -499,6 +588,7 @@ fn make(content: &Path, rel: &str, source: impl FnOnce() -> Source) -> anyhow::R
         let dir = path.parent().unwrap_or(content).join("texture");
         std::fs::create_dir_all(&dir)?;
         pictures(&dir)?;
+        if rel.contains("-ar_") { pictures_ar(&dir)? }
         let roots = Roots { omsi: content.to_path_buf(), content: content.to_path_buf() };
         crate::editable::save(&roots, rel, &source())?;
     }
@@ -554,6 +644,10 @@ impl Support {
         if self.style == Style::Box && w < 14.0 {
             return (vec![0.0], 0.8);
         }
+        if self.style.argentine() {
+            // (two near the ends of the beam, as over the tracks of Remedios de Escalada)
+            return (if w < 6.5 { vec![0.0] } else if w < 17.0 { vec![-w * 0.31, w * 0.31] } else { vec![-w * 0.36, -w * 0.12, w * 0.12, w * 0.36] }, 0.45);
+        }
         let r = if self.style == Style::Slab { 0.35 } else { 0.5 };
         let v = if w < 7.0 { vec![0.0] } else if w < 20.0 { vec![-w * 0.27, w * 0.27] } else { vec![-w * 0.34, 0.0, w * 0.34] };
         (v, r)
@@ -579,7 +673,7 @@ impl Support {
         } else {
             // the beam under the deck, and its columns
             let (cols, r) = self.columns();
-            let (cap, reach) = if self.style == Style::Slab { (0.5, half - 0.3) } else { (0.9, half - 0.5) };
+            let (cap, reach) = if self.style == Style::Slab { (0.5, half - 0.3) } else if self.style.argentine() { (1.1, half - 0.15) } else { (0.9, half - 0.5) };
             let walled = self.style == Style::Brick;
             if walled {
                 // (a wall of brick, a stone band under the deck)
@@ -600,7 +694,7 @@ impl Support {
                 }
             }
         }
-        let picture = if self.style == Style::Brick { "brick_wall" } else { "concrete" };
+        let picture = if self.style == Style::Brick { "brick_wall" } else if self.style.argentine() && self.end { "ar_placas" } else if self.style.argentine() { "ar_hormigon" } else { "concrete" };
         let material = Material { name: "Concrete".into(), color: [1.0; 4], texture: Some(format!("{PICTURE}{picture}.png")), specular: [0.02; 3], ..Default::default() };
         let stone = Material { name: "Stone".into(), texture: Some(format!("{PICTURE}concrete.png")), ..material.clone() };
         let mut parts = vec![Part::new("Body", m)];
@@ -629,6 +723,93 @@ fn pictures(dir: &Path) -> anyhow::Result<()> {
         })).collect();
         all.into_iter().try_for_each(|t| t.join().map_err(|_| anyhow::anyhow!("a picture could not be drawn"))?)
     })
+}
+
+fn pictures_ar(dir: &Path) -> anyhow::Result<()> {
+    std::thread::scope(|s| {
+        let all: Vec<_> = crate::surfaces::argentina::NAMES.iter().map(|name| s.spawn(move || {
+            let name = format!("{PICTURE}{name}.png");
+            crate::surfaces::renew(dir, &name, || crate::surfaces::picture(&name))
+        })).collect();
+        all.into_iter().try_for_each(|t| t.join().map_err(|_| anyhow::anyhow!("a picture could not be drawn"))?)
+    })
+}
+
+// ------------------------------------------------------------------ what stands beside a road
+
+/// What is laid along a road's edge, a spline of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// A galvanised guard rail on its posts.
+    Guard,
+    /// A New Jersey wall.
+    Jersey,
+    /// A wall of concrete panels that holds a ramp's earth.
+    Panels,
+    /// A white curved fence.
+    Fence,
+}
+
+impl Side {
+    pub const ALL: [Side; 4] = [Side::Guard, Side::Jersey, Side::Panels, Side::Fence];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::Guard => tr("Guard rail", "Guard rail"),
+            Side::Jersey => tr("New Jersey wall", "New Jersey wall"),
+            Side::Panels => tr("Wall of panels (ramps)", "Wall of panels (ramps)"),
+            Side::Fence => tr("Curved fence", "Curved fence"),
+        }
+    }
+
+    /// Its spline, written the first time. The road is on its left.
+    pub fn file(self, content: &Path) -> anyhow::Result<String> {
+        let (name, title) = match self { Side::Guard => ("om_ar_guardarrail", "Guardarrail"), Side::Jersey => ("om_ar_new_jersey", "Muro New Jersey"), Side::Panels => ("om_ar_muro_placas", "Muro de placas"), Side::Fence => ("om_ar_cerco", "Cerco curvo") };
+        let rel = format!("Splines\\openMapper\\{name}.sli");
+        let path = omsi_cfg::resolve_path(content, &rel);
+        if path.is_file() { return Ok(rel) }
+        let dir = path.parent().unwrap_or(content).join("texture");
+        std::fs::create_dir_all(&dir)?;
+        pictures_ar(&dir)?;
+        let mut s = Sli::from_bytes(format!("{title}, made by openMapper\r\n\r\n[friendlyname]\r\n{title}\r\n\r\n").as_bytes());
+        let mut strip = |tex: &str, clear: bool, per: f64, both: bool, pts: &[(f64, f64, f64)]| {
+            let name = format!("{PICTURE}{tex}.png");
+            let t = s.textures.iter().position(|t| t.name() == name).unwrap_or_else(|| {
+                let mut t = Texture::new(&name);
+                if clear { t.alpha = Some(1) }
+                s.textures.push(El::new(t));
+                s.textures.len() - 1
+            });
+            let pts: Vec<Pnt> = pts.iter().map(|p| Pnt { x: p.0, h: p.1, u: p.2, v: 1.0 / per }).collect();
+            if both { s.profiles.push(El::new(Profile { tex: t, pts: pts.iter().rev().copied().collect() })) }
+            s.profiles.push(El::new(Profile { tex: t, pts }));
+        };
+        match self {
+            Side::Guard => {
+                // the beam's two waves, towards the road; posts behind it
+                let w = [(0.0, 0.43), (-0.03, 0.45), (-0.083, 0.49), (-0.083, 0.535), (-0.01, 0.58), (-0.01, 0.61), (-0.083, 0.655), (-0.083, 0.70), (-0.03, 0.74), (0.0, 0.76)];
+                let p: Vec<(f64, f64, f64)> = w.iter().enumerate().map(|(i, q)| (q.0, q.1, i as f64 / 9.0)).collect();
+                strip("ar_guarda", false, 4.0, true, &p);
+                for x in [0.03, 0.13] { strip("ar_postes_guarda", true, 2.0, true, &[(x, -0.3, 0.0), (x, 0.72, 1.0)]) }
+                strip("ar_postes_guarda", true, 2.0, true, &[(0.0, 0.56, 0.5), (0.13, 0.56, 0.6)]);
+            }
+            Side::Jersey => {
+                strip("ar_jersey", false, 4.0, false, &[(0.0, -0.3, 0.0), (0.02, 0.08, 0.1), (0.18, 0.33, 0.42), (0.23, 0.84, 0.94), (0.4, 0.84, 1.0)]);
+                strip("ar_jersey", false, 4.0, false, &[(0.4, 0.84, 0.94), (0.45, -0.3, 0.0)]);
+            }
+            Side::Panels => {
+                // (the ramp on its left: seen from outside; it hangs far down, the ground hides the rest)
+                strip("ar_placas", false, 6.0, false, &[(0.3, 0.1, 0.0), (0.3, -11.9, 2.0)]);
+                strip("ar_hormigon", false, 4.0, false, &[(0.0, -0.1, 0.0), (0.0, 0.35, 0.11), (0.36, 0.35, 0.2), (0.36, 0.08, 0.27)]);
+            }
+            Side::Fence => {
+                let arc: Vec<(f64, f64, f64)> = (0..=6).map(|i| { let t = i as f64 / 6.0; (0.12 * (t * std::f64::consts::PI).sin() - 0.62 * t * t * t, 2.35 * t, t) }).collect();
+                strip("ar_cerco", true, 2.0, true, &arc);
+            }
+        }
+        crate::doc::safe::write_atomic(&path, &omsi_cfg::encode_text(&s.to_text().replace("\r\n", "\n").replace('\n', "\r\n")))?;
+        Ok(rel)
+    }
 }
 
 #[cfg(test)]

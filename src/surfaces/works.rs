@@ -34,7 +34,7 @@ fn rust_at(u: f32, v: f32, likely: f32, seed: u32) -> f32 {
 }
 
 /// Paint `base` on steel with rust coming through.
-fn painted(u: f32, v: f32, base: [f32; 3], likely: f32, seed: u32) -> [f32; 3] {
+pub(super) fn painted(u: f32, v: f32, base: [f32; 3], likely: f32, seed: u32) -> [f32; 3] {
     let peel = blots(u, v, 260, 260, seed + 1) - 0.5;
     let fade = cloud(u, v, 3, 5, seed + 2) - 0.5;
     let c = shade(base, 1.0 + fade * 0.34 + peel * 0.07);
@@ -216,7 +216,7 @@ pub fn vault() -> RgbaImage {
 }
 
 /// The light a round bar gives back across it (`t` -1..1): its shape.
-fn round_bar(t: f32) -> f32 {
+pub(super) fn round_bar(t: f32) -> f32 {
     let t = t.clamp(-1.0, 1.0);
     0.62 + 0.52 * (1.0 - (t + 0.35).abs()).max(0.0) - 0.18 * t.max(0.0)
 }

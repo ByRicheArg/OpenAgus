@@ -4,6 +4,22 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.24 - 2027-01-01
+
+### Nuevo: puentes argentinos
+Cuatro modelos nuevos, hechos mirando fotos de puentes de acá. Los elegís donde siempre, al dibujar una calle elevada o con «Puentes» en la vista de juego, y también se pueden poner en un puente que ya tenías.
+- **Baranda amarilla:** muro bajo de hormigón con caño amarillo arriba.
+- **Muro amarillo:** el muro pintado y gastado, con caño galvanizado.
+- **Autopista:** muros New Jersey, como los de la General Paz.
+- **Autopista con cerco:** lo mismo, con el cerco blanco curvo para pasar sobre vías.
+
+Todos llevan vigas de hormigón por abajo, columnas redondas con su travesaño y, en las puntas, muros de placas.
+
+### Nuevo: guardarraíles y muros al costado
+- Seleccionás una calle y, en «Guardarraíles y muros», elegís qué poner y de qué lado: izquierda, derecha o los dos. Sigue las curvas y las subidas.
+- Hay **guardarraíl** galvanizado, **muro New Jersey**, **muro de placas** para las rampas y **cerco curvo**.
+- Lo podés acercar o alejar del borde de la calle.
+
 ## 0.9.23 - 2027-01-01
 
 ### Nuevo: los Toshiba ya vienen con sonido

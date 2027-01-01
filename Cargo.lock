@@ -3006,7 +3006,7 @@ dependencies = [
 
 [[package]]
 name = "openmapper"
-version = "0.9.23"
+version = "0.9.24"
 dependencies = [
  "ab_glyph",
  "anyhow",

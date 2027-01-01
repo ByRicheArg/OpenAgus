@@ -28,7 +28,7 @@ pensadas para los mapas argentinos.
 
 - **Vista de juego**: calles y herramientas en un panel abajo, con tarjetas para elegir.
 - **Cruces**: se arman solos y se pueden mover y editar; rotondas, boulevards, ochavas y semáforos.
-- **Puentes, bajo niveles y túneles**: subís o bajás la calle mientras la dibujás.
+- **Puentes, bajo niveles y túneles**: subís o bajás la calle mientras la dibujás. Hay cuatro puentes argentinos, y guardarraíles y muros para el costado.
 - **Metrobus y paradas**: paradores, dársenas y refugios.
 - **Pasos a nivel**: barreras, luces y campana.
 - **Edificios de una zona**: con fotos reales de frentes, o con tu propia carpeta de objetos. También por manzana: las elegís con un clic y se llenan de edificios pegados, con balcones y la altura real donde se conoce.

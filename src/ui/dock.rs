@@ -1355,6 +1355,18 @@ impl Picture {
                     S::Beams => { line((0.0, 0.55), (1.0, 0.55), 10.0, CONCRETE); line((0.0, 0.41), (1.0, 0.41), 5.0, PAVING) }
                     S::Slab => { line((0.0, 0.51), (1.0, 0.51), 4.0, CONCRETE); line((0.0, 0.34), (1.0, 0.34), 1.6, STEEL); for i in 0..14 { let x = i as f32 / 13.0; line((x, 0.34), (x, 0.45), 1.0, STEEL) } }
                     S::Box => { poly(&[(0.0, 0.49), (1.0, 0.49), (1.0, 0.62), (0.0, 0.62)], CONCRETE); line((0.0, 0.41), (1.0, 0.41), 4.0, PAVING); line((0.0, 0.35), (1.0, 0.35), 1.4, STEEL) }
+                    S::ArRail | S::ArYellow | S::ArJersey | S::ArFence => {
+                        let yellow = Color32::from_rgb(226, 176, 40);
+                        line((0.0, 0.53), (1.0, 0.53), 4.0, CONCRETE);
+                        line((0.0, 0.585), (1.0, 0.585), 3.0, Color32::from_rgb(128, 126, 116));
+                        line((0.0, 0.41), (1.0, 0.41), 5.0, if style == S::ArYellow { yellow } else { Color32::from_rgb(146, 142, 110) });
+                        match style {
+                            S::ArRail => { line((0.0, 0.33), (1.0, 0.33), 2.4, yellow); for i in 0..9 { let x = i as f32 / 8.0; line((x, 0.33), (x, 0.4), 1.8, yellow) } }
+                            S::ArYellow => { line((0.0, 0.34), (1.0, 0.34), 1.6, STEEL); for i in 0..7 { let x = i as f32 / 6.0; line((x, 0.34), (x, 0.4), 1.2, STEEL) } }
+                            S::ArFence => { for i in 0..6 { let y = 0.16 + i as f32 * 0.04; line((0.0, y), (1.0, y), 0.8, Color32::WHITE) } for i in 0..9 { let x = i as f32 / 8.0; line((x, 0.14), (x, 0.39), 1.6, Color32::WHITE) } }
+                            _ => {}
+                        }
+                    }
                     S::Steel => { line((0.0, 0.46), (1.0, 0.46), 19.0, steel); for i in 0..11 { let x = i as f32 / 10.0; line((x, 0.36), (x, 0.56), 1.4, Color32::from_rgb(58, 74, 70)) } }
                     S::Truss => { for y in [0.14, 0.5] { line((0.0, y), (1.0, y), 4.0, steel) } for i in 0..6 { let (a, b) = (i as f32 / 6.0, (i as f32 + 0.5) / 6.0); line((a, 0.5), (b, 0.14), 2.4, steel); line((b, 0.14), ((i + 1) as f32 / 6.0, 0.5), 2.4, steel) } }
                     _ => { line((0.0, 0.42), (1.0, 0.42), 9.0, brick); line((0.0, 0.36), (1.0, 0.36), 2.4, PAVING); line((0.0, 0.54), (1.0, 0.54), 9.0, brick) }

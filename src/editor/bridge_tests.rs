@@ -709,3 +709,65 @@ fn a_tunnels_mouth_is_open() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// Argentina's bridges, and what is laid beside a road, to look at (`LOOK_OUT=dir`).
+#[test]
+fn argentine_bridges_to_look_at() {
+    let Ok(out) = std::env::var("LOOK_OUT") else { return };
+    for (name, style) in [("baranda", Style::ArRail), ("amarillo", Style::ArYellow), ("autopista", Style::ArJersey), ("cerco", Style::ArFence)] {
+        let (mut ed, mut a, d) = over_a_street(&format!("ar{name}"), style);
+        ed.set_tool(Tool::Select);
+        ed.select(None);
+        for (n, at, far, yaw, pitch) in [("arriba", DVec3::new(300.0, 150.0, 7.0), 30.0, 48.0, 18.0), ("encima", DVec3::new(290.0, 148.5, 8.7), 7.0, 84.0, 5.0), ("abajo", DVec3::new(292.0, 150.0, 5.0), 24.0, 24.0, -8.0), ("costado", DVec3::new(262.0, 150.0, 4.0), 30.0, 340.0, 4.0), ("debajo", DVec3::new(318.0, 150.0, 4.2), 20.0, 82.0, -9.0), ("rampa", DVec3::new(210.0, 146.0, 2.5), 20.0, 40.0, 8.0)] {
+            super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/puente-{name}-{n}.png"), at, far, yaw, pitch, 12.0);
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// A guard rail is laid on both sides of a road, each facing it, in one step; every kind of it
+/// is read by the game with all its pictures.
+#[test]
+fn a_guard_rail_runs_along_a_road() {
+    use crate::bridge::Side;
+    let (mut ed, mut a, d) = crate::editor::rehearse_tests::troubled("guardrail");
+    let content = d.join("content");
+    for s in Side::ALL {
+        let p = omsi_cfg::resolve_path(&content, &s.file(&content).unwrap());
+        let x = omsi_scenery::Spline::load(&p).unwrap();
+        assert!(x.paths.is_empty() && !x.profiles.is_empty());
+        for t in &x.textures { assert!(p.parent().unwrap().join("texture").join(&t.file).is_file(), "{}", t.file) }
+    }
+    let doc = ed.doc.as_ref().unwrap();
+    let (k, s) = doc.tiles.iter().flat_map(|(k, t)| t.tile.splines.iter().map(move |s| (*k, s.clone()))).max_by(|a, b| a.1.length.total_cmp(&b.1.length)).unwrap();
+    let all = |ed: &Editor| ed.doc.as_ref().unwrap().tiles.values().map(|t| t.tile.splines.len()).sum::<usize>();
+    let (was, steps) = (all(&ed), ed.history.undo_len());
+    ed.set_selection(vec![Sel::Spline(k, s.id)]);
+    let half = a.spline(&s.file).unwrap().half_width as f64;
+    let f = Side::Guard.file(&content).unwrap();
+    assert_eq!(ed.side_along(&f, half, 0.3, (true, true)), 2);
+    assert_eq!((all(&ed), ed.history.undo_len()), (was + 2, steps + 1));
+    let mut seen = [0, 0];
+    for (k, x) in ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.splines.iter().filter(|x| x.file == f).map(move |x| (*k, x))) {
+        let (c, r) = (omsi_geometry::SplineCurve::from_map(x, tile_origin(k)), omsi_geometry::SplineCurve::from_map(&s, tile_origin(k)));
+        let (p, h) = (r.point_at(s.length * 0.5), r.heading_at(s.length * 0.5));
+        let q = c.point_at(x.length * 0.5);
+        let side = (q - p).truncate().dot(roads::right(h));
+        assert!((side.abs() - half - 0.3).abs() < 0.05 && x.mirror == (side < 0.0), "{side} {}", x.mirror);
+        seen[(side > 0.0) as usize] += 1;
+    }
+    assert_eq!(seen, [1, 1]);
+    if let Ok(out) = std::env::var("LOOK_OUT") {
+        let f = Side::Jersey.file(&content).unwrap();
+        ed.side_along(&f, half, -3.0, (false, true));
+        for _ in 0..40 { ed.tick(&mut a, 0.0, false); a.poll(); }
+        ed.select(None);
+        let c = omsi_geometry::SplineCurve::from_map(&s, tile_origin(k));
+        let p = c.point_at(s.length * 0.45);
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/guardarrail.png"), p + DVec3::Z * 0.8, 9.0, c.heading_at(0.0) + 14.0, 9.0, 12.0);
+        super::look_tests::look(&mut ed, &mut a, &d, &format!("{out}/guardarrail-cerca.png"), p + (roads::right(c.heading_at(0.0)) * -(half + 0.3)).extend(0.5), 3.6, c.heading_at(0.0) - 50.0, 12.0, 12.0);
+    }
+    ed.undo();
+    assert_eq!(all(&ed), if std::env::var_os("LOOK_OUT").is_some() { was + 2 } else { was });
+    let _ = std::fs::remove_dir_all(d);
+}

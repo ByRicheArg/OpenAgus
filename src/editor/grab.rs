@@ -696,6 +696,38 @@ impl Editor {
         }
     }
 
+    /// Something laid along the selected roads' edge: `half` from their line and `gap` past it, on
+    /// the left, on the right or on both sides; one undo step. How many pieces.
+    pub fn side_along(&mut self, file: &str, half: f64, gap: f64, sides: (bool, bool)) -> usize {
+        let was = self.selection();
+        let mark = self.history.mark();
+        let (mut n, mut all) = (0, was.clone());
+        for left in [(sides.0, true), (sides.1, false)].into_iter().filter(|x| x.0).map(|x| x.1) {
+            self.set_selection(was.clone());
+            self.parallel_copy(if left { -(half + gap) } else { half + gap });
+            let made = self.selection();
+            if made == was { continue }
+            let Some(doc) = self.doc.as_mut() else { break };
+            self.history.begin(tr("Beside the road", "Beside the road"));
+            for s in &made {
+                let Sel::Spline(k, id) = s else { continue };
+                self.history.touch_tile(doc, *k);
+                let Some(t) = doc.tiles.get_mut(k) else { continue };
+                if let Some(x) = t.tile.splines.iter_mut().find(|x| x.id == *id) {
+                    (x.file, x.mirror, x.terrain_align) = (file.to_string(), left, None);
+                    x.rules.clear();
+                    n += 1;
+                }
+                t.touch_content();
+            }
+            self.history.commit();
+            all.extend(made);
+        }
+        self.history.merge_since(mark, tr("Beside the road", "Beside the road"));
+        self.set_selection(was);
+        n
+    }
+
     /// A spline of type `wire` laid on each selected one (a track's overhead wire: its height
     /// is in the wire's own profile), the pieces linked as the track's are; one undo step.
     /// How many.

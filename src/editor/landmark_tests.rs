@@ -113,7 +113,7 @@ fn map_at(tag: &str, at: (f64, f64)) -> (Editor, Assets, std::path::PathBuf, cra
 #[test]
 fn the_far_places_go_where_they_are() {
     use crate::landmarks::{self, PIECES};
-    for i in [9usize, 10, 12, 13, 15, 16, 17, 18, 24] {
+    for i in [9usize, 10, 12, 13, 15, 16, 17, 18, 24, 25, 26] {
         let p = &PIECES[i];
         let (mut ed, mut a, d, geo) = map_at(&format!("far{i}"), p.at);
         for t in ed.doc.as_mut().unwrap().tiles.values_mut() {

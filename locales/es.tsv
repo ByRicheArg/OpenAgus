@@ -7345,7 +7345,7 @@ The first bus of the list, placed with a click like any other object	El primer c
 Buses put:	Colectivos puestos:
 Streets and buildings	Calles y edificios
 Buildings and signs	Edificios y carteles
-Buses that go by	Colectivos que pasan
+Buses that go by	Colectivos y trenes que pasan
 Try it	Probar
 Click on a junction. Several run together into one join their lanes by themselves	Haz clic en un cruce. Los que están unidos en uno solo juntan sus carriles por su cuenta
 Arrows of the route	Flechas del recorrido
@@ -7427,3 +7427,40 @@ Finding the turns of the lines…	Buscando los giros de las líneas…
 Looking for the buses installed…	Buscando los colectivos instalados…
 Finding their way along the streets…	Buscando su camino por las calles…
 Putting their stops:	Poniendo sus paradas:
+Trains of the AI	Trenes de la IA
+Trains of the AI…	Trenes de la IA…
+They run along a track of the map by themselves, each at its time, in the game and in Try the AI.	Andan solos por una vía del mapa, cada uno a su hora, en el juego y en Probar la IA.
+1. Which train	1. Qué tren
+2. Along which track	2. Por qué vía
+Finding the tracks of the map…	Buscando las vías del mapa…
+The map has no track yet. Draw one with these:	El mapa todavía no tiene vías. Dibuja una con estas:
+Click another one on the map to change it	Haz clic en otra sobre el mapa para cambiarla
+They come back on the track beside it	Vuelven por la vía de al lado
+It comes back on the same track	Vuelve por la misma vía
+Mark the stations	Marcar las estaciones
+Click on the track where the middle of the train stops	Haz clic en la vía donde queda el medio del tren al parar
+Draw a track	Dibujar una vía
+With sleepers, ballast and the third rail, as those of these trains. It is drawn like a street.	Con durmientes, piedra y tercer riel, como las de estos trenes. Se dibuja igual que una calle.
+double track	vía doble
+single track	vía simple
+Look for the tracks again	Buscar las vías otra vez
+3. How often	3. Cada cuánto
+A train every	Un tren cada
+First and last	Primero y último
+Putting the trains on the track…	Poniendo los trenes en la vía…
+Put the trains	Poner los trenes
+It could not be done	No se pudo hacer
+trains	trenes
+trips a day	viajes por día
+Take away	Quitar
+The track is not joined all along: see where it is cut with Check the map	La vía no está unida en todo el recorrido: mira dónde se corta con Revisar el mapa
+Track chosen:	Vía elegida:
+Clear the stations	Borrar las estaciones
+They have sounds	Tienen sonido
+Take the sounds away	Quitar los sonidos
+Give them sounds…	Ponerles sonidos…
+Choose the folder Sound of a train of Open Rails or MSTS you have. They stay on this computer only, they are not in the program	Elige la carpeta Sound de un tren de Open Rails o MSTS que tengas. Quedan solo en esta computadora, no vienen con el programa
+The folder with the sounds of a train	La carpeta con los sonidos de un tren
+Sounds taken:	Sonidos puestos:
+They are heard in the game.	Se oyen en el juego.
+There is no train's sound there: choose the folder Sound of a train of Open Rails or MSTS, with its .sms and .wav files	Ahí no hay sonidos de un tren: elige la carpeta Sound de un tren de Open Rails o MSTS, con sus archivos .sms y .wav

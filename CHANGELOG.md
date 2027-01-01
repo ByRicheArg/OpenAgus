@@ -4,6 +4,11 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.22 - 2027-01-01
+
+- Trains of the AI: the Toshiba EMUs of the Sarmiento and Urquiza lines, in four liveries, with their tracks (sleepers, ballast, third rail). A track of the map is followed from end to end; the trains get a line, a trip each way, stops the game does not show and a `.zug` group of their own, and are seen in "Try the AI". The sounds of a train of Open Rails or MSTS the user has can be given to them (its `.sms` is read); none comes with the program.
+- The terminals of line 1 and of EDO in Morón.
+
 ## 0.9.21 - 2027-01-01
 
 - Fixed: the window stood still while the newer tools worked. On a map of 282 tiles "Try the AI" took 16 s to start (and again whenever the camera went far or a street changed), looking at the lines as the game does 100 s, the AI's buses 24 s. They work beside the window now, with their progress shown, and take 1 to 9 s.

@@ -44,6 +44,8 @@ pub(crate) fn long_label(ui: &mut egui::Ui, text: &str, style: egui::TextStyle, 
 pub enum Action {
     /// Arrows and signs along the lines' ways.
     RouteArrows,
+    /// Trains that run by themselves.
+    Trains,
     /// Buses standing in a garage.
     Parked,
     /// The complete tutorial.

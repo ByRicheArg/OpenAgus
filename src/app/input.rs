@@ -7,7 +7,7 @@ impl App {
 
     pub(super) fn key(&mut self, code: Option<KeyCode>, logical: &Key, pressed: bool, el: &ActiveEventLoop) {
         let map = Keymap::of(&self.prefs.keys, Preset::of(&self.prefs.keys_set, self.prefs.omsi_controls));
-        if pressed && code == Some(KeyCode::Escape) && (self.cj.cancel_node() || self.zone.cancel() || self.streets.cancel() || self.blocks.cancel() || self.erase.cancel() || self.parked.cancel() || self.crossings.cancel(&mut self.ed) || self.ai.cancel()) {
+        if pressed && code == Some(KeyCode::Escape) && (self.cj.cancel_node() || self.zone.cancel() || self.streets.cancel() || self.blocks.cancel() || self.erase.cancel() || self.parked.cancel() || self.trains.cancel() || self.crossings.cancel(&mut self.ed) || self.ai.cancel()) {
             return;
         }
         if let Some(code) = code {
@@ -427,6 +427,10 @@ impl App {
 
     /// The left button on the map while a zone, streets or blocks window is open: whether it takes it.
     pub(super) fn zone_press(&mut self) -> bool {
+        if self.trains.open {
+            let at = self.zone_point();
+            if self.trains.press(at) { return true }
+        }
         if !self.zone.open && !self.streets.open && !self.blocks.open && !self.erase.open && !self.parked.open {
             return false;
         }

@@ -1561,6 +1561,7 @@ impl App {
             Action::MoveStreets => { let on = !self.ed.mover.on; self.ed.set_mover(on); }
             Action::LayJunctions(at) => self.crossings.choose(at),
             Action::RouteArrows => self.route_arrows.toggle(),
+            Action::Trains => self.trains.toggle(),
             Action::Parked => {
                 self.parked.toggle();
                 if self.parked.open {

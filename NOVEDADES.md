@@ -4,6 +4,25 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.22 - 2027-01-01
+
+### Nuevo: trenes de la IA
+Los **Toshiba del Sarmiento y del Urquiza** andan solos por las vías de tu mapa, cada uno a su hora, como los colectivos de la IA. Está en «Transporte público > Trenes de la IA».
+- **Cuatro pinturas:** Sarmiento en TBA y en Ferrocarriles Argentinos, Urquiza en Ferrocarriles Argentinos y en amarillo. Elegís cuántos coches lleva.
+- **Por qué vía:** el editor busca las vías del mapa y te las marca. En una vía doble van por la izquierda y vuelven por la de al lado; en una simple, el mismo tren va y vuelve.
+- **Estaciones:** las marcás con un clic sobre la vía y el tren para ahí.
+- **Cada cuánto:** la frecuencia, el primero, el último y la velocidad.
+- **Vías nuevas** para dibujar como una calle, con durmientes, piedra y tercer riel: trocha ancha para el Sarmiento y media para el Urquiza, simple o doble.
+- Se los ve andar en «Probar la IA».
+- **Ponerles sonidos:** si tenés un tren de Open Rails o MSTS, elegís su carpeta Sound y los Toshiba suenan en el juego con eso: motor, rodadura, puertas y bocina. Los audios quedan solo en tu computadora; el programa no trae ninguno.
+
+El modelo es liviano, para verlo pasar: no se maneja. En los pasos a nivel no hay barreras, así que los autos no lo esperan.
+
+### Nuevo: las terminales de la línea 1 y de EDO en Morón
+- Hechas mirando las vistas 3D de Google Earth, con sus galpones, oficinas, portones y playones.
+- Van vacías: los colectivos los ponés vos con «Colectivos estacionados».
+- Están en la pestaña «Argentina» de los objetos.
+
 ## 0.9.21 - 2027-01-01
 
 ### Arreglado: el editor se tildaba

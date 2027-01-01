@@ -531,6 +531,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Bus, tr("Buses of the AI…", "Buses of the AI…"), "", true) {
                     actions.push(Action::Ambience);
                 }
+                if menu_item(ui, Icon::Tram, tr("Trains of the AI…", "Trains of the AI…"), "", true) {
+                    actions.push(Action::Trains);
+                }
                 if menu_item(ui, Icon::Bus, tr("Parked buses…", "Parked buses…"), "", true) {
                     actions.push(Action::Parked);
                 }

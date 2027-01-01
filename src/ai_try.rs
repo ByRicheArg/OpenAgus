@@ -37,6 +37,8 @@ struct BusPlan {
     stops: Vec<(usize, f32, i64)>,
     /// The buses its depots have: file and paint, a tab between them.
     files: Vec<String>,
+    /// On a track: trains run it.
+    rail: bool,
     /// Until the next one starts (s).
     wait: f32,
 }
@@ -50,6 +52,8 @@ struct Walker {
 
 /// A vehicle's file and what the game reads of it.
 type Loaded = Vec<(String, Arc<VehicleType>, f32, Option<String>)>;
+/// A train's cars: file, type, whether it is turned round.
+type Cars = Vec<(String, Arc<VehicleType>, bool)>;
 
 pub struct AiTry {
     pub sim: TrafficSim,
@@ -60,10 +64,12 @@ pub struct AiTry {
     pub people: bool,
     /// The vehicle the camera goes with.
     pub follow: Option<u64>,
-    loading: Option<Receiver<Loaded>>,
+    loading: Option<Receiver<(Loaded, Vec<(String, Cars)>)>>,
     /// The cars that drive about (file, type, weight), and the buses' types.
     cars: Vec<(String, Arc<VehicleType>, f32)>,
     fleet: Vec<(String, Arc<VehicleType>, String)>,
+    /// The trains, by their `.zug`.
+    trains: Vec<(String, Cars)>,
     /// Each vehicle's file, to draw it.
     files: HashMap<u64, String>,
     /// The line of each bus.
@@ -270,13 +276,14 @@ fn plans(doc: &Document, net: &Network, roots: &Roots) -> Vec<BusPlan> {
         }
         let route: Vec<usize> = all[best.0..best.1].iter().flatten().copied().collect();
         let stops: Vec<(usize, f32, i64)> = r.stops.iter().zip(&t.stations).filter(|((i, _), _)| (best.0..best.1).contains(i)).map(|((i, on), id)| (i - best.0, on.along as f32, *id)).collect();
-        if route.len() < 2 {
+        let rail = r.lanes.first().is_some_and(|l| own.lanes[*l].rail);
+        if route.len() < if rail { 1 } else { 2 } {
             continue;
         }
         let line = doc.timetable.lines.iter().find(|l| l.tours.iter().any(|x| x.trips.iter().any(|y| y.trip.eq_ignore_ascii_case(&t.name))));
         let groups: HashSet<String> = line.into_iter().flat_map(|l| l.tours.iter().map(|x| x.ai_group.trim().to_lowercase())).collect();
         let files = doc.traffic.groups.iter().filter(|g| groups.contains(&g.name.trim().to_lowercase())).flat_map(|g| g.typgroups.iter().map(|x| format!("{}\t{}", x.file, x.entries.first().map_or("", |e| e.paint.trim()))).chain(g.vehicles.iter().map(|v| v.file.clone()))).collect();
-        out.push(BusPlan { line: line.map(|l| l.name.clone()).unwrap_or_else(|| t.line.clone()), route, stops, files, wait: 0.0 });
+        out.push(BusPlan { line: line.map(|l| l.name.clone()).unwrap_or_else(|| t.line.clone()), route, stops, files, rail, wait: 0.0 });
     }
     out
 }
@@ -319,7 +326,21 @@ impl AiTry {
         let asked = want.len();
         std::thread::spawn(move || {
             let mut out: Loaded = Vec::new();
+            let mut trains: Vec<(String, Cars)> = Vec::new();
             for (key, w, bus) in want {
+                if key.to_lowercase().ends_with(".zug") {
+                    let mut known: HashMap<String, Arc<VehicleType>> = HashMap::new();
+                    let cars: Cars = crate::trains::cars_of(&folders, &key).into_iter().filter_map(|(f, turned)| {
+                        let t = match known.get(&f) {
+                            Some(t) => t.clone(),
+                            None => Arc::new(folders.iter().map(|r| omsi_cfg::resolve_path(r, &f)).find(|p| omsi_cfg::vfs::exists(p)).and_then(|p| VehicleType::load_ai(&omsi, &p).ok())?),
+                        };
+                        known.insert(f.clone(), t.clone());
+                        Some((f, t, turned))
+                    }).collect();
+                    if !cars.is_empty() { trains.push((key, cars)) }
+                    continue;
+                }
                 let (f, paint) = key.split_once('\t').map_or((key.clone(), ""), |(f, p)| (f.to_string(), p));
                 let Some(p) = folders.iter().map(|r| omsi_cfg::resolve_path(r, &f)).find(|p| omsi_cfg::vfs::exists(p)) else { continue };
                 // (a bus made to be driven is drawn by its light copy)
@@ -342,13 +363,13 @@ impl AiTry {
             }
             #[cfg(test)]
             tests_own(&content, &omsi, &lines, &mut out);
-            let _ = tx.send(out);
+            let _ = tx.send((out, trains));
         });
-        Ok(AiTry { sim, speed: 1.0, paused: false, want: 60, buses: true, people: true, follow: None, loading: Some(rx), cars: Vec::new(), fleet: Vec::new(), files: HashMap::new(), lines: HashMap::new(), plans, walkers: Vec::new(), walks, started: false, rng: 0x2545_F491_4F6C_DD1D, centre: at, missing: asked, lanes: n })
+        Ok(AiTry { sim, speed: 1.0, paused: false, want: 60, buses: true, people: true, follow: None, loading: Some(rx), cars: Vec::new(), fleet: Vec::new(), trains: Vec::new(), files: HashMap::new(), lines: HashMap::new(), plans, walkers: Vec::new(), walks, started: false, rng: 0x2545_F491_4F6C_DD1D, centre: at, missing: asked, lanes: n })
     }
 
     pub fn has_buses(&self) -> bool {
-        !self.fleet.is_empty()
+        !self.fleet.is_empty() || !self.trains.is_empty()
     }
 
     /// The vehicles are still being read.
@@ -360,8 +381,9 @@ impl AiTry {
     pub fn ready(&mut self) -> bool {
         let Some(rx) = &self.loading else { return true };
         match rx.try_recv() {
-            Ok(got) => {
-                self.missing = self.missing.saturating_sub(got.len());
+            Ok((got, trains)) => {
+                self.missing = self.missing.saturating_sub(got.len() + trains.len());
+                self.trains = trains;
                 for (f, t, w, bus) in got {
                     if let Some(key) = bus { self.fleet.push((f, t, key)) } else { self.cars.push((f, t, w)) }
                 }
@@ -389,7 +411,7 @@ impl AiTry {
                 self.bus(i, k, Some((s, file)))
             } else {
                 let Some((f, t, _)) = self.cars.iter().find(|x| x.0 == *file).cloned() else { continue };
-                self.put(f, t, lane, s, None)
+                self.put(f, t, lane, s, None, &[])
             };
             if old.follow == Some(c.id) { self.follow = id }
         }
@@ -449,15 +471,17 @@ impl AiTry {
         self.started = true;
     }
 
-    fn put(&mut self, file: String, ty: Arc<VehicleType>, lane: usize, s: f32, bus: Option<BusSetup>) -> Option<u64> {
+    fn put(&mut self, file: String, ty: Arc<VehicleType>, lane: usize, s: f32, bus: Option<BusSetup>, behind: &[(String, Arc<VehicleType>, bool)]) -> Option<u64> {
         let (p, h) = self.sim.net.lanes[lane].at(s);
         if !self.sim.spawn_gap(p) || !self.sim.spawn_clear(&ty, p, h as f64) {
             return None;
         }
         let seed = self.rand();
         let scheme = if ty.paint_schemes.is_empty() { None } else { self.sim.ai_scheme(&ty, seed >> 8) };
-        let vehicle = VehicleInstance::new(ty.clone(), VehicleHost::new(SimClock::default()));
-        let id = self.sim.place_car(vehicle, LaneKind::Street, lane, s, ty, seed, scheme, None, None, bus);
+        let mut vehicle = VehicleInstance::new(ty.clone(), VehicleHost::new(SimClock::default()));
+        for (_, t, turned) in behind { vehicle.attach_trailer_ex(t.clone(), *turned) }
+        let kind = self.sim.net.lanes[lane].kind;
+        let id = self.sim.place_car(vehicle, kind, lane, s, ty, seed, scheme, None, None, bus);
         self.files.insert(id, file);
         Some(id)
     }
@@ -486,7 +510,7 @@ impl AiTry {
                 if self.started && (self.sim.net.lanes[lane].at(s).0 - self.centre).truncate().length() < OUT_OF_SIGHT { continue }
                 let mut y = self.unit() as f32 * weight;
                 let Some((f, t, _)) = self.cars.iter().find(|c| { y -= c.2.max(0.01); y <= 0.0 }).cloned() else { continue };
-                if self.put(f, t, lane, s, None).is_some() { lack -= 1 }
+                if self.put(f, t, lane, s, None, &[]).is_some() { lack -= 1 }
             }
         }
         // the lines' buses: some along the way at the start, then one after another
@@ -495,7 +519,7 @@ impl AiTry {
             for id in gone { self.sim.take_off_id(id, Removal::Finished); }
             return;
         }
-        if self.fleet.is_empty() {
+        if !self.has_buses() {
             return;
         }
         for i in 0..self.plans.len() {
@@ -511,9 +535,18 @@ impl AiTry {
                 }
             }
             for k in starts {
+                // (one train at a time: another is not to come up on it from behind)
+                if self.plans[i].rail && (k > 0 || self.train_on(i)) { continue }
                 if self.bus(i, k, None).is_none() && k == 0 { self.plans[i].wait = 5.0 }
             }
         }
+    }
+
+    /// Whether there is a train on plan `i`'s track, whichever way it goes.
+    fn train_on(&self, i: usize) -> bool {
+        let key = |l: usize| self.sim.net.lanes.get(l).and_then(|l| l.key);
+        let own: Vec<LaneKey> = self.plans[i].route.iter().filter_map(|l| key(*l)).collect();
+        self.sim.cars.iter().filter(|c| c.is_bus()).filter_map(|c| key(c.state.lane)).any(|k| own.iter().any(|o| (o.tile, o.id, o.path) == (k.tile, k.id, k.path)))
     }
 
     /// A bus of plan `i` put on its way from the way's lane `k` on, at its first stop or (`there`)
@@ -528,12 +561,22 @@ impl AiTry {
         let day = self.sim.day_time;
         let stops: Vec<bus_service::Stop> = p.stops.iter().filter(|s| s.0 > k || s.0 == k && s.1 > from).map(|s| bus_service::Stop { ri: s.0 - k, s: s.1, bay: 0.0, depart: day - 600.0, id: s.2, side: 0.0 }).collect();
         let named = stops.iter().map(|s| (s.id, String::new(), s.depart as f32, s.depart as f32)).collect();
+        // (a train: its `.zug` is its file)
+        if p.rail {
+            let (zug, cars) = self.trains.iter().filter(|t| p.files.iter().any(|f| f.eq_ignore_ascii_case(&t.0))).nth(0)?.clone();
+            let lane = *route.first()?;
+            let s = there.map(|t| t.0).or(first).unwrap_or(1.0).min(self.sim.net.lanes[lane].length() - 0.5).max(0.1);
+            let setup = BusSetup { route, stops, number: None, hof: None, timetable: bus_service::AiTimetable { line: line.clone(), terminus: String::new(), stops: named } };
+            let id = self.put(zug, cars[0].1.clone(), lane, s, Some(setup), &cars[1..])?;
+            self.lines.insert(id, line);
+            return Some(id);
+        }
         let of = if fit.is_empty() { &self.fleet } else { &fit };
         let (f, t, _) = there.and_then(|t| of.iter().find(|x| x.0 == t.1)).or(of.get(pick % of.len().max(1)))?.clone();
         let lane = *route.first()?;
         let s = there.map(|t| t.0).or(first).unwrap_or(1.0).min(self.sim.net.lanes[lane].length() - 0.5).max(0.1);
         let setup = BusSetup { route, stops, number: None, hof: None, timetable: bus_service::AiTimetable { line: line.clone(), terminus: String::new(), stops: named } };
-        let id = self.put(f, t, lane, s, Some(setup))?;
+        let id = self.put(f, t, lane, s, Some(setup), &[])?;
         self.lines.insert(id, line);
         Some(id)
     }
@@ -585,6 +628,15 @@ impl AiTry {
         for c in &self.sim.cars {
             let v = &c.vehicle;
             if let Some(f) = self.files.get(&c.id) {
+                // (a train: each of its cars)
+                if let Some((_, cars)) = self.trains.iter().find(|t| t.0 == *f) {
+                    out.push((c.id, cars[0].0.clone(), v.position, [v.body_heading(), -v.pitch as f64, -v.bank as f64]));
+                    for (t, (f, _, _)) in v.trailers.iter().zip(&cars[1..]) {
+                        let up = t.world_transform().transform_vector3(glam::Vec3::Y).normalize_or_zero().z as f64;
+                        out.push((c.id, f.clone(), t.position, [t.body_heading(), -up.asin().to_degrees(), 0.0]));
+                    }
+                    continue;
+                }
                 out.push((c.id, f.clone(), v.position, [v.heading, -v.pitch as f64, -v.bank as f64]));
             }
         }

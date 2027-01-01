@@ -402,6 +402,7 @@ impl App {
             self.streets.paint(&ctx, &self.ed, &self.cam, self.view);
             self.erase.paint(&ctx, &self.ed, &self.cam, self.view);
             self.parked.paint(&ctx, &self.ed, &self.cam, self.view);
+            self.trains.paint(&ctx, &self.ed, &self.cam, self.view);
             self.crossings.paint(&ctx, &self.ed, &self.cam, self.view);
             self.facade.paint(&ctx, &self.ed, &self.cam, self.view);
             self.trace.paint(&ctx, &self.ed, self.geo.georef(), &self.cam, self.view);
@@ -482,6 +483,10 @@ impl App {
                 self.ai.window(&ctx, &mut self.ed, self.view, &mut save);
                 if save { actions.push(Action::Save) }
                 self.ai.tick(&ctx, &self.ed, dt as f32, &mut self.cam);
+                self.trains.window(&ctx, &mut self.ed, self.roots.as_ref());
+                if let Some(r) = self.roots.as_ref() {
+                    for f in std::mem::take(&mut self.trains.news) { self.lib.add_file(&r.content, &omsi_cfg::resolve_path(&r.content, &f), crate::library::Kind::Spline); }
+                }
                 self.erase.window(&ctx, &self.ed);
                 self.parked.window(&ctx, self.roots.as_ref());
                 self.parked.tick(&mut self.ed, self.assets.as_mut());

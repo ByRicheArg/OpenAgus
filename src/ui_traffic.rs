@@ -56,12 +56,13 @@ fn hint(ui: &mut egui::Ui, text: &str) {
 /// A picker of catalogue items with a search field; the item chosen.
 fn pick<'a>(ui: &mut egui::Ui, id: &str, label: &str, items: &'a [Item], filter: &mut String) -> Option<&'a Item> {
     let mut out = None;
-    egui::ComboBox::from_id_salt(id).selected_text(label).width(220.0).height(360.0).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(id).selected_text(label).width(220.0).height(360.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
         ui.add(egui::TextEdit::singleline(filter).hint_text(tr("Search", "Поиск")).desired_width(260.0));
         let f = filter.to_lowercase();
         for it in items.iter().filter(|i| f.is_empty() || i.name.to_lowercase().contains(&f) || i.rel.to_lowercase().contains(&f)).take(400) {
             if ui.selectable_label(false, &it.name).on_hover_text(&it.rel).clicked() {
                 out = Some(it);
+                ui.close();
             }
         }
     });

@@ -2195,13 +2195,14 @@ pub fn end_junction_section(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, a
         let cur = ed.junction_piece.clone().filter(|p| pieces.iter().any(|a| a.rel.eq_ignore_ascii_case(p))).or_else(|| preferred.filter(|p| pieces.iter().any(|a| a.rel.eq_ignore_ascii_case(p)))).or_else(|| pieces.first().map(|a| a.rel.clone()));
         let mut pick = cur.clone();
         let name = cur.as_deref().and_then(|c| lib.find(c)).map(|a| a.name.clone()).unwrap_or_default();
-        egui::ComboBox::from_id_salt("junction piece").selected_text(name).width(ui.available_width() - 8.0).height(300.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("junction piece").selected_text(name).width(ui.available_width() - 8.0).height(300.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
             ui.add(egui::TextEdit::singleline(&mut ed.junction_search).hint_text(tr("Search", "Поиск")));
             let q = ed.junction_search.to_lowercase();
             for a in pieces.iter().filter(|a| q.is_empty() || a.haystack.contains(&q)).take(200) {
                 let on = cur.as_deref().map(|c| c.eq_ignore_ascii_case(&a.rel)).unwrap_or(false);
                 if ui.selectable_label(on, format!("{}  ·  {}", a.name, a.dir)).clicked() {
                     pick = Some(a.rel.clone());
+                    ui.close();
                 }
             }
         });

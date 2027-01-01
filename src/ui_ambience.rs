@@ -57,23 +57,55 @@ pub struct AmbienceUi {
     error: Option<String>,
 }
 
-/// The same without waiting: None while they are being looked for, on a thread of its own (an
-/// installation has thousands of files among its vehicles).
-pub fn fleet_soon(roots: &Roots) -> Option<Vec<Item>> {
-    type Found = Option<std::sync::Arc<Vec<Item>>>;
-    static KNOWN: std::sync::Mutex<BTreeMap<std::path::PathBuf, Found>> = std::sync::Mutex::new(BTreeMap::new());
+/// The buses installed as far as they are known, and whether all of them have been read.
+#[derive(Default, Clone)]
+struct Found { list: std::sync::Arc<Vec<Item>>, all: bool, going: bool }
+
+static KNOWN: std::sync::Mutex<BTreeMap<std::path::PathBuf, Found>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// The list without waiting, and whether it is whole: it is read on a thread of its own (an
+/// installation has thousands of files among its vehicles), the folders first, so that every bus
+/// can be chosen at once, then what each calls itself.
+fn fleet_soon(roots: &Roots) -> (std::sync::Arc<Vec<Item>>, bool) {
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(k) = known.get(&roots.content) { return k.as_ref().map(|v| v.to_vec()) }
-    known.insert(roots.content.clone(), None);
-    drop(known);
-    let roots = roots.clone();
-    std::thread::spawn(move || {
-        let t = std::time::Instant::now();
-        let all = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fleet(&roots))).unwrap_or_else(|_| own_bus());
-        log::info!("{} buses installed, looked for in {:.1} s", all.len(), t.elapsed().as_secs_f32());
-        KNOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(roots.content.clone(), Some(std::sync::Arc::new(all)));
-    });
-    None
+    let k = known.entry(roots.content.clone()).or_default();
+    if !k.all && !k.going {
+        k.going = true;
+        let roots = roots.clone();
+        std::thread::spawn(move || {
+            let t = std::time::Instant::now();
+            let say = |list: Vec<Item>, all: bool| {
+                if let Some(k) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&roots.content) { (k.list, k.all, k.going) = (std::sync::Arc::new(list), all, !all) }
+            };
+            let all = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut all = installed(&roots);
+                say(listed(&all), false);
+                log::info!("{} buses installed in {} and {}, found in {:.1} s", all.len(), roots.content.display(), roots.omsi.display(), t.elapsed().as_secs_f32());
+                for (i, p) in &mut all {
+                    if let Some(name) = crate::traffic::catalogue::name(p) { i.name = name }
+                }
+                listed(&all)
+            })).unwrap_or_else(|_| own_bus());
+            log::info!("{} buses read in {:.1} s", all.len(), t.elapsed().as_secs_f32());
+            say(all, true);
+        });
+    }
+    (k.list.clone(), k.all)
+}
+
+/// The installed buses other than the light copies.
+fn installed(roots: &Roots) -> Vec<(Item, std::path::PathBuf)> {
+    let own = crate::light_copy::FOLDER.to_lowercase();
+    crate::traffic::catalogue::buses(&[roots.content.clone(), roots.omsi.clone()]).into_iter().filter(|v| !v.0.rel.to_lowercase().starts_with(&own)).collect()
+}
+
+/// The program's own first, then those installed by name.
+fn listed(all: &[(Item, std::path::PathBuf)]) -> Vec<Item> {
+    let mut v: Vec<Item> = all.iter().map(|i| i.0.clone()).collect();
+    v.sort_by_cached_key(|i| (i.name.to_lowercase(), i.rel.to_lowercase()));
+    let mut out = own_bus();
+    out.extend(v);
+    out
 }
 
 /// The one that comes with the program.
@@ -81,23 +113,37 @@ pub fn own_bus() -> Vec<Item> {
     vec![Item { rel: crate::ugarte::REL.into(), name: crate::ugarte::NAME.into() }]
 }
 
-/// The list kept in `kept` once it is there, until then the program's own bus alone, with a
-/// word that the others are being looked for.
+/// The list kept in `kept` once all is read; until then those known so far, with a word that they
+/// are being looked for. Under it how many there are, and a button to look again (a bus installed
+/// with the program open).
 pub fn fleet_now(ui: &mut egui::Ui, kept: &mut Option<Vec<Item>>, roots: &Roots) -> Vec<Item> {
-    if kept.is_none() { *kept = fleet_soon(roots) }
-    if let Some(k) = kept { return k.clone() }
-    ui.horizontal(|ui| { ui.spinner(); ui.label(tr("Looking for the buses installed…", "Looking for the buses installed…")); });
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-    own_bus()
+    if let Some(k) = kept.as_ref() {
+        let n = k.len().saturating_sub(1);
+        let mut again = false;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{} {n}", tr("Installed buses:", "Installed buses:"))).small().color(pal().text_dim)).on_hover_text(format!("{}\n{}", roots.omsi.join("Vehicles").display(), roots.content.join("Vehicles").display()));
+            again = ui.small_button(tr("Look again", "Look again")).on_hover_text(tr("For a bus installed just now", "For a bus installed just now")).clicked();
+        });
+        if !again { return k.clone() }
+        KNOWN.lock().unwrap_or_else(|e| e.into_inner()).remove(&roots.content);
+        *kept = None;
+    }
+    let (list, all) = fleet_soon(roots);
+    if all { *kept = Some(list.to_vec()) }
+    if !all {
+        ui.horizontal(|ui| { ui.spinner(); ui.label(if list.is_empty() { tr("Looking for the buses installed…", "Looking for the buses installed…") } else { tr("Reading the buses' names…", "Reading the buses' names…") }); });
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+    }
+    if list.is_empty() { own_bus() } else { list.to_vec() }
 }
 
 /// The buses to choose from: the one that comes with the program and those installed. (Reads
-/// them all: see [`fleet_soon`] for the window.)
+/// them all: the windows take them from [`fleet_now`].)
+#[cfg(test)]
 pub fn fleet(roots: &Roots) -> Vec<Item> {
-    let own = crate::light_copy::FOLDER.to_lowercase();
-    let mut all = own_bus();
-    all.extend(crate::traffic::catalogue::Catalogue::scan(&[roots.content.clone(), roots.omsi.clone()]).vehicles.into_iter().filter(|v| { let r = v.rel.to_lowercase(); r.ends_with(".bus") && !r.starts_with(&own) }));
-    all
+    let mut all = installed(roots);
+    for (i, p) in &mut all { if let Some(n) = crate::traffic::catalogue::name(p) { i.name = n } }
+    listed(&all)
 }
 
 fn boxes(ed: &Editor, g: &Georef) -> Vec<[f64; 4]> {
@@ -109,19 +155,40 @@ fn boxes(ed: &Editor, g: &Georef) -> Vec<[f64; 4]> {
     }).collect()
 }
 
+/// The buses with these words in their name or path, by the folder they lie in: the program's own
+/// first, then by what is read on the line.
+fn by_folder<'a>(fleet: &'a [Item], words: &[String]) -> Vec<(String, Vec<&'a Item>)> {
+    let mut out: BTreeMap<String, (String, Vec<&Item>)> = BTreeMap::new();
+    for i in fleet.iter().filter(|i| { let t = format!("{} {}", i.name, i.rel).to_lowercase(); words.iter().all(|w| t.contains(w)) }) {
+        let folder = i.rel.split(['\\', '/']).nth(1).unwrap_or("").to_string();
+        out.entry(folder.to_lowercase()).or_insert_with(|| (folder.replace('_', " "), Vec::new())).1.push(i);
+    }
+    let mut out: Vec<_> = out.into_values().collect();
+    out.sort_by_cached_key(|g| (g.1[0].rel != crate::ugarte::REL, if g.1.len() == 1 { g.1[0].name.to_lowercase() } else { g.0.to_lowercase() }));
+    out
+}
+
 /// A list of buses to choose one of. What was chosen, if anything was (None in it: none).
 pub fn bus_box(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, fleet: &[Item], find: &mut String, now: Option<&Bus>, none: &str) -> Option<Option<String>> {
     let shown = now.and_then(|b| fleet.iter().find(|i| i.rel == b.0)).map_or(none.to_string(), |i| i.name.clone());
     let mut got = None;
-    egui::ComboBox::from_id_salt(salt).selected_text(shown).width(250.0).height(320.0).show_ui(ui, |ui| {
-        ui.add(egui::TextEdit::singleline(find).hint_text(tr("Search", "Поиск")).desired_width(f32::INFINITY));
-        if ui.selectable_label(now.is_none(), none).clicked() { got = Some(None) }
-        let words: Vec<String> = find.to_lowercase().split_whitespace().map(str::to_string).collect();
-        for i in fleet.iter().filter(|i| { let t = format!("{} {}", i.name, i.rel).to_lowercase(); words.iter().all(|w| t.contains(w)) }).take(200) {
-            if ui.selectable_label(now.is_some_and(|b| b.0 == i.rel), &i.name).on_hover_text(&i.rel).clicked() {
+    // (a click in the search field must not shut the list)
+    egui::ComboBox::from_id_salt(salt).selected_text(shown).width(250.0).height(360.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+        let field = ui.add(egui::TextEdit::singleline(find).hint_text(tr("Search", "Поиск")).desired_width(f32::INFINITY));
+        // (what is typed goes there at once)
+        if ui.ctx().memory(|m| m.focused()).is_none() { field.request_focus() }
+        if ui.selectable_label(now.is_none(), none).clicked() { got = Some(None); ui.close() }
+        let mut one = |ui: &mut egui::Ui, i: &Item, name: &str| {
+            if ui.selectable_label(now.is_some_and(|b| b.0 == i.rel), name).on_hover_text(&i.rel).clicked() {
                 got = Some(Some(i.rel.clone()));
                 ui.close();
             }
+        };
+        let words: Vec<String> = find.to_lowercase().split_whitespace().map(str::to_string).collect();
+        // (one line for each folder: some hold forty of the same bus)
+        for g in by_folder(fleet, &words) {
+            if let [i] = g.1[..] { one(ui, i, &i.name); continue }
+            egui::CollapsingHeader::new(format!("{} ({})", g.0, g.1.len())).id_salt(&g.0).open((!words.is_empty() && g.1.len() <= 12).then_some(true)).show(ui, |ui| for i in &g.1 { one(ui, i, &i.name) });
         }
     });
     got
@@ -374,6 +441,54 @@ impl AmbienceUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The buses of the installation and of the content folder, every one, named after their folder
+    /// and then as they call themselves; a pack of many on one line.
+    #[test]
+    fn every_installed_bus_is_listed() {
+        let d = std::env::temp_dir().join(format!("oa-fleet-{}", std::process::id()));
+        let roots = Roots { omsi: d.join("omsi"), content: d.join("content") };
+        let put = |p: std::path::PathBuf, t: &str| { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, t).unwrap() };
+        for i in 0..230 { put(roots.omsi.join(format!("Vehicles/A_Pack/v{i}.bus")), &format!("[friendlyname]\nAutobus\nTipo {i}\nBlanco\n")) }
+        put(roots.omsi.join("Vehicles/Todobus/Madero.BUS"), "[friendlyname]\nTodobus\nMadero\nRojo\n");
+        put(roots.content.join("Vehicles/Mio/uno.bus"), "nothing\n");
+        put(roots.omsi.join("Vehicles/Todobus/Texture/x.bus"), "");
+        let first = listed(&installed(&roots));
+        assert_eq!(first.len(), 233);
+        let all = fleet(&roots);
+        assert_eq!(all[0].rel, crate::ugarte::REL);
+        assert!(all.iter().any(|i| i.rel == "Vehicles\\Todobus\\Madero.BUS" && i.name.contains("Madero")) && all.iter().any(|i| i.rel == "Vehicles\\Mio\\uno.bus"));
+        let g = by_folder(&all, &[]);
+        assert_eq!((g.len(), g.iter().map(|g| g.1.len()).max()), (4, Some(230)));
+        assert_eq!(by_folder(&all, &["todobus".into(), "made".into()]).len(), 1);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// A click in the search field leaves the list open, and what is typed narrows it.
+    #[test]
+    fn a_bus_is_searched_for_and_chosen() {
+        let fleet: Vec<Item> = (0..60).map(|i| Item { rel: format!("Vehicles\\Pack\\v{i}.bus"), name: format!("Autobus {i}") }).chain([Item { rel: "Vehicles\\Todobus\\Madero.bus".into(), name: "Todobus Madero".into() }]).collect();
+        let ctx = egui::Context::default();
+        let (mut find, mut t) = (String::new(), 0.0);
+        let mut frame = |events: Vec<egui::Event>, find: &mut String| {
+            t += 0.3;
+            let mut got = None;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 600.0))), time: Some(t), events, ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| got = bus_box(ui, "x", &fleet, find, None, "none"));
+            (got, egui::Popup::is_any_open(&ctx))
+        };
+        let click = |x: f32, y: f32, down: bool| vec![egui::Event::PointerMoved(egui::pos2(x, y)), egui::Event::PointerButton { pos: egui::pos2(x, y), button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() }];
+        let mut press = |x: f32, y: f32, find: &mut String| { frame(click(x, y, true), find); let r = frame(click(x, y, false), find); let o = frame(Vec::new(), find); (r.0, o.1) };
+        press(300.0, 500.0, &mut find);
+        assert!(press(60.0, 12.0, &mut find).1, "the list did not open");
+        assert!(press(60.0, 38.0, &mut find).1, "a click in the search field shut the list");
+        let _ = press;
+        frame(vec![egui::Event::Text("made".into())], &mut find);
+        frame(Vec::new(), &mut find);
+        assert_eq!(find, "made");
+        let got = (60..140).step_by(6).rev().find_map(|y| { if !frame(Vec::new(), &mut find).1 { frame(click(60.0, 12.0, true), &mut find); frame(click(60.0, 12.0, false), &mut find); frame(Vec::new(), &mut find); } frame(click(60.0, y as f32, true), &mut find); frame(click(60.0, y as f32, false), &mut find).0.flatten() });
+        assert_eq!(got.as_deref(), Some("Vehicles\\Todobus\\Madero.bus"));
+    }
 
     /// The window, to look at (`LOOK_OUT=dir`).
     #[test]

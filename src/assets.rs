@@ -1048,11 +1048,14 @@ pub(crate) fn load_object(path: &Path, omsi: &Path, content: &Path) -> Option<Ob
     // (a signal head's lenses: the German ones say `[visible] red 1`, the Hong Kong ones
     // fade an "on" picture in by `[alphascale] red`; both name the lamp)
     let signal = sco.is_traffic_light;
-    for md in mesh_defs {
+    // (a vehicle's own script says which of its bodies, signs and lamps are seen)
+    let seen = is_vehicle(path).then(|| seen_of(path, omsi)).flatten();
+    let first = model.lods.first().map_or(0, |l| l.first_mesh);
+    for (nth, md) in mesh_defs.into_iter().enumerate() {
         // (the meshes a script switches on are left out unless they show by default; but a
         // signal head's lenses, which its crossing's program lights, are kept - dark until
         // it lights one; the seasons' props stay shown, as the cows and hay bales of summer)
-        let visible = match gate_of(md.visible.as_ref()) {
+        let visible = match if let Some(s) = &seen { if s.contains(&(first + nth)) { Gate::Shown } else { Gate::Skipped } } else { gate_of(md.visible.as_ref()) } {
             Gate::Shown => None,
             Gate::Skipped => continue,
             Gate::Lamp(var, value) => Some((var, value)),
@@ -1399,6 +1402,30 @@ enum Gate {
     Lamp(String, f32),
 }
 
+fn is_vehicle(path: &Path) -> bool {
+    path.extension().is_some_and(|e| ["bus", "ovh"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// The meshes of a vehicle (by their place in its model) that are seen as it drives in the
+/// game's traffic: its scripts are run for it. Cars of many makes have a body for each paint,
+/// shown by a number that is only given in the game: where none of them would be seen, the
+/// first is. None: it cannot be read so.
+fn seen_of(path: &Path, omsi: &Path) -> Option<std::collections::HashSet<usize>> {
+    let ty = Arc::new(omsi_sim::VehicleType::load(omsi, path).map_err(|e| log::debug!("{}: {e}", path.display())).ok()?);
+    let mut v = omsi_sim::VehicleInstance::new(ty.clone(), omsi_sim::VehicleHost::new(omsi_sim::SimClock { time: 43200.0, ..Default::default() }));
+    for i in 0..12 { v.update_ai(0.1, &omsi_sim::vehicle::AiFrame { speed: 8.0, odometer: i as f32 * 0.8, ..Default::default() }) }
+    let mut out: std::collections::HashSet<usize> = ty.meshes.iter().map(|m| m.def_index).filter(|i| ty.model.meshes.get(*i).and_then(|m| m.visible_by(&|n: &str| v.var(n))).unwrap_or(true)).collect();
+    // how long each is, and by which variable it is shown
+    let long = |m: &omsi_sim::vehicle::VehicleMesh| { let (lo, hi) = m.data.positions.iter().fold((f32::MAX, f32::MIN), |b, p| (b.0.min(p.y), b.1.max(p.y))); hi - lo };
+    let whole = ty.meshes.iter().map(long).fold(0.0, f32::max);
+    if !ty.meshes.iter().any(|m| out.contains(&m.def_index) && long(m) > whole * 0.6) {
+        let hidden = ty.meshes.iter().filter(|m| long(m) > whole * 0.6).filter_map(|m| ty.model.meshes.get(m.def_index)?.visible.as_ref().map(|c| (c.1, m.def_index)));
+        if let Some((value, _)) = hidden.clone().min_by(|a, b| a.0.total_cmp(&b.0)) { out.extend(hidden.filter(|h| h.0 == value).map(|h| h.1)) }
+        log::info!("{}: no body shown by its script, its first one is", path.display());
+    }
+    Some(out)
+}
+
 fn gate_of(visible: Option<&(String, f32)>) -> Gate {
     let Some((var, value)) = visible else { return Gate::Shown };
     if *value == 0.0 || is_season(var) {
@@ -1413,6 +1440,26 @@ fn gate_of(visible: Option<&(String, f32)>) -> Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A car whose body its script shows, and one with a body for each paint that only the game
+    /// picks: both have a body here, one of them, and no lamp lit.
+    #[test]
+    fn a_cars_body_is_seen() {
+        let d = std::env::temp_dir().join(format!("oa-carbody-{}", std::process::id()));
+        crate::trains::write(&d, &crate::trains::KINDS[2], 1).unwrap();
+        let dir = d.join("Vehicles").join("OpenAgus_Toshiba");
+        let mesh = |seen: &str| format!("[mesh]\r\nToshiba_Urquiza_FA.o3d\r\n\r\n{seen}");
+        for (name, body, script) in [("script", mesh("[visible]\r\ncuerpo\r\n1\r\n\r\n") + &mesh("[visible]\r\ncuerpo\r\n2\r\n\r\n"), "{init}\r\n\t1 (S.L.cuerpo)\r\n{end}\r\n"), ("paint", mesh("[visible]\r\ncuerpo\r\n3\r\n\r\n") + &mesh("[visible]\r\ncuerpo\r\n4\r\n\r\n"), "{init}\r\n{end}\r\n")] {
+            std::fs::write(dir.join("model").join(format!("{name}.cfg")), body).unwrap();
+            std::fs::write(dir.join(format!("{name}.osc")), script).unwrap();
+            std::fs::write(dir.join("vars.txt"), "cuerpo\r\n").unwrap();
+            let p = dir.join(format!("{name}.ovh"));
+            std::fs::write(&p, format!("[friendlyname]\r\na\r\nb\r\nc\r\n\r\n[type]\r\n0\r\n\r\n[model]\r\nmodel\\{name}.cfg\r\n\r\n[varnamelist]\r\n1\r\nvars.txt\r\n\r\n[script]\r\n1\r\n{name}.osc\r\n")).unwrap();
+            let m = load_object(&p, &d, &d).unwrap();
+            assert_eq!(m.parts.len(), 1, "{name}");
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     /// A mesh gated by a script variable: a season's prop stays, a shop's sign is left out,
     /// and a signal's lens is kept (dark) for the crossing's program.

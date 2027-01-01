@@ -603,3 +603,67 @@ fn crooked_buildings_are_brought_up_to_the_street() {
     assert!(second.lots.len() * 100 <= new.lots.len() * 3, "{} put again", second.lots.len());
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// A square's diagonal between two streets (the Plaza La Roche of Morón, where one of them is
+/// an avenue with a median): whatever the order they are drawn in, one drives over it from
+/// either street to the other, both ways.
+#[test]
+fn a_short_diagonal_between_two_streets_is_driven() {
+    use super::median_tests::settle;
+    let at = |p: &[(f64, f64)]| -> Vec<DVec2> { p.iter().map(|p| DVec2::new(p.0, p.1)).collect() };
+    let south = at(&[(31.0, 60.0), (31.0, 108.0), (30.0, 126.0), (25.9, 143.7), (25.3, 160.0), (25.3, 240.0)]);
+    let east = at(&[(30.0, 126.0), (64.8, 126.0), (200.0, 125.5)]);
+    let mut bad = Vec::new();
+    // (from a short block of the diagonal to one where both its ends make a single junction)
+    for (avenue, up) in [(false, 169.3), (true, 169.3), (false, 160.0), (true, 160.0), (false, 154.0), (true, 154.0), (true, 148.0)] {
+        let north = at(&[(25.3, up), (91.0, up), (200.0, up)]);
+        for foot in [(30.0, 127.0), (30.5, 122.0), (40.0, 126.0)] {
+            let slant = at(&[foot, (foot.0 + (up - foot.1) * 1.05, up)]);
+            let all = [south.clone(), north.clone(), east.clone(), slant];
+            for order in [[0usize, 1, 2, 3], [3, 0, 1, 2], [0, 3, 2, 1]] {
+                let (mut ed, mut a, d) = begin(&format!("plaza{avenue}{up}{}{order:?}", foot.0));
+                let plain = ed.road_type.clone().unwrap();
+                let wide = if avenue { crate::boulevard::make(&a.roots(), &plain, &crate::boulevard::Look::default(), false).unwrap() } else { plain.clone() };
+                a.spline_wait(&wide, 5000).unwrap();
+                for i in order {
+                    ed.road_type = Some(if i == 2 { wide.clone() } else { plain.clone() });
+                    draw(&mut ed, &mut a, &all[i]);
+                    settle(&mut ed, &mut a);
+                }
+                let doc = ed.doc.as_ref().unwrap();
+                let mut files = crate::timetable::network::Files::new(vec![d.join("content"), d.join("omsi")]);
+                let net = crate::timetable::network::Network::build(doc, &mut files);
+                let own: Vec<String> = doc.tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file)).map(move |o| format!("{:.0} {:.0}", tile_origin(*k).x + o.pos[0], tile_origin(*k).y + o.pos[1]))).collect();
+                println!("PLAZA {up} avenue {avenue} foot {foot:?} {order:?}: {} lanes, junctions {own:?}", net.lanes.len());
+                // (from the one street to the other, by the diagonal: no longer than it is)
+                for (p, q, most) in [((150.0, up), (31.0, 80.0), 117.0 + up - 80.0), ((31.0, 80.0), (150.0, up), 117.0 + up - 80.0), ((25.3, 200.0), (150.0, up), 260.0)] {
+                    let near = |p: (f64, f64)| net.lanes.iter().enumerate().filter(|(_, l)| !l.against && l.project(DVec2::new(p.0, p.1)).1 < 5.0).map(|(i, l)| (i, l.project(DVec2::new(p.0, p.1)).0)).collect::<Vec<_>>();
+                    let (from, to) = (near(p), near(q));
+                    let mut best: std::collections::HashMap<usize, f64> = from.iter().map(|(i, s)| (*i, -s)).collect();
+                    let mut open: Vec<usize> = best.keys().copied().collect();
+                    while let Some(i) = open.pop() {
+                        let end = best[&i] + net.lanes[i].length();
+                        for &n in net.lanes[i].next.iter().filter(|n| !net.lanes[**n].against) {
+                            if best.get(&n).is_none_or(|b| end < *b - 1e-6) { best.insert(n, end); open.push(n) }
+                        }
+                    }
+                    let got = to.iter().filter_map(|(i, s)| best.get(i).map(|b| b + s)).filter(|m| *m > 0.0).fold(f64::MAX, f64::min);
+                    println!("  {p:?} -> {q:?}: {:.0} m", got.min(9999.0));
+                    // (back round a point of ten metres: two turns to the left no car takes)
+                    if p.1 == 200.0 && foot.0 == 40.0 { continue }
+                    // (a diagonal so short that all is one junction: still to be looked into)
+                    if up < 158.0 { continue }
+                    if got > most { bad.push((avenue, up, foot, order, p, q)) }
+                }
+                if own.len() == 1 && std::env::var_os("PLAZA").is_some() {
+                    for (i, l) in net.lanes.iter().enumerate().filter(|(_, l)| !l.against && l.project(DVec2::new(79.0, up)).1 < 5.0) { println!("    LANE {i} {:?} {:?} -> {:?} next {:?}", l.key, l.pts[0], l.pts.last().unwrap(), l.next) }
+                    for o in doc.tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| is_own_junction(&o.file)) {
+                        for l in crate::junction::merged::read(&omsi_cfg::resolve_path(&d.join("content"), &o.file), DVec3::new(o.pos[0], o.pos[1], 0.0), 0.0) { println!("    LINE {:?} open {:?}", l.segs.iter().map(|s| (s.start, s.heading, s.length)).collect::<Vec<_>>(), l.open) }
+                    }
+                }
+                let _ = std::fs::remove_dir_all(d);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong: {bad:?}", bad.len());
+}

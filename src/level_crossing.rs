@@ -710,12 +710,54 @@ pub struct Rails {
     pub path: usize,
 }
 
+/// The ways of the map's crossings brought to the height of the tracks and streets that run into
+/// them: those made before lay on the ground, and a train went down by the height of its rails
+/// at every crossing. How many files were written again.
+pub fn raise_paths(roots: &Roots, doc: &crate::doc::Document) -> usize {
+    use crate::timetable::network::{Files, Network};
+    let mine: std::collections::BTreeMap<i64, String> = doc.tiles.values().flat_map(|t| t.tile.objects.iter()).filter(|o| is_crossing(&o.file)).map(|o| (o.id, o.file.clone())).collect();
+    if mine.is_empty() { return 0 }
+    let net = Network::build(doc, &mut Files::new(vec![roots.content.clone(), roots.omsi.clone()]));
+    // how far the ends of each crossing's ways lie under the ends they meet, by kind
+    let mut under: std::collections::BTreeMap<(String, i32), Vec<f64>> = Default::default();
+    for l in net.lanes.iter().filter(|l| !l.spline && !l.against) {
+        let Some(file) = mine.get(&l.key.id) else { continue };
+        for (p, first) in [(l.pts[0], true), (*l.pts.last().unwrap(), false)] {
+            let near = net.lanes_by(p.truncate(), 1.0).into_iter().map(|i| &net.lanes[i]).filter(|o| o.rail == l.rail && o.spline && !o.against);
+            let meet = near.map(|o| if first { *o.pts.last().unwrap() } else { o.pts[0] }).map(|q| ((q - p).truncate().length(), q.z - p.z)).filter(|q| q.0 < 0.35 && q.1.abs() < 1.0).min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, up)) = meet { under.entry((file.clone(), if l.rail { 2 } else { 0 })).or_default().push(up) }
+        }
+    }
+    let mut lifts: std::collections::BTreeMap<String, Vec<(i32, f64)>> = Default::default();
+    for ((file, kind), ups) in under {
+        let mid = ups.iter().sum::<f64>() / ups.len() as f64;
+        if mid.abs() > 0.05 && ups.iter().all(|u| (u - mid).abs() < 0.06) { lifts.entry(file).or_default().push((kind, mid)) }
+    }
+    let mut n = 0;
+    for (file, by) in lifts {
+        let path = omsi_cfg::resolve_path(&roots.content, &file);
+        let Ok(text) = omsi_cfg::vfs::read_text(&path) else { continue };
+        let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+        for i in 0..lines.len() {
+            if !lines[i].trim().eq_ignore_ascii_case("[path]") || i + 9 >= lines.len() { continue }
+            let (Ok(z), Ok(kind)) = (lines[i + 3].trim().parse::<f64>(), lines[i + 9].trim().parse::<i32>()) else { continue };
+            if let Some((_, up)) = by.iter().find(|b| b.0 == kind) { lines[i + 3] = num(z + up) }
+        }
+        match crate::doc::safe::write_atomic(&path, &omsi_cfg::encode_text(&(lines.join("\r\n") + "\r\n"))) {
+            Ok(()) => n += 1,
+            Err(e) => log::warn!("{file}: {e}"),
+        }
+    }
+    if n > 0 { log::info!("{n} level crossings: their ways brought up to the tracks") }
+    n
+}
+
 /// The rails of a track type, one pair for each of its paths: from the highest points either
 /// side of the path; a track drawn without rails gets the usual gauge at the path's height.
 pub fn rails(def: &omsi_scenery::sli::Spline) -> Vec<Rails> {
     let mut out: Vec<Rails> = Vec::new();
     for (i, p) in def.paths.iter().enumerate().filter(|p| p.1.kind == 2) {
-        let (x, z) = (p.start[0] as f64, p.start[1] as f64);
+        let (x, z) = (p.start[0] as f64, p.start[2] as f64);
         if out.iter().any(|r| (r.x - x).abs() < 0.3) {
             continue;
         }

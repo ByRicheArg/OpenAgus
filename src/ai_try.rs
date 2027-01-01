@@ -363,6 +363,7 @@ impl AiTry {
             }
             #[cfg(test)]
             tests_own(&content, &omsi, &lines, &mut out);
+            log::info!("trying the AI: {} vehicles read: {}", out.len() + trains.len(), out.iter().map(|o| o.0.as_str()).chain(trains.iter().map(|t| t.0.as_str())).take(60).collect::<Vec<_>>().join(" | "));
             let _ = tx.send((out, trains));
         });
         Ok(AiTry { sim, speed: 1.0, paused: false, want: 60, buses: true, people: true, follow: None, loading: Some(rx), cars: Vec::new(), fleet: Vec::new(), trains: Vec::new(), files: HashMap::new(), lines: HashMap::new(), plans, walkers: Vec::new(), walks, started: false, rng: 0x2545_F491_4F6C_DD1D, centre: at, missing: asked, lanes: n })

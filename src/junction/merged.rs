@@ -281,7 +281,8 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
         let mut open: Vec<(f64, usize, f64, f64, Vec<Leg>)> = vec![(0.0, l0, s0, w0, Vec::new())];
         let mut done: std::collections::HashSet<(usize, i64, bool)> = Default::default();
         let mut reached: std::collections::HashSet<usize> = Default::default();
-        let (mut led, mut spare): (std::collections::HashSet<usize>, Vec<(usize, Vec<PathRec>)>) = Default::default();
+        let (mut led, mut spare): (std::collections::HashSet<usize>, Vec<(usize, usize, f64, Vec<PathRec>)>) = Default::default();
+        let mut tried: std::collections::HashMap<usize, usize> = Default::default();
         while !open.is_empty() {
             let i = (0..open.len()).min_by(|a, b| open[*a].0.total_cmp(&open[*b].0)).unwrap();
             let (cost, l, s, w, legs) = open.swap_remove(i);
@@ -315,9 +316,12 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
             if past < f64::MAX {
                 continue;
             }
-            if to == arm || !reached.insert(to) {
+            // (a road reached only round corners too sharp is tried by the next way there is)
+            let tries = tried.entry(to).or_default();
+            if to == arm || reached.contains(&to) || *tries > 3 {
                 continue;
             }
+            *tries += 1;
             let mut legs = legs.clone();
             legs.push((l, s, if w > 0.0 { bands[l].len } else { 0.0 }, w));
             // each lane coming in, in its order from the kerb
@@ -380,6 +384,8 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                 let mut zs = (0.0, 0.0);
                 let mut width: f64 = 2.5;
                 let mut fine = true;
+                // (where the piece of each leg begins and ends among them, and what is cut off it)
+                let mut parts: Vec<(usize, usize, f64, f64)> = vec![(0, 0, 0.0, 0.0); legs.len()];
                 for (i, (l, a, b, w)) in legs.iter().enumerate() {
                     let q = at[i].0;
                     let leg = (b - a).abs();
@@ -403,7 +409,9 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                             }
                         }
                     }
+                    parts[i].0 = segs.len();
                     segs.extend(part);
+                    parts[i] = (parts[i].0, segs.len(), c0, c1);
                 }
                 // (meetings too close for a bend of its own at each: one curve from the lane come
                 // in by to the one gone out by)
@@ -413,8 +421,22 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                         segs = better;
                     }
                 }
+                // (a short piece of a road between two meetings, as at the foot of a diagonal across a
+                // square: no bend has room on it, so one curve leads over it)
+                for i in 1..legs.len().saturating_sub(1) {
+                    let now = kink(&segs);
+                    if !fine || now <= 12.0 || parts[i - 1].1 == 0 || parts[i + 1].1 == 0 { break }
+                    let lane = |i: usize, c0: f64, c1: f64| { let (l, a, b, w) = legs[i]; rounded(stretch(&lines[l].segs, a + w * c0, b - w * c1, at[i].0.x * w)) };
+                    let (from, to) = (lane(i - 1, parts[i - 1].2, 0.0), lane(i + 1, 0.0, parts[i + 1].3));
+                    let (a, b) = (parts[i - 1].0, parts[i + 1].1);
+                    if let Some(better) = eased(bands, &from, &to, &segs[a..b]) {
+                        let new: Vec<Seg> = segs[..a].iter().chain(&better).chain(&segs[b..]).copied().collect();
+                        if kink(&new) < now { segs = new; break }
+                    }
+                }
                 // (round a corner too sharp for a car: taken only by a lane with no other way)
-                let easy = kink(&segs) < 25.0;
+                let sharp = kink(&segs);
+                let easy = sharp < 25.0;
                 if !fine || segs.is_empty() || medians.iter().flatten().any(|m| m.crossed(&segs)) {
                     continue;
                 }
@@ -428,19 +450,24 @@ fn ways_along(lines: &[Line], bands: &[Band], lanes: &[Vec<Lane>], ends: &[(usiz
                     PathRec { seg: s, z0, z1: zs.0 + (zs.1 - zs.0) * acc / total - base, kind: 0, width, direction: 0, blinker: blinker_of(turn), light: lit.take(), from: Some(arm) }
                 }).collect::<Vec<_>>();
                 if own_lane.is_some() {
+                    reached.insert(to);
                     ways.push((arm, if turning[arm].is_some_and(|a| a.turns() > 0.0) { cars } else { 0 }, to, 0));
                     out.extend(recs);
                 } else if easy && at.iter().all(|q| q.1) {
                     ways.push((arm, n + usize::from(turning[arm].is_some_and(|a| a.turns() < 0.0)), to, 0));
                     led.insert(n);
+                    reached.insert(to);
                     out.extend(recs);
                 } else {
-                    spare.push((n, recs));
+                    spare.push((n, to, sharp, recs));
                 }
             }
         }
-        for (n, recs) in spare {
-            if !led.contains(&n) {
+        // (the best of each lane to each road, for a lane with no other way and a road no other leads to)
+        spare.sort_by(|a, b| a.2.total_cmp(&b.2));
+        let mut got: std::collections::HashSet<(usize, usize)> = Default::default();
+        for (n, to, sharp, recs) in spare {
+            if (!led.contains(&n) || (!reached.contains(&to) && sharp < 40.0)) && got.insert((n, to)) {
                 out.extend(recs);
             }
         }

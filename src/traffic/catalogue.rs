@@ -26,15 +26,13 @@ impl Catalogue {
     pub fn scan(roots: &[PathBuf]) -> Catalogue {
         let mut found: [BTreeMap<String, Item>; 3] = Default::default();
         for root in roots {
-            for (top, exts, slot) in [("Vehicles", &["bus", "ovh"][..], 0), ("Trains", &["zug"][..], 0), ("Vehicles", &["sco"][..], 1), ("Humans", &["hum"][..], 2)] {
+            for (top, kinds) in [("Vehicles", &[("bus", 0), ("ovh", 0), ("sco", 1)][..]), ("Trains", &[("zug", 0)][..]), ("Humans", &[("hum", 2)][..])] {
                 let Some(dir) = child(root, top) else { continue };
                 let mut files = Vec::new();
                 walk(&dir, &mut files, 0);
                 for p in files {
                     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-                    if !exts.contains(&ext.as_str()) {
-                        continue;
-                    }
+                    let Some(slot) = kinds.iter().find(|k| k.0 == ext).map(|k| k.1) else { continue };
                     let Ok(rest) = p.strip_prefix(&dir) else { continue };
                     let rel = format!("{top}\\{}", rest.to_string_lossy().replace('/', "\\"));
                     let key = rel.to_lowercase();
@@ -106,13 +104,44 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
         return;
     }
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        // (what the folder says of it: asking each file costs a minute and more on a slow disk
+        // with hundreds of vehicles; a linked folder is asked)
+        let Ok(t) = e.file_type() else { continue };
         let p = e.path();
-        if p.is_dir() {
-            walk(&p, out, depth + 1);
-        } else {
+        if t.is_file() {
             out.push(p);
+        } else if t.is_dir() || p.is_dir() {
+            // (a vehicle's own pictures, meshes and sounds: thousands, and never a vehicle)
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if depth == 0 || !["texture", "model", "sound", "script", "anims"].iter().any(|x| n.starts_with(x)) {
+                walk(&p, out, depth + 1);
+            }
         }
     }
+}
+
+/// The buses of these folders (`Vehicles\\…\\*.bus`), named after their folder and file: quick,
+/// with nothing read but the folders. The path of each goes with it, for [`name`].
+pub fn buses(roots: &[PathBuf]) -> Vec<(Item, PathBuf)> {
+    let mut found: BTreeMap<String, (Item, PathBuf)> = BTreeMap::new();
+    for root in roots {
+        let Some(dir) = child(root, "Vehicles") else { continue };
+        let mut files = Vec::new();
+        walk(&dir, &mut files, 0);
+        for p in files.into_iter().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bus"))) {
+            let Ok(rest) = p.strip_prefix(&dir) else { continue };
+            let rel = format!("Vehicles\\{}", rest.to_string_lossy().replace('/', "\\"));
+            let folder = p.parent().and_then(|d| d.file_name()).map(|f| f.to_string_lossy().replace('_', " ")).unwrap_or_default();
+            let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            found.entry(rel.to_lowercase()).or_insert((Item { rel, name: format!("{folder} · {stem}") }, p));
+        }
+    }
+    found.into_values().collect()
+}
+
+/// What a vehicle calls itself.
+pub fn name(p: &Path) -> Option<String> {
+    friendly(p)
 }
 
 /// A vehicle file's `[friendlyname]`: maker, model and colour.

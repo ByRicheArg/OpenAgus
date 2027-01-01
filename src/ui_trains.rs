@@ -24,6 +24,9 @@ pub struct TrainsUi {
     hours: [f32; 2],
     stations: Vec<DVec2>,
     adding: bool,
+    /// The track to come back on is being chosen; the one clicked last goes the same way as the other.
+    pairing: bool,
+    same_way: bool,
     ways: Option<Vec<Way>>,
     chosen: usize,
     /// The tracks being looked for, of which map.
@@ -39,26 +42,51 @@ pub struct TrainsUi {
 
 impl Default for TrainsUi {
     fn default() -> Self {
-        TrainsUi { open: false, kind: 0, cars: KINDS[0].cars, back: true, every: 12.0, speed: 45.0, hours: [4.5, 24.0], stations: Vec::new(), adding: false, ways: None, chosen: 0, finding: None, map: Default::default(), making: None, made: None, sound: None, news: Vec::new() }
+        TrainsUi { open: false, kind: 0, cars: KINDS[0].cars, back: true, every: 12.0, speed: 45.0, hours: [4.5, 24.0], stations: Vec::new(), adding: false, pairing: false, same_way: false, ways: None, chosen: 0, finding: None, map: Default::default(), making: None, made: None, sound: None, news: Vec::new() }
     }
 }
 
 impl TrainsUi {
     pub fn toggle(&mut self) {
         self.open = !self.open;
-        (self.made, self.sound, self.adding) = (None, None, false);
+        (self.made, self.sound, self.adding, self.pairing, self.same_way) = (None, None, false, false, false);
         if self.open && self.making.is_none() { self.ways = None }
+    }
+
+    #[cfg(test)]
+    pub fn with(ways: Vec<Way>) -> Self {
+        TrainsUi { open: true, pairing: true, ways: Some(ways), ..Default::default() }
+    }
+
+    #[cfg(test)]
+    pub fn now(&self) -> Option<&Way> {
+        self.ways.as_ref()?.get(self.chosen)
     }
 
     /// Esc: no station is being put.
     pub fn cancel(&mut self) -> bool {
-        self.open && std::mem::take(&mut self.adding)
+        self.open && (std::mem::take(&mut self.adding) | std::mem::take(&mut self.pairing))
     }
 
     /// The left button on the map at `p`: a track chosen, or a station on it. Whether it was.
     pub fn press(&mut self, p: Option<DVec3>) -> bool {
         let (true, Some(p), Some(ways)) = (self.open && self.making.is_none(), p, self.ways.as_ref()) else { return false };
         let p = p.truncate();
+        if self.pairing {
+            let Some(own) = ways.get(self.chosen) else { return true };
+            let near = |t: &[DVec3]| trains::beside(t, p).1;
+            let all = ways.iter().enumerate().flat_map(|(i, w)| [(i != self.chosen).then_some((&w.there, w.both)), w.back.as_ref().map(|b| (b, w.both))]).flatten();
+            let Some((other, both)) = all.map(|t| (near(t.0), t)).filter(|t| t.0 < 5.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1) else { return true };
+            match trains::pair((&own.there, own.both), (other, both)) {
+                Some(w) => {
+                    (self.pairing, self.same_way, self.back, self.made) = (false, false, true, None);
+                    let n = self.chosen;
+                    self.ways.as_mut().unwrap()[n] = w;
+                }
+                None => self.same_way = true,
+            }
+            return true;
+        }
         if self.adding {
             if ways.get(self.chosen).is_some_and(|w| w.off(p) < 25.0) { self.stations.push(p) }
             return true;
@@ -190,8 +218,12 @@ impl TrainsUi {
                             if w.len() > 1 { ui.label(dim(tr("Click another one on the map to change it", "Click another one on the map to change it"))); }
                         });
                         crate::ui::check(ui, &mut self.back, if x.back.is_some() { tr("They come back on the track beside it", "They come back on the track beside it") } else { tr("It comes back on the same track", "It comes back on the same track") });
+                        if x.back.is_none() && !x.both { ui.colored_label(pal().warn, tr("Trains go only one way on this track: choose the one they come back on", "Trains go only one way on this track: choose the one they come back on")); }
+                        if (w.len() > 1 || x.back.is_some()) && ui.selectable_label(self.pairing, icons::labelled(Icon::Swap, tr("Choose the track to come back on", "Choose the track to come back on"))).clicked() { (self.pairing, self.adding, self.same_way) = (!self.pairing, false, false) }
+                        if self.pairing { ui.colored_label(pal().accent, tr("Click on the map on the track beside it", "Click on the map on the track beside it")); }
+                        if self.same_way { ui.colored_label(pal().error, tr("Trains go the same way on both. Right click on one of them: Reverse direction, and then look for the tracks again", "Trains go the same way on both. Right click on one of them: Reverse direction, and then look for the tracks again")); }
                         ui.horizontal(|ui| {
-                            if ui.selectable_label(self.adding, icons::labelled(Icon::Add, tr("Mark the stations", "Mark the stations"))).clicked() { self.adding = !self.adding }
+                            if ui.selectable_label(self.adding, icons::labelled(Icon::Add, tr("Mark the stations", "Mark the stations"))).clicked() { (self.adding, self.pairing) = (!self.adding, false) }
                             if !self.stations.is_empty() {
                                 ui.label(self.stations.len().to_string());
                                 if ui.button(tr("Clear the stations", "Clear the stations")).clicked() { self.stations.clear() }
@@ -268,7 +300,7 @@ impl TrainsUi {
         }
         if go && let Some(way) = self.ways.as_ref().and_then(|w| w.get(self.chosen)).cloned() {
             let ask = Ask { kind: self.kind, cars: self.cars, way, back: self.back, stations: self.stations.clone(), every: self.every, from: self.hours[0] * 60.0, to: self.hours[1] * 60.0, speed: self.speed };
-            (self.made, self.adding) = (None, false);
+            (self.made, self.adding, self.pairing) = (None, false, false);
             match trains::begin(ed, roots, ask) {
                 Ok((work, job)) => {
                     let (tx, rx) = std::sync::mpsc::channel();

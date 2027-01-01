@@ -233,7 +233,7 @@ impl Editor {
         let bed = |lat: f64| beds.iter().min_by(|a, b| ((a.0 - lat).abs() - a.1).max(0.0).total_cmp(&((b.0 - lat).abs() - b.1).max(0.0))).map_or(0.0, |b| b.2);
         let down = |lat: f64, h: f64, w: f64| { let r = bed(lat); if h > r + 0.03 { r + (h - r) * (1.0 - w) } else { h } };
         // the lanes: across, over the line, how wide, which way (along the line forward)
-        let lanes: Vec<(f64, f64, f64, i32, i32)> = model.def.paths.iter().map(|p| (p.start[0] as f64 * ms, p.start[1] as f64, p.width as f64, p.kind, if ms < 0.0 && p.direction < 2 { 1 - p.direction } else { p.direction })).collect();
+        let lanes: Vec<(f64, f64, f64, i32, i32)> = model.def.paths.iter().map(|p| (p.start[0] as f64 * ms, p.start[2] as f64, p.width as f64, p.kind, if ms < 0.0 && p.direction < 2 { 1 - p.direction } else { p.direction })).collect();
         // the tracks, and how much of the road each takes
         let joints: Vec<f64> = chain.iter().map(|c| c.2).chain(std::iter::once(line.total())).collect();
         let mut tracks = Vec::new();
@@ -273,7 +273,7 @@ impl Editor {
             }
             let head = rails.iter().map(|r| r.top).fold(f64::MIN, f64::max).max(-1.0);
             lifts.push(tline.point(u).z + head - line.point(s).z - top((lo + hi) / 2.0));
-            let paths = tm.def.paths.iter().filter(|p| p.kind == 2).map(|p| (p.start[0] as f64 * tms, p.start[1] as f64, p.width as f64, if tms < 0.0 && p.direction < 2 { 1 - p.direction } else { p.direction })).collect();
+            let paths = tm.def.paths.iter().filter(|p| p.kind == 2).map(|p| (p.start[0] as f64 * tms, p.start[2] as f64, p.width as f64, if tms < 0.0 && p.direction < 2 { 1 - p.direction } else { p.direction })).collect();
             tracks.push(Rail { piece: (m.track.0, m.track.1), line: tline, rails, paths, from: t0, to: t1, at: u });
         }
         // (a junction near the track: the crossing goes up to it, and its posts stand as near the

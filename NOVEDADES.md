@@ -4,6 +4,28 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.25 - 2027-01-01
+
+### Arreglado: los trenes y los colectivos de línea salen en la prueba de conducción
+«Prueba de conducción» abría el juego sin hacer correr los horarios, así que no aparecían ni los trenes ni los colectivos de línea. Ahora sí, si el mapa los tiene puestos.
+
+### Trenes: ida y vuelta en dos vías
+- Con dos vías paralelas, tocás «Elegir la vía de vuelta» y hacés clic en la de al lado. Sirve aunque una sea más larga que la otra.
+- Si en las dos los trenes van para el mismo lado, te lo dice y te explica cómo darla vuelta.
+- Los trenes que ponés con «Probar la IA» ya abierta aparecen sin tener que cerrarla.
+
+### Arreglado: el vagón se hundía en los pasos a nivel
+Ya no baja al cruzar la calle. Los pasos a nivel que ya tenías puestos se arreglan solos al abrir el mapa. Además, la pestaña «Barreras» ahora se llama «Pasos a nivel».
+
+### Colectivos instalados
+- Aparecen enseguida. Con muchos instalados podían tardar más de un minuto, y mientras tanto solo se veía el que trae el programa.
+- Salen todos: antes la lista se cortaba en 200. Los packs con muchas variantes van en un solo renglón, que se abre.
+- Al hacer clic en «Buscar» ya no se cierra la lista. Lo mismo en las paradas, los vehículos y los cruces.
+- «Buscar de nuevo», por si instalás uno con el programa abierto.
+
+### Autos de la IA
+- Algunos se veían solo con las ruedas. Ahora se muestra la carrocería que muestra el juego. Si te sigue pasando con alguno, avisá cuál es.
+
 ## 0.9.24 - 2027-01-01
 
 ### Nuevo: puentes argentinos

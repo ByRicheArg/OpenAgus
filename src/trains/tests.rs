@@ -183,6 +183,36 @@ fn one_train_goes_and_comes_back_on_a_single_track() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+/// Two single tracks side by side, one longer than the other and drawn either way: the trains go
+/// on one and come back on the other, as far as both go.
+#[test]
+fn trains_go_and_come_back_on_two_single_tracks() {
+    for turned in [false, true] {
+        let (mut ed, a, d) = crate::editor::rehearse_tests::troubled(&format!("trainpair{turned}"));
+        let roots = a.roots();
+        let mut long = vec![DVec2::new(20.0, 15.0), DVec2::new(20.0, 285.0)];
+        if turned { long.reverse() }
+        lay(&mut ed, &roots, 1, &long);
+        lay(&mut ed, &roots, 1, &[DVec2::new(24.2, 30.0), DVec2::new(24.2, 155.0)]);
+        let all = ways(ed.doc.as_ref().unwrap(), &roots);
+        assert!(all.len() == 2 && all.iter().all(|w| w.back.is_none() && w.both), "{}", all.len());
+        // (chosen by a click on the map)
+        let mut w = crate::ui_trains::TrainsUi::with(all);
+        assert!(w.press(Some(DVec3::new(24.5, 60.0, 0.0))));
+        let way = w.now().unwrap().clone();
+        let back = way.back.clone().expect("the way back");
+        println!("PAIR {:.0} m and {:.0} m", way.length(), length(&back));
+        assert!((way.length() - length(&back)).abs() < 8.0 && way.length() < 140.0);
+        // (they keep to the left)
+        assert!(beside(&way.there, at(&back, 20.0).0.truncate()).2);
+        assert!((at(&back, 0.0).0 - at(&way.there, 1e9).0).length() < 8.0);
+        let m = put(&mut ed, &roots, ask(way, 1, 2, Vec::new()));
+        println!("PAIR {m:?}");
+        assert!(m.not.is_none() && m.trips > 150, "{m:?}");
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
 /// The trains on their tracks, to look at (`LOOK_OUT=dir`).
 #[test]
 fn trains_to_look_at() {

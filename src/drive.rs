@@ -411,6 +411,10 @@ pub fn args(req: &Request, doc: &Document, target: glam::DVec2, yaw: f64, view: 
     if s.passengers {
         a.push("--passengers".into());
     }
+    // (the lines' buses and the trains run only when the game is told so)
+    if doc.timetable.lines.iter().any(|l| !l.tours.is_empty()) {
+        a.push("--schedule".into());
+    }
     a
 }
 
@@ -428,5 +432,18 @@ mod tests {
         let a = args(&req, &doc, glam::DVec2::new(-12.5, -3.0), -90.0, Vec::new());
         assert!(a.contains(&"--spawn=-12.50,-3.00,270.0".to_string()), "{a:?}");
         assert!(a.iter().all(|x| !x.starts_with("-1")), "{a:?}");
+    }
+
+    /// A drive on a map with lines has their buses and trains in it.
+    #[test]
+    fn the_lines_run_in_a_test_drive() {
+        let r = crate::install::Roots { omsi: "/nowhere".into(), content: "/nowhere".into() };
+        let mut doc = Document::new_map(&r, "Lines", "Lines", 1);
+        let req = Request { spawn: Spawn::Camera, settings: Default::default() };
+        let has = |doc: &Document| args(&req, doc, glam::DVec2::ZERO, 0.0, Vec::new()).contains(&"--schedule".to_string());
+        assert!(!has(&doc));
+        let l = doc.timetable.add_line("Tren");
+        doc.timetable.lines.iter_mut().find(|x| x.name == l).unwrap().tours.push(Default::default());
+        assert!(has(&doc));
     }
 }

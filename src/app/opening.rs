@@ -28,6 +28,8 @@ impl Ready {
         // (boulevards laid by an earlier version: the grass of their street's own footway)
         let types: std::collections::BTreeSet<String> = doc.tiles.values().flat_map(|t| t.tile.splines.iter()).map(|s| s.file.clone()).filter(|f| crate::boulevard::is_one(f)).collect();
         let regrown = crate::boulevard::regrown(roots, &types.into_iter().collect::<Vec<_>>());
+        // (the crossings made before 0.9.25 had their trains sink to the ground)
+        crate::level_crossing::raise_paths(roots, &doc);
         let mend = crate::cjunction::map::to_mend(roots, &doc);
         log::info!("the map's own files looked at in {:.1} s", t.elapsed().as_secs_f32());
         Ready { doc, regrown, mend }

@@ -795,12 +795,13 @@ impl TimetableUi {
                 self.picking = !self.picking;
             }
             let mut add = None;
-            egui::ComboBox::from_id_salt("tt add stop").selected_text(tr("Add stop…", "Добавить…")).width(150.0).height(320.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("tt add stop").selected_text(tr("Add stop…", "Добавить…")).width(150.0).height(320.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.stop_filter).hint_text(tr("Search", "Поиск")).desired_width(170.0));
                 let f = self.stop_filter.to_lowercase();
                 for s in self.stops.iter().filter(|s| f.is_empty() || s.name.to_lowercase().contains(&f)) {
                     if ui.selectable_label(false, format!("{}  ·  {}", s.name, s.id)).clicked() {
                         add = Some(s.id);
+                        ui.close();
                     }
                 }
             });
@@ -974,12 +975,13 @@ impl TimetableUi {
                 }
                 let mut add = None;
                 if let Some(f) = &self.fleet {
-                    egui::ComboBox::from_id_salt(("car use add", i)).selected_text(tr("Add a vehicle…", "Добавить транспорт…")).width(240.0).height(320.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(("car use add", i)).selected_text(tr("Add a vehicle…", "Добавить транспорт…")).width(240.0).height(320.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.vehicle_filter).hint_text(tr("Search", "Поиск")).desired_width(220.0));
                         let q = self.vehicle_filter.to_lowercase();
                         for v in f.vehicles.iter().filter(|v| q.is_empty() || v.name.to_lowercase().contains(&q) || v.rel.to_lowercase().contains(&q)).take(200) {
                             if ui.selectable_label(false, &v.name).on_hover_text(&v.rel).clicked() {
                                 add = Some(v.rel.clone());
+                                ui.close();
                             }
                         }
                     });

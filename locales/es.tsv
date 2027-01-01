@@ -6506,7 +6506,7 @@ On both sides, in one-way streets too	De los dos lados, también en las calles d
 barriers without room before the junction:	barreras sin lugar antes del cruce:
 Avenues	Avenidas
 Walkways	Peatonales
-Barriers	Barreras
+Barriers	Pasos a nivel
 Posts	Postes
 Directions	Sentidos
 Click where a road crosses a track	Hacé clic donde una calle cruza una vía
@@ -7475,3 +7475,10 @@ Curved fence	Cerco curvo
 Beside the road	Al costado de la calle
 Guard rails and walls	Guardarraíles y muros
 From its edge	Desde el borde
+Installed buses:	Colectivos instalados:
+For a bus installed just now	Para un colectivo recién instalado
+Reading the buses' names…	Leyendo los nombres de los colectivos…
+Trains go only one way on this track: choose the one they come back on	En esta vía los trenes van para un solo lado: elige la vía de vuelta
+Choose the track to come back on	Elegir la vía de vuelta
+Click on the map on the track beside it	Haz clic en el mapa sobre la vía de al lado
+Trains go the same way on both. Right click on one of them: Reverse direction, and then look for the tracks again	En las dos vías los trenes van para el mismo lado. Clic derecho en una de ellas: «Invertir sentido», y después busca las vías de nuevo

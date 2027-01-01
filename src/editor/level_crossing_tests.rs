@@ -54,7 +54,7 @@ fn lanes(ed: &Editor, a: &mut Assets, d: &std::path::Path) -> (Ends, Ends) {
             let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(*k));
             let Some(m) = a.spline_wait(&s.file, 3000) else { continue };
             for p in &m.def.paths {
-                let at = |l: f64| { let q = c.point_at(l); let r = roads::right(c.heading_at(l)) * p.start[0] as f64; DVec3::new(q.x + r.x, q.y + r.y, q.z + p.start[1] as f64) };
+                let at = |l: f64| { let q = c.point_at(l); let r = roads::right(c.heading_at(l)) * p.start[0] as f64; DVec3::new(q.x + r.x, q.y + r.y, q.z + p.start[2] as f64) };
                 out.push((at(0.0), at(s.length), p.kind));
             }
         }
@@ -297,5 +297,35 @@ fn the_footways_lead_through_the_railings() {
     ed.level.settings.walkers = false;
     press(&mut ed, &mut a, (300., 150.));
     assert!(objects(&ed, "Walkers").is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A train keeps its height over a crossing; one laid before, whose ways lay on the ground, is
+/// put right when its map is opened, once.
+#[test]
+fn a_train_does_not_sink_at_a_crossing() {
+    let (mut ed, mut a, d) = net("lcsink", &[(true, [(20., 150.), (580., 150.)])]);
+    track(&mut ed, &mut a, &d, (300., 20.), 0.0, 260.0, 0.0);
+    press(&mut ed, &mut a, (302., 153.));
+    let roots = a.roots();
+    let steps = |ed: &Editor| -> Vec<(i32, f64)> {
+        let (out, own) = lanes(ed, &mut Assets::new(roots.omsi.clone(), roots.content.clone()), &d);
+        own.iter().filter(|w| w.2 != 1).flat_map(|w| [w.0, w.1].map(|e| (w.2, e))).filter_map(|(k, e)| out.iter().filter(|o| o.2 == k).flat_map(|o| [o.0, o.1]).filter(|q| (*q - e).truncate().length() < 0.06).map(|q| (k, q.z - e.z)).next()).collect()
+    };
+    let now = steps(&ed);
+    println!("CROSSING {now:?}");
+    assert!(now.iter().any(|s| s.0 == 2) && now.iter().all(|s| s.1.abs() < 0.04), "{now:?}");
+    assert_eq!(lc::raise_paths(&roots, ed.doc.as_ref().unwrap()), 0);
+    // as an earlier version wrote it
+    let file = omsi_cfg::resolve_path(&d.join("content"), &objects(&ed, "Crossings\\crossing")[0].2);
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|_| omsi_cfg::vfs::read_text(&file).unwrap().to_string());
+    let mut l: Vec<String> = text.lines().map(str::to_string).collect();
+    for i in 0..l.len() { if l[i].trim() == "[path]" && l[i + 9].trim() == "2" { l[i + 3] = format!("{}", l[i + 3].trim().parse::<f64>().unwrap() - 0.28) } }
+    std::fs::write(&file, omsi_cfg::encode_text(&l.join("\r\n"))).unwrap();
+    assert!(steps(&ed).iter().any(|s| s.1 > 0.25));
+    assert_eq!(lc::raise_paths(&roots, ed.doc.as_ref().unwrap()), 1);
+    let now = steps(&ed);
+    assert!(now.iter().all(|s| s.1.abs() < 0.04), "{now:?}");
+    assert_eq!(lc::raise_paths(&roots, ed.doc.as_ref().unwrap()), 0);
     let _ = std::fs::remove_dir_all(d);
 }

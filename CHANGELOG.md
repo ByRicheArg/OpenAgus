@@ -4,6 +4,14 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.25 - 2027-01-01
+
+- A test drive runs the map's timetable: its trains and the lines' buses were missing from it.
+- Trains on two tracks side by side: the one to come back on is chosen on the map, whatever its length; trains put while the AI is being tried appear.
+- A train no longer goes down at a level crossing, and the crossings of a map are mended when it is opened.
+- The installed buses are found at once, all of them, by folder; a click in the search field of a list no longer shuts it.
+- The body of an AI car is shown as its scripts show it.
+
 ## 0.9.24 - 2027-01-01
 
 - Four bridges as those of Argentina: a low wall under a yellow rail, an old yellow wall under a tube, and New Jersey walls with or without a curved fence; prestressed girders, round columns under a cross beam, ends of precast panels.

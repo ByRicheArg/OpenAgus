@@ -124,7 +124,7 @@ pub fn track(content: &Path, i: usize) -> anyhow::Result<String> {
 pub struct Way {
     pub there: Vec<DVec3>,
     pub back: Option<Vec<DVec3>>,
-    /// The same track may be driven back on.
+    /// Trains may go either way on it (on both, where there are two).
     pub both: bool,
 }
 
@@ -172,6 +172,51 @@ impl Way {
     }
 }
 
+/// The piece of `a` that `b` runs beside.
+fn shared(a: &[DVec3], b: &[DVec3]) -> Option<(f64, f64)> {
+    let (la, lb) = (length(a), length(b));
+    let n = (la / 2.0).ceil().clamp(2.0, 20000.0) as usize;
+    let on: Vec<f64> = (0..=n).map(|k| la * k as f64 / n as f64).filter(|s| { let (at_b, off, _) = beside(b, at(a, *s).0.truncate()); off < 60.0 && at_b > 0.01 && at_b < lb - 0.01 }).collect();
+    Some((*on.first()?, *on.last()?)).filter(|r| r.1 - r.0 > 60.0)
+}
+
+fn piece(a: &[DVec3], (from, to): (f64, f64)) -> Vec<DVec3> {
+    if from < 3.0 && to > length(a) - 3.0 { return a.to_vec() }
+    let (mut out, mut along) = (vec![at(a, from).0], 0.0);
+    for w in a.windows(2) {
+        along += (w[1] - w[0]).truncate().length();
+        if along > from + 0.05 && along < to - 0.05 { out.push(w[1]) }
+    }
+    out.push(at(a, to).0);
+    out
+}
+
+/// Two tracks side by side as the way there and the way back (`both`: trains may go either way on
+/// it), as far as the two go together. None if trains go the same way on both, and only that way.
+pub fn pair(a: (&[DVec3], bool), b: (&[DVec3], bool)) -> Option<Way> {
+    let (mut there, mut back) = (a.0.to_vec(), b.0.to_vec());
+    if let (Some(x), Some(y)) = (shared(&there, &back), shared(&back, &there)) { (there, back) = (piece(&there, x), piece(&back, y)) }
+    let len = length(&there);
+    let (mut same, mut right) = (0, 0);
+    for k in 1..20 {
+        let (p, h) = at(&there, len * k as f64 / 20.0);
+        let (q, g) = at(&back, beside(&back, p.truncate()).0);
+        let d = DVec2::new(h.to_radians().sin(), h.to_radians().cos());
+        same += ((h - g).to_radians().cos() > 0.0) as usize;
+        right += (d.perp_dot((q - p).truncate()) < 0.0) as usize;
+    }
+    let (same, right) = (same > 9, right > 9);
+    match (a.1, b.1) {
+        // (trains keep to the left in Argentina: the other one is on the right)
+        (true, true) => { if !right { there.reverse() } if same == right { back.reverse() } }
+        _ if !same => {}
+        (_, true) => back.reverse(),
+        (true, _) => there.reverse(),
+        _ => return None,
+    }
+    Some(Way { there, back: Some(back), both: a.1 && b.1 })
+}
+
 /// Every track of the map, the longest first. (It takes its time on a big map.)
 pub fn ways(doc: &Document, roots: &Roots) -> Vec<Way> {
     let mut files = Files::new(vec![roots.content.clone(), roots.omsi.clone()]);
@@ -208,38 +253,24 @@ pub fn ways(doc: &Document, roots: &Roots) -> Vec<Way> {
     for i in 0..runs.len() {
         if gone[i] { continue }
         gone[i] = true;
-        let (mut a, free) = runs[i].clone();
+        let (a, free) = runs[i].clone();
         let len = length(&a);
         let n = (len / 40.0).ceil().clamp(4.0, 400.0) as usize;
-        let mut best: Option<(usize, f64, bool, bool)> = None;
+        let mut best: Option<(usize, f64)> = None;
         for (j, (b, other)) in runs.iter().enumerate().skip(i + 1).filter(|(j, _)| !gone[*j]) {
-            let (mut near, mut same, mut right) = (0, 0, 0);
+            let (mut near, mut same) = (0, 0);
             for k in 0..=n {
                 let (p, h) = at(&a, len * k as f64 / n as f64);
                 let (s, off, _) = beside(b, p.truncate());
                 if !(2.0..12.0).contains(&off) { continue }
-                let (q, g) = at(b, s);
                 near += 1;
-                same += ((h - g).to_radians().cos() > 0.0) as usize;
-                let d = DVec2::new(h.to_radians().sin(), h.to_radians().cos());
-                right += (d.perp_dot((q - p).truncate()) < 0.0) as usize;
+                same += ((h - at(b, s).1).to_radians().cos() > 0.0) as usize;
             }
-            let (part, same, right) = (near as f64 / (n + 1) as f64, same * 2 > near, right * 2 > near);
+            let (part, same) = (near as f64 / (n + 1) as f64, same * 2 > near);
             // (one that only goes the same way is no way back)
-            if part > 0.5 && (!same || *other || free) && best.is_none_or(|x| part > x.1) { best = Some((j, part, same, right)) }
+            if part > 0.5 && (!same || *other || free) && best.is_none_or(|x| part > x.1) { best = Some((j, part)) }
         }
-        let mut way = Way { both: free, ..Default::default() };
-        if let Some((j, _, same, right)) = best {
-            gone[j] = true;
-            let (mut b, other) = runs[j].clone();
-            if free && other {
-                // (trains keep to the left in Argentina: the other one is on the right)
-                if !right { a.reverse() }
-                if same == right { b.reverse() }
-            } else if same { if other { b.reverse() } else { a.reverse() } }
-            way.back = Some(b);
-        }
-        way.there = a;
+        let way = best.and_then(|(j, ..)| { let w = pair((&a, free), (&runs[j].0, runs[j].1))?; gone[j] = true; Some(w) }).unwrap_or(Way { there: a, both: free, ..Default::default() });
         out.push(way);
     }
     out

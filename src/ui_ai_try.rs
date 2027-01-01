@@ -60,7 +60,8 @@ pub struct AiTryUi {
 }
 
 fn stamp(ed: &Editor) -> u64 {
-    ed.doc.as_ref().map_or(0, |d| d.tiles.values().map(|t| t.content_rev).fold(d.tiles.len() as u64, |a, r| a.wrapping_mul(31).wrapping_add(r)))
+    // (the lines and the vehicles too: trains put while it ran never came)
+    ed.doc.as_ref().map_or(0, |d| d.tiles.values().map(|t| t.content_rev).fold(d.tiles.len() as u64 ^ d.timetable.edit.rotate_left(17) ^ d.traffic.edit.rotate_left(41), |a, r| a.wrapping_mul(31).wrapping_add(r)))
 }
 
 impl AiTryUi {

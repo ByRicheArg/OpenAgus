@@ -395,5 +395,18 @@ pub fn tours(times: &Times, runs: [Option<&Runs>; 2], rest: f32, depot: &str) ->
     out
 }
 
+/// Each departure a train or a bus of its own: the game takes one off the road as soon as it has
+/// stopped at the end of the last run it has to do, and one that had another to do stood there
+/// until then.
+pub fn one_run_each(tours: Vec<omsi_timetable::Tour>) -> Vec<omsi_timetable::Tour> {
+    let mut out: Vec<omsi_timetable::Tour> = Vec::new();
+    for t in tours {
+        for trip in &t.trips {
+            out.push(omsi_timetable::Tour { number: (out.len() + 1).to_string(), ai_group: t.ai_group.clone(), extra: t.extra.clone(), trips: vec![trip.clone()] });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;

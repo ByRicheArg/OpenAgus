@@ -512,7 +512,7 @@ impl Job {
         let tours = real::tours(&times, [runs.first(), runs.get(1)], rest - 1.0, &group);
         made.trains = tours.len();
         made.trips = tours.iter().map(|t| t.trips.len()).sum();
-        let tours = one_run_each(tours);
+        let tours = real::one_run_each(tours);
         if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == line) { l.tours = tours }
         doc.timetable.touch_line(&line);
         let zug = format!("{TRAINS}\\{}_{}.zug", kind.file, ask.cars.clamp(1, 12));
@@ -522,24 +522,12 @@ impl Job {
     }
 }
 
-/// Each departure a train of its own: the game takes a train off the road as soon as it has
-/// stopped at the end of the last run it has to do, and one that had another to do stood there
-/// until then.
-fn one_run_each(tours: Vec<omsi_timetable::Tour>) -> Vec<omsi_timetable::Tour> {
-    let mut out: Vec<omsi_timetable::Tour> = Vec::new();
-    for t in tours {
-        for trip in &t.trips {
-            out.push(omsi_timetable::Tour { number: (out.len() + 1).to_string(), ai_group: t.ai_group.clone(), extra: t.extra.clone(), trips: vec![trip.clone()] });
-        }
-    }
-    out
-}
-
-/// The same for the trains a map has had since before. How many lines were changed.
+/// The trains a map has had since before, and its lines of buses only the AI drives, leave at the
+/// end of each run ([`real::one_run_each`]). How many lines were changed.
 pub fn let_them_go(doc: &mut Document) -> usize {
-    let old: Vec<String> = doc.timetable.lines.iter().filter(|l| l.tours.iter().any(|t| t.ai_group.starts_with(GROUP) && t.trips.len() > 1)).map(|l| l.name.clone()).collect();
+    let old: Vec<String> = doc.timetable.lines.iter().filter(|l| l.tours.iter().any(|t| (t.ai_group.starts_with(GROUP) || !l.user_allowed && t.ai_group.starts_with(crate::ambience::DEPOT)) && t.trips.len() > 1)).map(|l| l.name.clone()).collect();
     for name in &old {
-        if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == *name) { l.tours = one_run_each(std::mem::take(&mut l.tours)) }
+        if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == *name) { l.tours = real::one_run_each(std::mem::take(&mut l.tours)) }
         doc.timetable.touch_line(name);
     }
     old.len()

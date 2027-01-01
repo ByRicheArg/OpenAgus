@@ -4,6 +4,10 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.28 - 2027-01-01
+
+- The buses of the lines only the AI drives are taken off at the end of their run, as the trains are.
+
 ## 0.9.27 - 2027-01-01
 
 - A map's name, description and picture are changed from the start page, without opening it.

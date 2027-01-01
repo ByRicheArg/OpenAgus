@@ -18,6 +18,9 @@ use crate::stop_model::Kind;
 use crate::timetable::network::{Files, Network};
 use crate::timetable::route::{self, Problem};
 
+/// How the depots of the buses only the AI drives begin.
+pub const DEPOT: &str = "IA ";
+
 /// The least of a way that is worth a bus (m).
 const LEAST: f64 = 250.0;
 
@@ -170,7 +173,7 @@ pub fn begin(ed: &mut Editor, g: &Georef, ask: &Ask) -> Option<Work> {
     ed.doc.as_ref()?;
     let mark = ed.history.mark();
     // the lines put before keep their track and their times: other buses for them
-    let had: BTreeMap<String, String> = ask.bus.keys().map(|n| (n.clone(), format!("IA {n}"))).filter(|(_, d)| ed.doc.as_ref().is_some_and(|doc| doc.traffic.groups.iter().any(|g| g.is_depot && g.name.eq_ignore_ascii_case(d)))).collect();
+    let had: BTreeMap<String, String> = ask.bus.keys().map(|n| (n.clone(), format!("{DEPOT}{n}"))).filter(|(_, d)| ed.doc.as_ref().is_some_and(|doc| doc.traffic.groups.iter().any(|g| g.is_depot && g.name.eq_ignore_ascii_case(d)))).collect();
     if !had.is_empty() && let Some(doc) = ed.doc.as_mut() {
         let before = crate::history::Snapshot { traffic: Some(doc.traffic.clone()), ..Default::default() };
         for (n, d) in &had {
@@ -322,9 +325,9 @@ impl Job {
             }
             doc.timetable.touch_trip(&trip);
             let runs = Runs { trip: trip.clone(), minutes, after };
-            let depot = format!("IA {line}");
+            let depot = format!("{DEPOT}{line}");
             let one = Times { ways: vec![t], ..Default::default() };
-            let tours = real::tours(&one, [Some(&runs), None], 4.0, &depot);
+            let tours = real::one_run_each(real::tours(&one, [Some(&runs), None], 4.0, &depot));
             if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == line) {
                 for mut t in tours { t.number = (l.tours.len() + 1).to_string(); l.tours.push(t) }
             }
@@ -376,7 +379,7 @@ mod tests {
         assert_eq!(made.ways, 1, "{made:?}");
         let doc = ed.doc.as_ref().unwrap();
         let l = doc.timetable.lines.iter().find(|l| made.lines.contains(&l.name)).unwrap();
-        assert!(!l.user_allowed && !l.tours.is_empty() && l.tours.iter().all(|t| t.ai_group.starts_with("IA ")));
+        assert!(!l.user_allowed && !l.tours.is_empty() && l.tours.iter().all(|t| t.ai_group.starts_with("IA ") && t.trips.len() == 1), "each leaves at the end of its run");
         assert!(doc.traffic.groups.iter().any(|g| g.is_depot && g.name.starts_with("IA ")));
         // (asked for again with two buses: its depot has both, and the line is not doubled)
         let two: Vec<(String, String)> = [Some(5), Some(4)].map(|p| (crate::ugarte::write(&a.roots().content, p).unwrap(), String::new())).to_vec();

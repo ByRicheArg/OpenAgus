@@ -4,6 +4,13 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.28 - 2027-01-01
+
+### Los colectivos de la IA desaparecen al terminar el recorrido
+- Igual que los trenes: cuando paran en la última parada, se van. Antes se quedaban en la punta esperando la próxima salida.
+- Vale para las líneas que ponés con «Colectivos de la IA». Las que ya tenías se arreglan al abrir el mapa; después guardalo.
+- Las líneas que manejás vos siguen como estaban.
+
 ## 0.9.27 - 2027-01-01
 
 ### Nombre, descripción y foto del mapa, desde la pantalla de inicio

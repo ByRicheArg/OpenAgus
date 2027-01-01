@@ -113,7 +113,7 @@ fn trains_run_on_a_double_track() {
     // (a map's trains of before, which went to and fro: each run is a train of its own now)
     let trip = |n: &str| omsi_timetable::TourTrip { trip: n.into(), profile: 0, departure: 5.0 };
     let old = vec![omsi_timetable::Tour { number: "1".into(), ai_group: GROUP.into(), extra: "1023".into(), trips: vec![trip("a"), trip("b"), trip("a")] }];
-    let new = one_run_each(old);
+    let new = real::one_run_each(old);
     assert!(new.len() == 3 && new.iter().all(|t| t.trips.len() == 1 && t.extra == "1023") && new[2].number == "3");
     let n = ed.doc.as_ref().unwrap().tiles.len();
     println!("TRAINS tiles {n} {:?}", ed.doc.as_ref().unwrap().order);

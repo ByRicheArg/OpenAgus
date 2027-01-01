@@ -1,0 +1,9 @@
+01-casa-rosada.jpg	La Casa Rosada
+02-congreso.jpg	El Congreso de la Nación
+03-once.jpg	Estación Once, sobre Pueyrredón
+04-constitucion.jpg	Estación Constitución
+05-cabildo.jpg	El Cabildo
+06-flechas.jpg	Una flecha en cada giro, con el número de la línea
+07-probar-la-ia.jpg	«Probar la IA» avisa qué pasa en el juego y lo arregla
+08-varios-colectivos.jpg	Varios colectivos por línea, y tu propio track
+09-pestanas.jpg	Las pestañas de abajo, por tema

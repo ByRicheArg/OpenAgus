@@ -26,6 +26,11 @@ export const IMG = {
   linea: cap("0.9.18", "01-linea-236"),
   tutorial: cap("0.9.18", "05-tutorial"),
   skins: cap("0.9.18", "02-skins"),
+  rosada: cap("0.9.20", "01-casa-rosada"),
+  congreso: cap("0.9.20", "02-congreso"),
+  once: cap("0.9.20", "03-once"),
+  constitucion: cap("0.9.20", "04-constitucion"),
+  cabildo: cap("0.9.20", "05-cabildo"),
 };
 
 export const es = {
@@ -77,9 +82,9 @@ export const es = {
       pair: [["skins", "Las skins que trae el Ugarte"], ["tutorial", "El tutorial, con práctica en tu mapa"]],
     },
     {
-      id: "moron", h: "Morón ya está adentro",
-      p: ["Open Agus nació para hacer el mapa de la línea 236, de Morón a Laferrere. Por eso trae hechos varios lugares de la zona. Los ponés con un clic."],
-      gallery: [["monumento", "El monumento a San Martín"], ["catedral", "La catedral"], ["estacion", "La estación"], ["universidad", "La Universidad de Morón y su plaza"], ["cancha", "La cancha"], ["texalar", "La rotonda de Texalar"], ["cementerio", "La entrada del cementerio"]],
+      id: "moron", h: "Morón y Buenos Aires ya están adentro",
+      p: ["Open Agus nació para hacer el mapa de la línea 236, de Morón a Laferrere. Por eso trae hechos varios lugares de la zona, y también edificios del centro de Buenos Aires. Los ponés con un clic."],
+      gallery: [["monumento", "El monumento a San Martín"], ["catedral", "La catedral"], ["estacion", "La estación"], ["universidad", "La Universidad de Morón y su plaza"], ["cancha", "La cancha"], ["texalar", "La rotonda de Texalar"], ["cementerio", "La entrada del cementerio"], ["once", "Estación Once"], ["constitucion", "Estación Constitución"], ["rosada", "La Casa Rosada"], ["congreso", "El Congreso"], ["cabildo", "El Cabildo"]],
     },
     {
       id: "amigos", h: "Armalo con un amigo",
@@ -164,9 +169,9 @@ export const en = {
       pair: [["skins", "The liveries the Ugarte comes in"], ["tutorial", "The tutorial, with practice on your own map"]],
     },
     {
-      id: "moron", h: "Morón is already inside",
-      p: ["Open Agus began as a way to make the map of bus line 236, from Morón to Laferrere, in Greater Buenos Aires. That is why several places of the area come ready made. Place them with one click."],
-      gallery: [["monumento", "The San Martín monument"], ["catedral", "The cathedral"], ["estacion", "The railway station"], ["universidad", "The University of Morón and its square"], ["cancha", "The football ground"], ["texalar", "The Texalar roundabout"], ["cementerio", "The cemetery gate"]],
+      id: "moron", h: "Morón and Buenos Aires are already inside",
+      p: ["Open Agus began as a way to make the map of bus line 236, from Morón to Laferrere, in Greater Buenos Aires. That is why several places of the area come ready made, along with buildings of downtown Buenos Aires. Place them with one click."],
+      gallery: [["monumento", "The San Martín monument"], ["catedral", "The cathedral"], ["estacion", "The railway station"], ["universidad", "The University of Morón and its square"], ["cancha", "The football ground"], ["texalar", "The Texalar roundabout"], ["cementerio", "The cemetery gate"], ["once", "Once railway station"], ["constitucion", "Constitución railway station"], ["rosada", "The Casa Rosada"], ["congreso", "The Congress"], ["cabildo", "The Cabildo"]],
     },
     {
       id: "amigos", h: "Build it with a friend",

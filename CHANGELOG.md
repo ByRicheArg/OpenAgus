@@ -4,6 +4,15 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.20 - 2026-12-31
+
+- Fixed: cars that drove in "Try the AI" and not in the game. A car group put on the streets was saved without its curve over the day (`unsched_trafficdens.txt`), which openOMSI takes for no traffic.
+- "Try the AI" says what the game will make of the saved map, puts right what it can and runs its lines through openOMSI's own timetable.
+- Arrows of the route: one at each turn of a line, with its number, and road signs before it if wanted.
+- The stations Once and Constitución, the Casa Rosada, the Congress and the Cabildo of Buenos Aires.
+- Several buses for each line of the AI, and a GPS track of one's own as a line.
+- Tabs and menus by subject; lanes of a junction joined by drawing them.
+
 ## 0.9.19 - 2026-12-31
 
 - Parked buses: a rectangle marked on the map is filled with light copies of the buses chosen, side by side, slanted or in a line, seen before they are put; or one by one.

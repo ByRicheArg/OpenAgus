@@ -180,8 +180,8 @@ impl AiTryUi {
                 }
                 if r.lines() > 0 && g.lines.is_empty() { look = ui.button(icons::labelled(Icon::Check, tr("See if the lines run in the game", "See if the lines run in the game"))).on_hover_text(tr("Runs the saved timetable through openOMSI's own: it may take some seconds", "Runs the saved timetable through openOMSI's own: it may take some seconds")).clicked() }
                 if !g.lines.is_empty() { ui.label(RichText::new(tr("A bus comes at the hours of its line: in the game choose a day and a time when it runs.", "A bus comes at the hours of its line: in the game choose a day and a time when it runs.")).small().color(pal().text_dim)); }
+                ui.separator();
             }
-            ui.separator();
             if stuck.is_empty() {
                 ui.label(RichText::new(tr("Nobody is stuck.", "Nobody is stuck.")).color(pal().ok));
             } else {
@@ -261,7 +261,8 @@ mod tests {
         assert!(r.stuck().is_empty(), "{:?}", r.stuck());
         assert!(worst < 4.0, "{worst}");
         if let Ok(out) = std::env::var("LOOK_OUT") {
-            let mut ui = AiTryUi { run: Some(r), people: (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).ok()).collect(), ..Default::default() };
+            let game = Some(crate::ai_game::check(ed.doc.as_ref().unwrap(), &roots, false, false));
+            let mut ui = AiTryUi { game, run: Some(r), people: (0..crate::light_people::PEOPLE).filter_map(|i| crate::light_people::person(&roots.content, i).ok()).collect(), ..Default::default() };
             crate::editor::look_tests::look_ui(&format!("{out}/ia-ventana.png"), 700, 420, |ctx| { crate::i18n::set(crate::i18n::from_code("es")); ui.window(ctx, &mut ed, ctx.content_rect(), &mut false) });
             let mut x = FrameExtras::default();
             ui.show(&Camera::default(), &mut x);

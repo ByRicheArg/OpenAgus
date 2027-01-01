@@ -4,6 +4,32 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.20 - 2026-12-31
+
+### Arreglado: autos que andaban en «Probar la IA» y no en el juego
+- **Los autos vuelven a salir en openOMSI.** Al marcar en «Tráfico e IA» qué grupos circulan, el editor guardaba el grupo sin su curva de horarios, y openOMSI lo tomaba como «ninguno».
+- **Los mapas que ya quedaron así se arreglan con un botón:** abrí **Probar → «Probar la IA»**. La ventana dice qué va a pasar en el juego y qué falta: cambios sin guardar, un mapa sin autos propios o autos sin horario.
+- **También revisa las líneas,** con los horarios del propio openOMSI: cuántas salidas tiene cada una por día y por qué no saldría alguna.
+- Acordate de que los colectivos salen en el horario de su línea: en el juego elegí una hora en la que circulen.
+
+### Nuevo: flechas del recorrido
+- **Transporte público → «Flechas del recorrido…»:** pone solo una flecha amarilla con el número de la línea en cada giro. En openOMSI se ven con la opción «Flechas de ruta colocadas en el mapa».
+- **Si querés, también carteles verdes** en la vereda antes de cada giro. Vienen apagados.
+
+### Nuevo: estaciones y edificios de gobierno
+- **Estación Once, Estación Constitución, Casa Rosada, Congreso y Cabildo,** en la pestaña «Argentina» de los objetos. Tienen la planta real y las fachadas hechas mirando fotos.
+- Se ponen con un clic o, si tu mapa está ubicado en la Tierra, todos en su lugar real.
+- Las estaciones traen el edificio y el hall; los andenes y las vías van aparte.
+
+### Mejoras en los colectivos de la IA
+- **Varios colectivos por línea,** mezclados, cada uno con su skin.
+- **Tu propio track:** un archivo GPS tuyo puede ser una línea más.
+
+### Los menús, ordenados por tema
+- **Abajo, en las calles:** carriles junto a los bulevares, y lomas de burro, entradas de garaje y finales de calle todos juntos.
+- **Arriba:** «Calles y edificios», «Transporte público» y «Probar» reúnen lo que estaba repartido en el menú Mapa.
+- **Los carriles se unen dibujándolos** sobre el cruce.
+
 ## 0.9.19 - 2026-12-31
 
 ### Nuevo: colectivos estacionados para garajes y terminales

@@ -74,6 +74,8 @@ pub enum Action {
     PlayHere(bool),
     /// A test drive in OMSI 2 itself (the map and what it needs copied into its folder).
     PlayOriginal,
+    /// The map and all it uses copied into the OMSI 2 folder, for the game opened on its own.
+    ToOmsi,
     /// The selected splines' lanes as one object of AI paths, opened in the crossing editor.
     AiPathsObject,
     /// Start a test drive as the Test drive window asked.
@@ -293,6 +295,8 @@ pub enum Action {
     Traffic,
     /// Open or close the Real place window (satellite, terrain, OSM).
     Geo,
+    /// The place in 3D (Google's) shown in the view, or put away.
+    City,
     /// The map generator (OSM, LiDAR): its section of the Real place window.
     MapGen,
     /// The Import GTFS window.

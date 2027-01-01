@@ -69,26 +69,7 @@ impl Imagery {
 
     /// Put up (or replace) a tile's picture.
     pub fn upload(&mut self, gpu: &Gpu, k: TileKey, mips: &Mips, opacity: f32) {
-        let top = &mips.0[0];
-        let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("imagery"),
-            size: wgpu::Extent3d { width: top.width(), height: top.height(), depth_or_array_layers: 1 },
-            mip_level_count: mips.0.len() as u32,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        for (level, img) in mips.0.iter().enumerate() {
-            gpu.queue.write_texture(
-                wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                img.as_raw(),
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(img.width() * 4), rows_per_image: Some(img.height()) },
-                wgpu::Extent3d { width: img.width(), height: img.height(), depth_or_array_layers: 1 },
-            );
-        }
-        let view = tex.create_view(&Default::default());
+        let view = texture(gpu, mips);
         self.tiles.insert(k, Entry { view, rev: REV.fetch_add(1, Ordering::Relaxed), opacity });
     }
 
@@ -117,4 +98,28 @@ impl Imagery {
     pub(super) fn opacity(&self, k: TileKey) -> f32 {
         self.tiles.get(&k).map(|e| e.opacity).unwrap_or(0.0)
     }
+}
+
+/// A picture with its smaller copies in the graphics card.
+pub(super) fn texture(gpu: &Gpu, mips: &Mips) -> wgpu::TextureView {
+    let top = &mips.0[0];
+    let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("imagery"),
+        size: wgpu::Extent3d { width: top.width(), height: top.height(), depth_or_array_layers: 1 },
+        mip_level_count: mips.0.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    for (level, img) in mips.0.iter().enumerate() {
+        gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            img.as_raw(),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(img.width() * 4), rows_per_image: Some(img.height()) },
+            wgpu::Extent3d { width: img.width(), height: img.height(), depth_or_array_layers: 1 },
+        );
+    }
+    tex.create_view(&Default::default())
 }

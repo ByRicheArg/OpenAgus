@@ -47,6 +47,12 @@ pub struct AmbienceUi {
     /// The buses go as they are installed, with all they have.
     whole: bool,
     every: f32,
+    /// At least one every so many minutes (0: as they really run).
+    least: f32,
+    often: bool,
+    /// What the stops put are, and the stops that the installation has: their files and names.
+    stop: crate::ambience::StopLook,
+    find_stop: String,
     making: Option<Receiver<Copies>>,
     /// The lines being put: their stops, a way a frame, and then their ways beside the window.
     work: Option<ambience::Work>,
@@ -286,11 +292,13 @@ impl AmbienceUi {
         self.made = self.work.take().map(|w| w.end(ed, done));
     }
 
-    pub fn window(&mut self, ctx: &egui::Context, ed: &mut Editor, assets: Option<&mut Assets>, roots: Option<&Roots>, georef: Option<Georef>) {
+    pub fn window(&mut self, ctx: &egui::Context, ed: &mut Editor, assets: Option<&mut Assets>, roots: Option<&Roots>, lib: Option<&crate::library::Library>, georef: Option<Georef>) {
         if !self.open { return self.on(ctx, ed, assets) }
         if self.every < 1.0 { self.every = 12.0 }
+        if self.least < 1.0 { self.least = 6.0 }
         let mut open = true;
         let mut go = false;
+        let mut gone: Option<(String, bool)> = None;
         egui::Window::new(icons::labelled(Icon::Bus, tr("Buses of the AI", "Buses of the AI"))).id(egui::Id::new("ambience window")).open(&mut open).default_width(520.0).default_height(560.0).show(ctx, |ui| {
             let (Some(g), Some(roots)) = (georef.as_ref(), roots) else {
                 ui.label(tr("The map needs its place on the Earth: set it in Map > Real place", "The map needs its place on the Earth: set it in Map > Real place"));
@@ -368,9 +376,14 @@ impl AmbienceUi {
             ui.add_space(6.0);
             let mut stops = !self.no_stops;
             if check(ui, &mut stops, tr("Put the stops the map lacks", "Put the stops the map lacks")).changed() { self.no_stops = !stops }
+            if stops { stop_choice(ui, &mut self.stop, &mut self.find_stop, lib); }
             ui.horizontal(|ui| {
                 ui.label(tr("Where the real departures are not known, every", "Where the real departures are not known, every"));
                 ui.add(egui::DragValue::new(&mut self.every).range(2.0..=120.0).suffix(" min"));
+            });
+            ui.horizontal(|ui| {
+                check(ui, &mut self.often, tr("More often than they really run: one at least every", "More often than they really run: one at least every")).on_hover_text(tr("A line that goes by every twenty minutes and has only some blocks on the map is hardly ever seen. Also for the lines that are on the map already", "A line that goes by every twenty minutes and has only some blocks on the map is hardly ever seen. Also for the lines that are on the map already"));
+                ui.add_enabled(self.often, egui::DragValue::new(&mut self.least).range(2.0..=60.0).suffix(" min"));
             });
             ui.add_space(4.0);
             let ready = !self.chosen.is_empty() && !self.buses.is_empty();
@@ -381,6 +394,19 @@ impl AmbienceUi {
                 });
             } else {
                 go = ui.add_enabled(ready && assets.is_some(), egui::Button::new(icons::labelled(Icon::Bus, tr("Put them on the map", "Put them on the map")))).clicked();
+            }
+            let there = ed.doc.as_ref().map(ambience::there).unwrap_or_default();
+            if !there.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new(format!("{} ({})", tr("On the map now", "On the map now"), there.len())).strong());
+                egui::ScrollArea::vertical().id_salt("ambience there").max_height(110.0).show(ui, |ui| for (l, n) in &there {
+                    ui.horizontal(|ui| {
+                        ui.label(l.as_str());
+                        ui.label(RichText::new(format!("{n} {}", tr("departures", "отправлений"))).small().color(pal().text_dim));
+                        if ui.button(icons::labelled(Icon::Delete, tr("Take away", "Take away"))).on_hover_text(tr("The line, its departures and its buses; its stops stay", "The line, its departures and its buses; its stops stay")).clicked() { gone = Some((l.clone(), false)) }
+                        if ui.button(tr("With its stops", "With its stops")).on_hover_text(tr("Its stops too, but for those that another line serves", "Its stops too, but for those that another line serves")).clicked() { gone = Some((l.clone(), true)) }
+                    });
+                });
             }
             for (n, s) in &self.saved {
                 ui.label(RichText::new(format!("{n}: {} → {} {}, {:.0} → {:.0} MB", s.triangles.0, s.triangles.1, tr("triangles", "треугольников"), s.pictures.0 as f64 / 1e6, s.pictures.1 as f64 / 1e6)).small().color(pal().text_dim));
@@ -395,6 +421,7 @@ impl AmbienceUi {
             }
         });
         self.open = open;
+        if let Some((l, stops)) = gone { ambience::remove(ed, &l, stops); self.made = None }
         if go && let Some(roots) = roots.cloned() {
             let want: BTreeSet<Bus> = self.chosen.iter().flat_map(|n| self.buses_of(n)).collect();
             let whole = self.whole;
@@ -424,7 +451,7 @@ impl AmbienceUi {
                 }
             }
             if let (true, Some(g), Some((_, lines))) = (step.is_some(), georef.as_ref(), self.here.as_ref()) {
-                let mut ask = Ask { ways: Vec::new(), bus: BTreeMap::new(), stops: !self.no_stops, every: self.every };
+                let mut ask = Ask { ways: Vec::new(), bus: BTreeMap::new(), stops: !self.no_stops, stop: self.stop.clone(), every: self.every, least: self.often.then_some(self.least) };
                 for n in &self.chosen {
                     let f: Vec<(String, String)> = self.buses_of(n).iter().filter_map(|b| of.get(b).cloned()).collect();
                     if f.is_empty() { continue }
@@ -436,6 +463,31 @@ impl AmbienceUi {
         }
         self.on(ctx, ed, step);
     }
+}
+
+/// Which stop is put: one the editor makes, the invisible one of OMSI, any that is installed.
+fn stop_choice(ui: &mut egui::Ui, stop: &mut ambience::StopLook, find: &mut String, lib: Option<&crate::library::Library>) {
+    use crate::{ambience::StopLook, stop_model::Kind};
+    const PLAIN: &str = "Sceneryobjects\\Generic\\bus_stop.sco";
+    let plain = tr("The invisible one of OMSI", "The invisible one of OMSI");
+    let name = |f: &str| if f.eq_ignore_ascii_case(PLAIN) { plain.to_string() } else { lib.and_then(|l| l.find(f)).map_or_else(|| f.to_string(), |a| a.name.clone()) };
+    let now = match stop { StopLook::Own(k) => k.name().to_string(), StopLook::File(f) => name(f) };
+    ui.horizontal(|ui| {
+        ui.label(tr("Which stop:", "Which stop:"));
+        egui::ComboBox::from_id_salt("ambience stop").selected_text(now).width(260.0).height(360.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+            let mut took = None;
+            if ui.selectable_label(matches!(stop, StopLook::File(f) if f.eq_ignore_ascii_case(PLAIN)), plain).clicked() { took = Some(StopLook::File(PLAIN.into())) }
+            for k in Kind::ALL { if ui.selectable_label(*stop == StopLook::Own(k), k.name()).clicked() { took = Some(StopLook::Own(k)) } }
+            ui.separator();
+            ui.label(RichText::new(tr("Those installed", "Those installed")).small().color(pal().text_dim));
+            ui.add(egui::TextEdit::singleline(find).hint_text(tr("Search", "Поиск")).desired_width(f32::INFINITY));
+            let word = find.trim().to_lowercase();
+            // (the editor's own are made for the place they stand at)
+            let all = lib.map(|l| l.assets.iter().filter(|a| a.is_bus_stop && !a.rel.eq_ignore_ascii_case(PLAIN) && !a.rel.to_lowercase().starts_with("sceneryobjects\\openmapper\\stops\\") && (word.is_empty() || a.name.to_lowercase().contains(&word) || a.rel.to_lowercase().contains(&word))).take(200).collect::<Vec<_>>()).unwrap_or_default();
+            for a in all { if ui.selectable_label(matches!(stop, StopLook::File(f) if f.eq_ignore_ascii_case(&a.rel)), &a.name).on_hover_text(&a.rel).clicked() { took = Some(StopLook::File(a.rel.clone())) } }
+            if let Some(t) = took { *stop = t; ui.close(); }
+        });
+    });
 }
 
 #[cfg(test)]
@@ -497,14 +549,16 @@ mod tests {
         crate::i18n::set(crate::i18n::from_code("es"));
         let mut ed = Editor::default();
         ed.open(crate::selection::tests::flat_map(4));
+        let tour = |n: usize| omsi_timetable::Tour { number: n.to_string(), ai_group: "IA 1 A".into(), extra: "1023".into(), trips: vec![omsi_timetable::TourTrip { trip: "x".into(), profile: 0, departure: 300.0 }] };
+        ed.doc.as_mut().unwrap().timetable.lines.push(omsi_timetable::Line { name: "1 A".into(), tours: (1..=96).map(tour).collect(), ..Default::default() });
         let d = std::env::temp_dir().join("oa-amb-none");
         let roots = Roots { omsi: d.clone(), content: d };
         let g = Georef::Local { at: DVec2::new(400.0, 400.0), lat: -34.6496, lon: -58.6204, rot: 0.0 };
         let item = |r: &str, n: &str| Item { rel: r.into(), name: n.into() };
         let mut w = AmbienceUi { open: true, fleet: Some(vec![item("Vehicles\\A\\a.bus", "Ugarte Europeo IV OH1618"), item("Vehicles\\B\\b.bus", "Mercedes-Benz 1114")]), buses: vec![("Vehicles\\A\\a.bus".into(), None)], ..Default::default() };
         w.paints.insert("Vehicles\\A\\a.bus".into(), vec!["Línea 236".into()]);
-        crate::editor::look_tests::look_ui(&format!("{out}/colectivos-ia.png"), 660, 620, |ctx| {
-            w.window(ctx, &mut ed, None, Some(&roots), Some(g));
+        crate::editor::look_tests::look_ui(&format!("{out}/colectivos-ia.png"), 660, 760, |ctx| {
+            w.window(ctx, &mut ed, None, Some(&roots), None, Some(g));
             if w.chosen.is_empty() { w.chosen = w.here.iter().flat_map(|h| h.1.keys().take(3).cloned()).collect(); if let Some(n) = w.chosen.iter().nth(1).cloned() { w.own.insert(n, vec![("Vehicles\\A\\a.bus".into(), Some(0)), ("Vehicles\\B\\b.bus".into(), None)]); } }
         });
     }

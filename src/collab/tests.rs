@@ -645,3 +645,20 @@ fn long_session(undos: bool) {
     assert!(!ana.notes.iter().chain(&bruno.notes).any(|n| matches!(n, Note::RecoveryFailed(_) | Note::Unreadable(_))));
     let _ = std::fs::remove_dir_all(content);
 }
+
+/// The satellite pictures are not sent: whoever joins is told which tiles have one, to load them
+/// from the same source.
+#[test]
+fn a_guest_knows_which_tiles_have_a_satellite_picture() {
+    let base = std::env::temp_dir().join(format!("openmapper-collab-geo-{}", std::process::id()));
+    let (host, guest) = (base.join("h"), base.join("g"));
+    let text = r#"{"anchor":{"tile":[0,0],"lat":-34.65,"lon":-58.62},"source":"Bing","opacity":0.6,"tiles":{"0_0":{"imagery":{"source":"Bing","zoom":19,"stamp":1}},"1_0":{"terrain":"T"},"-1_2":{"imagery":{"source":"Bing","zoom":19,"stamp":1}}}}"#;
+    let g: crate::geo::GeoFile = serde_json::from_str(text).unwrap();
+    g.save(&host).unwrap();
+    super::geo_put(&super::geo_text(&host), &guest);
+    let got = crate::geo::GeoFile::load(&guest);
+    assert_eq!((got.anchor, got.source.as_str(), got.opacity), (g.anchor, "Bing", 0.6));
+    assert!(got.tiles.is_empty());
+    assert_eq!(got.wanted, ["-1_2", "0_0"]);
+    let _ = std::fs::remove_dir_all(base);
+}

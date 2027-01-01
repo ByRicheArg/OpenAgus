@@ -155,7 +155,13 @@ impl Collector<'_> {
         let lower = rel.to_lowercase();
         let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
         let mut textures: Vec<(String, Vec<PathBuf>)> = Vec::new();
-        if lower.ends_with(".sli") {
+        if lower.ends_with(".zug") {
+            // (a train is a list of its cars, each a vehicle in a folder elsewhere)
+            for (car, _) in omsi_vehicle::vehicle::Train::load(path).map(|t| t.cars).unwrap_or_default() {
+                // (an entry may also name a group of the AI lists)
+                if car.contains('.') { self.file(&car, true) }
+            }
+        } else if lower.ends_with(".sli") {
             if let Ok(def) = omsi_scenery::Spline::load(path) {
                 let dirs = crate::assets::texture_dirs(&self.roots.omsi, &self.roots.content, &dir);
                 textures.extend(def.textures.iter().map(|t| (t.file.clone(), dirs.clone())));

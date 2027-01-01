@@ -509,7 +509,11 @@ fn download_and_replace(r: &Release, come: &AtomicU8) -> Result<(), String> {
         return Err(tr("The download does not match its checksum: not installed.", "Скачанное не совпадает с контрольной суммой: не устанавливаю.").to_string());
     }
     let program = extract_program(&r.asset, &bytes)?;
-    replace_self(&program).map_err(|e| format!("{}: {e}", tr("Could not replace the program", "Не удалось заменить программу")))
+    replace_self(&program).map_err(|e| {
+        let said = format!("{}: {e}", tr("Could not replace the program", "Не удалось заменить программу"));
+        // (what nearly always holds it: one of its own that was left running)
+        if e.kind() == std::io::ErrorKind::PermissionDenied { format!("{said}\n{}", tr("Close every Open Agus that is open, or restart the computer, and try again", "Close every Open Agus that is open, or restart the computer, and try again")) } else { said }
+    })
 }
 
 /// The program's file out of the package.
@@ -575,9 +579,22 @@ fn replace_self(program: &[u8]) -> std::io::Result<()> {
     // simply takes the old one's place and the running program keeps its own copy)
     #[cfg(windows)]
     {
-        let old = exe.with_extension("old");
-        let _ = std::fs::remove_file(&old);
-        if let Err(e) = std::fs::rename(&exe, &old).and_then(|_| std::fs::rename(&new, &exe)) {
+        // (the one of the last update may still run in another window: that one keeps its file)
+        let old = (0..50).map(|i| exe.with_extension(if i == 0 { "old".to_string() } else { format!("old{i}") })).find(|p| !p.exists() || std::fs::remove_file(p).is_ok()).unwrap_or_else(|| exe.with_extension("old"));
+        // (an antivirus holds a program just written for some seconds: tried again until it lets go)
+        let patient = |from: &Path, to: &Path| {
+            let mut left = 40;
+            loop {
+                match std::fs::rename(from, to) {
+                    Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && left > 0 => {
+                        left -= 1;
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                    }
+                    r => break r,
+                }
+            }
+        };
+        if let Err(e) = patient(&exe, &old).and_then(|_| patient(&new, &exe)) {
             if !exe.exists() && old.exists() {
                 let _ = std::fs::rename(&old, &exe);
             }
@@ -604,6 +621,7 @@ fn replace_self(program: &[u8]) -> std::io::Result<()> {
 pub fn clean_up() {
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::fs::remove_file(exe.with_extension("old"));
+        for i in 1..50 { let _ = std::fs::remove_file(exe.with_extension(format!("old{i}"))); }
         let _ = std::fs::remove_file(exe.with_extension("new"));
         // (what the update of a version up to 0.8.1 left, under the name it had)
         let _ = std::fs::remove_file(exe.with_file_name("openmapper.old"));

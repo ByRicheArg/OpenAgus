@@ -17,7 +17,7 @@ LANGS = "be ca cs de es fr hi hu id it ja kk ko ms nl pl pt-pt pt sv th tl tr uk
 # (the languages a new text has to be translated into)
 NEEDED = ["es"]
 STR = r'"((?:[^"\\]|\\.)*)"'
-CALL = re.compile(r"\btr\(\s*" + STR + r"\s*,\s*" + STR + r"\s*\)", re.S)
+CALL = re.compile(r"\btr\(\s*" + STR + r"\s*,\s*" + STR + r"\s*,?\s*\)", re.S)
 CMD = re.compile(r"\bcmd!\(\s*[\w:]+\s*,\s*" + STR + r"\s*,\s*" + STR, re.S)
 PLACEHOLDER = re.compile(r"\{[^{}]*\}|%[a-z]|%\{[^}]*\}")
 

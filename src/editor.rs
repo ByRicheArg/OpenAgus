@@ -2222,7 +2222,7 @@ pub mod line236_tests;
 #[cfg(test)]
 mod median_tests;
 #[cfg(test)]
-mod lane_tests;
+pub(crate) mod lane_tests;
 #[cfg(test)]
 mod aim_tests;
 #[cfg(test)]

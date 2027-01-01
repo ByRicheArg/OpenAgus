@@ -50,6 +50,8 @@ pub(crate) fn look_ui(out: &str, w: u32, h: u32, mut frame: impl FnMut(&egui::Co
     let ctx = egui::Context::default();
     crate::ui::style(&ctx);
     crate::theme::Choice::from_code("dark").apply(&ctx);
+    // (`LOOK_ES=1`: in Spanish, for the release page)
+    if std::env::var_os("LOOK_ES").is_some() { crate::i18n::set(crate::i18n::Lang::Es) }
     let format = gpu.scene_format;
     let mut r = egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions { msaa_samples: 1, depth_stencil_format: None, dithering: false, predictable_texture_filtering: false });
     let target = gpu.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });

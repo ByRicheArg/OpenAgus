@@ -139,8 +139,9 @@ impl Renderer {
         });
         pass.set_viewport(vp[0], vp[1], vp[2], vp[3], 0.0, 1.0);
         pass.set_bind_group(0, &self.globals_bind, &[]);
-        // ground
-        if let Some(ground) = &self.ground_bind {
+        // the place in 3D, and the map's own ground (left out where the place's is to be seen)
+        calls += self.city.draw(&mut pass);
+        if let Some(ground) = self.ground_bind.as_ref().filter(|_| !self.city.bare) {
             pass.set_pipeline(&self.terrain_pipeline);
             pass.set_bind_group(2, ground, &[]);
             pass.set_index_buffer(self.terrain_index.slice(..), wgpu::IndexFormat::Uint32);

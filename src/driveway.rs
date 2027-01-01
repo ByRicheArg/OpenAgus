@@ -88,8 +88,25 @@ impl Size {
         face(&[Vec3::new(-f, 0.0, g), Vec3::new(-w, -OUT, g), Vec3::new(-w, 0.0, top)], &ramp);
         face(&[Vec3::new(w, -OUT, g), Vec3::new(f, 0.0, g), Vec3::new(w, 0.0, top)], &ramp);
         let material = Material { name: "Concrete".into(), color: [1.0; 4], texture: Some(TEXTURE.into()), specular: [0.02; 3], ..Default::default() };
-        Source { name: format!("Garage entrance {:.1} m", self.wide as f32 / 10.0), model: Model { parts: vec![Part::new("Body", m)], materials: vec![material] }, abs_height: true, ..Default::default() }
+        Source { name: format!("Garage entrance {:.1} m", self.wide as f32 / 10.0), model: Model { parts: vec![Part::new("Body", m)], materials: vec![material] }, abs_height: true, extra: SURFACE.into(), ..Default::default() }
     }
+}
+
+/// What wheels ride on: without it they went through the ramp and on along the kerb under it.
+const SURFACE: &str = "[surface]\n\n";
+
+/// The ones made before 0.9.29 get it. How many.
+pub fn rideable(content: &Path) -> usize {
+    let dir = omsi_cfg::resolve_path(content, FOLDER);
+    let mut n = 0;
+    for p in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("sco"))) {
+        let Ok(b) = std::fs::read(&p) else { continue };
+        if b.windows(9).any(|w| w.eq_ignore_ascii_case(b"[surface]")) { continue }
+        let mut t = b.clone();
+        t.extend(format!("\n{SURFACE}").as_bytes());
+        if std::fs::write(&p, t).is_ok() { n += 1 }
+    }
+    n
 }
 
 /// Smoothed concrete with its joints and tyre marks, and the ribbed ramp below it.

@@ -95,6 +95,7 @@ pub(super) fn tip(c: &Command, ed: &Editor, f: BarFacts) -> String {
             let dirty = ed.doc.as_ref().is_some_and(|d| d.is_dirty());
             format!("{}{}{}", tr("Save", "Сохранить"), key_hint(Cmd::Save), if dirty { tr(": there are unsaved changes", ": есть несохранённые изменения") } else { "" })
         }
+        "Copy the map into the OMSI folder" => tr("Saves the map and copies it with everything it uses into the OMSI 2 folder: then open OMSI 2 or openOMSI on its own and choose it. Only what has changed is copied", "Saves the map and copies it with everything it uses into the OMSI 2 folder: then open OMSI 2 or openOMSI on its own and choose it. Only what has changed is copied").to_string(),
         "Import assets…" => tr("Import assets: a mod folder or .zip, a .obj / .x / .o3d model (or drop files on the window)", "Импорт ассетов: папка мода или .zip, модель .obj / .x / .o3d (или перетащите файлы в окно)").to_string(),
         "Undo" => format!("{}{}{}", tr("Undo", "Отменить"), key_hint(Cmd::Undo), ed.history.undo_label().map(|l| format!(": {l}")).unwrap_or_default()),
         "Select" => tool(Tool::Select),

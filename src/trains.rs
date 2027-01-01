@@ -398,25 +398,35 @@ fn stops_of(doc: &Document, name: &str) -> HashSet<i64> {
 
 /// A line of trains taken away, with its stops.
 pub fn remove(ed: &mut Editor, name: &str) {
+    take_away(ed, name, GROUP, tr("Trains of the AI", "Trains of the AI"), |f| f.eq_ignore_ascii_case(STOP))
+}
+
+/// A line of the AI taken away with its trips and the group (`own`: how its name begins) its
+/// vehicles come from, and those of its stops that `stop` takes by their file and no other line
+/// serves. One step.
+pub fn take_away(ed: &mut Editor, name: &str, own: &str, label: &str, stop: impl Fn(&str) -> bool) {
     let Some(doc) = ed.doc.as_mut() else { return };
     let mark = ed.history.mark();
-    let ids = stops_of(doc, name);
+    let mut ids = stops_of(doc, name);
     let before = Snapshot { timetable: Some(doc.timetable.clone()), traffic: Some(doc.traffic.clone()), ..Default::default() };
     let (mut trips, mut groups) = (HashSet::new(), HashSet::new());
     for l in doc.timetable.lines.iter().filter(|l| l.name == name) { for t in &l.tours { groups.insert(t.ai_group.clone()); trips.extend(t.trips.iter().map(|x| x.trip.clone())) } }
     doc.timetable.delete_line(name);
+    trips.retain(|t| !doc.timetable.lines.iter().any(|l| l.tours.iter().any(|x| x.trips.iter().any(|x| x.trip.eq_ignore_ascii_case(t)))));
     for t in trips { doc.timetable.delete_trip(&t) }
-    groups.retain(|g| g.starts_with(GROUP) && !doc.timetable.lines.iter().any(|l| l.tours.iter().any(|t| t.ai_group == *g)));
+    for t in &doc.timetable.trips { for s in &t.stations { ids.remove(s); } }
+    groups.retain(|g| g.starts_with(own) && !doc.timetable.lines.iter().any(|l| l.tours.iter().any(|t| t.ai_group == *g)));
     doc.traffic.groups.retain(|g| !groups.contains(&g.name));
     doc.traffic.touch(crate::traffic::File::AiLists);
-    ed.history.push_snapshot(tr("Trains of the AI", "Trains of the AI"), before);
-    let keys: Vec<TileKey> = doc.tiles.iter().filter(|(_, t)| t.tile.objects.iter().any(|o| ids.contains(&o.id) && o.file.eq_ignore_ascii_case(STOP))).map(|(k, _)| *k).collect();
-    ed.history.begin(tr("Trains of the AI", "Trains of the AI"));
+    ed.history.push_snapshot(label, before);
+    let goes = |o: &omsi_map::MapObject| ids.contains(&o.id) && stop(&o.file);
+    let keys: Vec<TileKey> = doc.tiles.iter().filter(|(_, t)| t.tile.objects.iter().any(goes)).map(|(k, _)| *k).collect();
+    ed.history.begin(label);
     for k in keys {
         ed.history.touch_tile(doc, k);
-        if let Some(t) = doc.tiles.get_mut(&k) { t.tile.objects.retain(|o| !(ids.contains(&o.id) && o.file.eq_ignore_ascii_case(STOP))); t.touch_content(); }
+        if let Some(t) = doc.tiles.get_mut(&k) { t.tile.objects.retain(|o| !goes(o)); t.touch_content(); }
     }
-    ed.history.merge_since(mark, tr("Trains of the AI", "Trains of the AI"));
+    ed.history.merge_since(mark, label);
 }
 
 /// The stops put along the track; trains put there before go.

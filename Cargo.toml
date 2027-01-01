@@ -1,6 +1,6 @@
 [package]
 name = "openmapper"
-version = "0.9.28"
+version = "0.9.29"
 edition = "2024"
 rust-version = "1.93"
 license = "AGPL-3.0-only"
@@ -87,6 +87,8 @@ data-url = "0.3"
 # the OpenStreetMap map drawn as a picture (src/osm_map.rs): shapes and the street names
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 ab_glyph = "0.2"
+# (the triangles of the place in 3D come packed)
+draco-core = { version = "2.8", default-features = false, features = ["decoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
 ureq = { version = "3.4", default-features = false, features = ["rustls", "platform-verifier"] }
 # the Lua syntax check of the map scripts (src/scripting.rs), Lua 5.4 as openOMSI runs
 full_moon = { version = "3.0.0", default-features = false, features = ["lua54"] }
@@ -130,4 +132,6 @@ wgpu-naga-bridge = { git = "https://github.com/openOMSI-Project/wgpu-openomsi", 
 naga = { git = "https://github.com/openOMSI-Project/wgpu-openomsi", rev = "4eb06e5bf8062be2978d93e95556a4dd83f1d3b8" }
 
 [dev-dependencies]
+# (tiles of a made-up place, packed as Google's are)
+draco-core = { version = "2.8", default-features = false, features = ["encoder", "decoder", "edgebreaker_valence_encode", "edgebreaker_valence_decode"] }
 base64 = "0.23"

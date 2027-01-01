@@ -160,6 +160,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 if menu_item(ui, Icon::Import, tr("Import assets…", "Импорт ассетов…"), "", true) {
                     actions.push(Action::Import);
                 }
+                if menu_item(ui, Icon::UploadFile, tr("Copy the map into the OMSI folder", "Copy the map into the OMSI folder"), "", true) {
+                    actions.push(Action::ToOmsi);
+                }
                 if menu_item(ui, Icon::Share, tr("Export map for sharing…", "Экспорт карты для обмена…"), "", true) {
                     actions.push(Action::Export);
                 }
@@ -457,6 +460,9 @@ pub(super) fn menu_bar(root: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, c
                 menu_caption(ui, tr("From the real world", "Из реального мира"));
                 if menu_item(ui, Icon::Satellite, tr("Real place: satellite, terrain, OSM…", "Реальное место: спутник, рельеф, OSM…"), &key(Cmd::Imagery), true) {
                     actions.push(Action::Geo);
+                }
+                if menu_item(ui, Icon::Public, tr("The place in 3D (Google)", "The place in 3D (Google)"), "", true) {
+                    actions.push(Action::City);
                 }
                 if menu_item(ui, Icon::Terrain, tr("Import LiDAR…", "Импорт LiDAR…"), "", true) {
                     st.lidar.open = true;

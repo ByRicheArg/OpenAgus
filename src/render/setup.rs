@@ -284,6 +284,7 @@ impl Renderer {
                 view_formats: &[],
             })
             .create_view(&Default::default());
+        let city = city::CityView::new(gpu, &globals_layout);
         Renderer {
             queue: gpu.queue.clone(),
             hide_splines: false,
@@ -329,6 +330,7 @@ impl Renderer {
             linear,
             mask_sampler,
             imagery: imagery::Imagery::new(gpu),
+            city,
             white,
             flat_normal,
             default_orm,

@@ -387,6 +387,13 @@ pub struct GeoUi {
     /// Google's copyright line for the place.
     google: Option<Receiver<Result<sources::Viewport, String>>>,
     google_line: Option<String>,
+    /// The place in 3D: whether it is shown, what shows it, and since when another is wanted (not
+    /// one for each letter of a key, nor for each metre the map is moved on the Earth).
+    pub city_on: bool,
+    /// Frames left in which the window goes to that part of it.
+    city_ask: u8,
+    city: Option<crate::city::City>,
+    city_wait: Option<(crate::city::Key, u64, std::time::Instant)>,
     uploads: Vec<(TileKey, Mips)>,
     /// Pictures not kept on disk (Google's), made again at each opening.
     memory: HashMap<TileKey, Arc<image::RgbaImage>>,
@@ -464,6 +471,10 @@ impl Default for GeoUi {
             custom: Source { builtin: false, ..sources::builtin()[0].clone() },
             google: None,
             google_line: None,
+            city_on: false,
+            city_ask: 0,
+            city: None,
+            city_wait: None,
             uploads: Vec::new(),
             memory: HashMap::new(),
             rebuild: Vec::new(),
@@ -939,6 +950,14 @@ impl GeoUi {
     /// New tiles get imagery by themselves (when the map is placed and that is on).
     fn watch_new(&mut self, ed: &mut Editor, prefs: &GeoPrefs) {
         let Some(doc) = &ed.doc else { return };
+        // (a map that came from another person: the tiles that had imagery there get it here)
+        if !self.file.wanted.is_empty() && !self.busy() && self.georef().is_some() {
+            let keys: Vec<TileKey> = std::mem::take(&mut self.file.wanted).iter().filter_map(|n| { let (x, y) = n.split_once('_')?; Some((x.parse().ok()?, y.parse().ok()?)) }).filter(|k| doc.tiles.contains_key(k) && self.file.tile(*k).imagery.is_none()).collect();
+            self.touch();
+            self.known = doc.tiles.keys().copied().collect();
+            if !keys.is_empty() { self.load(ed, prefs, keys, true, false) }
+            return;
+        }
         let now: BTreeSet<TileKey> = doc.tiles.keys().copied().collect();
         let fresh: Vec<TileKey> = now.difference(&self.known).copied().collect();
         self.known = now;
@@ -1617,6 +1636,7 @@ impl GeoUi {
                 ui.hyperlink_to(RichText::new(tr("Terms of use", "Условия использования")).small(), &c.key_link);
             }
         }
+        self.city_ui(ui, prefs);
         self.keys_ui(ui, prefs);
         self.custom_ui(ui, prefs);
         ui.add_space(4.0);
@@ -1805,6 +1825,112 @@ impl GeoUi {
                 g.visible.then(|| (tile_origin(*k), t.id(), (self.file.opacity * g.opacity).clamp(0.0, 1.0)))
             })
             .collect()
+    }
+
+    /// The place in 3D asked for or put away. Whether there is something to say about it first.
+    pub fn toggle_city(&mut self, prefs: &Prefs) -> Option<&'static str> {
+        if self.city_on { self.city_on = false; return None }
+        if self.georef().is_none() {
+            self.open = true;
+            return Some(tr("First say where the map lies on the Earth, in this window", "First say where the map lies on the Earth, in this window"));
+        }
+        if crate::city::Key::of(&prefs.geo).is_none() {
+            (self.open, self.city_ask) = (true, 30);
+            return Some(tr("It needs a free key: this window says how to get it", "It needs a free key: this window says how to get it"));
+        }
+        self.city_on = true;
+        None
+    }
+
+    /// A frame of the place in 3D.
+    pub fn city_frame(&mut self, prefs: &Prefs, cam: &crate::camera::Camera, size: (f32, f32), ed: &Editor, r: &mut crate::render::Renderer, gpu: &crate::gpu::Gpu) {
+        let want = (self.city_on && ed.doc.is_some()).then(|| crate::city::Key::of(&prefs.geo).zip(self.georef())).flatten();
+        let Some((key, geo)) = want else {
+            (self.city, self.city_wait) = (None, None);
+            r.city.sync(gpu, None, cam.origin());
+            return;
+        };
+        if !self.city.as_ref().is_some_and(|c| c.is_for(&key, &geo)) {
+            self.city = None;
+            if !self.city_wait.as_ref().is_some_and(|w| w.0 == key && w.1 == geo.stamp()) { self.city_wait = Some((key.clone(), geo.stamp(), std::time::Instant::now())) }
+            if self.city_wait.as_ref().is_some_and(|w| w.2.elapsed().as_secs_f32() > 0.8) { self.city = Some(crate::city::City::new(key, geo)) }
+        }
+        let Some(city) = &mut self.city else { r.city.sync(gpu, None, cam.origin()); return };
+        let doc = ed.doc.as_ref().unwrap();
+        city.tick(cam, size, &prefs.city, &|p| doc.tiles.contains_key(&crate::doc::tile_of(p)).then(|| doc.ground(p)));
+        r.city.sync(gpu, Some((city, &prefs.city)), cam.origin());
+    }
+
+    /// Whose the 3D in sight is, on the view's foot; what keeps it from being seen.
+    pub fn city_line(&self, ctx: &egui::Context, view: egui::Rect) {
+        let Some(c) = self.city.as_ref().filter(|_| self.city_on) else { return };
+        let text = match &c.error { Some(e) => format!("{}: {e}", tr("The place in 3D", "The place in 3D")), None => c.credits() };
+        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("city line")));
+        let g = p.layout_no_wrap(text, egui::FontId::proportional(11.0), Color32::WHITE);
+        let at = view.left_bottom() + egui::vec2(8.0, -6.0 - g.size().y);
+        p.rect_filled(egui::Rect::from_min_size(at, g.size()).expand(3.0), 3.0, Color32::from_black_alpha(130));
+        p.galley(at, g, Color32::WHITE);
+    }
+
+    /// The place in 3D in this window: its key, and how it is shown.
+    fn city_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Prefs) {
+        use crate::city::{Key, Look, ION, ION_LINK};
+        let ask = self.city_ask > 0;
+        self.city_ask = self.city_ask.saturating_sub(1);
+        let part = egui::CollapsingHeader::new(tr("The place in 3D (Google)", "The place in 3D (Google)")).open(ask.then_some(true)).show(ui, |ui| {
+            ui.label(RichText::new(tr("Google's 3D buildings, trees and ground in the view, as the satellite pictures are. It comes as you move and is only to be looked at: nothing is kept or goes into the map.", "Google's 3D buildings, trees and ground in the view, as the satellite pictures are. It comes as you move and is only to be looked at: nothing is kept or goes into the map.")).small().color(pal().text_dim));
+            let has = Key::of(&prefs.geo).is_some();
+            ui.add_enabled_ui(has && self.georef().is_some(), |ui| { crate::ui::check(ui, &mut self.city_on, tr("Show it on the map", "Show it on the map")); });
+            if !has || prefs.geo.key(ION).is_some() {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Cesium ion key (free)", "Cesium ion key (free)"));
+                    ui.hyperlink_to(tr("get a key", "получить ключ"), ION_LINK);
+                });
+                if !has { ui.label(RichText::new(tr("Make a free account of Cesium ion, for personal use, open Access Tokens and copy the Default Token here. It is kept on this computer only.", "Make a free account of Cesium ion, for personal use, open Access Tokens and copy the Default Token here. It is kept on this computer only.")).small().color(pal().text_dim)); }
+                let key = prefs.geo.keys.entry(ION.to_string()).or_default();
+                let changed = ui.add(egui::TextEdit::singleline(key).password(true).hint_text(tr("key", "ключ")).desired_width(f32::INFINITY)).changed();
+                if changed {
+                    *key = key.trim().to_string();
+                    prefs.geo.keys.retain(|_, v| !v.trim().is_empty());
+                    prefs.save();
+                    // (just pasted: nothing else is left to do)
+                    if !has && prefs.geo.key(ION).is_some() && self.georef().is_some() { self.city_on = true }
+                }
+            }
+            if !self.city_on { return }
+            let was = prefs.city;
+            let l = &mut prefs.city;
+            egui::Grid::new("city look").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
+                ui.label(tr("Opacity", "Непрозрачность"));
+                ui.add(egui::Slider::new(&mut l.solid, 0.1..=1.0).show_value(false));
+                ui.end_row();
+                ui.label(tr("Height", "Высота"));
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(&mut l.lift).speed(0.05).range(-60.0..=60.0).suffix(" m").max_decimals(2));
+                    if ui.small_button(tr("Find it again", "Find it again")).on_hover_text(tr("The place's ground is laid on the map's once more", "The place's ground is laid on the map's once more")).clicked() {
+                        l.lift = Look::default().lift;
+                        if let Some(c) = &mut self.city { c.level() }
+                    }
+                });
+                ui.end_row();
+                ui.label(tr("Detail", "Детализация"));
+                ui.horizontal(|ui| for (n, off) in [(tr("low", "низкая"), 28.0), (tr("middle", "средняя"), 14.0), (tr("high", "высокая"), 7.0)] { ui.selectable_value(&mut l.off, off, n); });
+                ui.end_row();
+            });
+            crate::ui::check(ui, &mut l.bare, tr("Hide the map's own ground", "Hide the map's own ground"));
+            if *l != was { prefs.save() }
+            if let Some(c) = &self.city {
+                match &c.error {
+                    Some(e) => { ui.colored_label(pal().warn, e); }
+                    None if c.busy() => { ui.label(RichText::new(tr("Loading…", "Загрузка…")).small().color(pal().text_dim)); }
+                    None => {}
+                }
+            }
+        });
+        if ask {
+            part.header_response.scroll_to_me(Some(egui::Align::TOP));
+            ui.ctx().request_repaint();
+        }
     }
 
     fn keys_ui(&mut self, ui: &mut egui::Ui, prefs: &mut Prefs) {
@@ -2087,5 +2213,42 @@ mod tests {
         let held: Vec<TileKey> = (0..4).flat_map(|x| (0..4).map(move |y| (x, y))).collect();
         let s = gpu_sides(&held, DVec2::ZERO, 300.0);
         assert!(s.values().all(|e| *e >= 2048));
+    }
+
+    /// Asked for without a key, the window opens where one is put; with one it is shown at once
+    /// (`LOOK_OUT=dir` to look at the window).
+    #[test]
+    fn the_place_in_3d_asks_for_its_key() {
+        let (mut w, mut ed, mut prefs, mut town) = (GeoUi::default(), Editor::default(), Prefs::default(), crate::ui_mapgen::MapgenUi::default());
+        prefs.geo.keys.clear();
+        ed.open(crate::selection::tests::flat_map(1));
+        assert!(w.toggle_city(&prefs).is_some() && w.open && !w.city_on, "where the map lies first");
+        w.follow(&ed);
+        w.file.anchor = Some(crate::geo::Anchor { tile: [0, 0], lat: -34.65, lon: -58.62, rotation: 0.0, scale: 1.0 });
+        assert!(w.toggle_city(&prefs).is_some() && w.city_ask > 0 && !w.city_on, "then a key");
+        if let Ok(out) = std::env::var("LOOK_OUT") {
+            crate::editor::look_tests::look_ui(&format!("{out}/3d-llave.png"), 900, 900, |ctx| w.window(ctx, &mut ed, &mut prefs, &mut town));
+        }
+        prefs.geo.keys.insert(crate::city::ION.into(), "k".into());
+        assert!(w.toggle_city(&prefs).is_none() && w.city_on);
+        if let Ok(out) = std::env::var("LOOK_OUT") {
+            crate::editor::look_tests::look_ui(&format!("{out}/3d-opciones.png"), 900, 900, |ctx| { w.city_ask = 30; w.window(ctx, &mut ed, &mut prefs, &mut town) });
+        }
+        assert!(w.toggle_city(&prefs).is_none() && !w.city_on);
+    }
+
+    /// A map that came from another person loads the tiles that had imagery there, once.
+    #[test]
+    fn a_map_sent_loads_its_pictures_by_itself() {
+        let (mut w, mut ed, prefs) = (GeoUi::default(), Editor::default(), Prefs::default());
+        ed.open(crate::selection::tests::flat_map(2));
+        w.follow(&ed);
+        w.watch_new(&mut ed, &prefs.geo);
+        assert!(w.job.is_none(), "nothing by itself on a map of one's own");
+        w.file.anchor = Some(crate::geo::Anchor { tile: [0, 0], lat: -34.65, lon: -58.62, rotation: 0.0, scale: 1.0 });
+        w.file.wanted = vec!["0_0".into(), "1_1".into(), "40_40".into()];
+        w.watch_new(&mut ed, &prefs.geo);
+        assert!(w.job.is_some() && w.file.wanted.is_empty());
+        if let Some(j) = &w.job { j.cancel.store(true, Ordering::Relaxed) }
     }
 }

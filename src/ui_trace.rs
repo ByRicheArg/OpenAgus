@@ -324,7 +324,7 @@ impl TraceWindow {
             }
             let mut assets = assets;
             if let (Some((i, stops)), Some(a)) = (put, assets.as_deref_mut()) {
-                let got = ed.place_line_stops(a, &stops, &self.worlds[i].0, self.stop_kind.unwrap_or(Kind::Pole));
+                let got = ed.place_line_stops(a, &stops, &self.worlds[i].0, self.stop_kind.unwrap_or(Kind::Pole), None);
                 let mut said = format!("{} {} / {}", tr("Bus stops placed:", "Bus stops placed:"), got.by_road + got.loose, stops.len());
                 for (n, what) in [(got.loose, tr("where there is no road yet, beside the track:", "where there is no road yet, beside the track:")), (got.there, tr("there already:", "there already:"))] {
                     if n > 0 { said += &format!(" · {what} {n}") }

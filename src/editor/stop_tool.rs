@@ -366,7 +366,7 @@ impl Editor {
     /// A line's stops put where its track passes them: (where, name), in their order, `way` the
     /// track. Each on the side its buses go, by the road there; where the map has no road yet,
     /// on the ground beside the track. One step.
-    pub fn place_line_stops(&mut self, assets: &mut Assets, stops: &[(DVec2, String)], way: &[DVec2], kind: Kind) -> Placed {
+    pub fn place_line_stops(&mut self, assets: &mut Assets, stops: &[(DVec2, String)], way: &[DVec2], kind: Kind, file: Option<&str>) -> Placed {
         let mut out = Placed::default();
         let Some(doc) = self.doc.as_ref() else { return out };
         // (the roads out of sight have not been read yet: without them there is no road there)
@@ -422,7 +422,17 @@ impl Editor {
             }
             let label = if name.trim().is_empty() { tr("Stop", "Остановка") } else { name.trim() };
             match self.put_stop(&spot, &set, Some(label)) {
-                Ok(_) => {
+                Ok(made) => {
+                    // (one of the installation in its place, the invisible one of OMSI for one: it
+                    // has the same settings)
+                    if let (Some(f), Some(doc)) = (file, self.doc.as_mut()) {
+                        for (k, id) in made {
+                            if let Some(t) = doc.tiles.get_mut(&k) {
+                                if let Some(o) = t.tile.objects.iter_mut().find(|o| o.id == id) { o.file = f.to_string() }
+                                t.touch_content();
+                            }
+                        }
+                    }
                     stood.push(at);
                     if on_road { out.by_road += 1 } else { out.loose += 1 }
                 }

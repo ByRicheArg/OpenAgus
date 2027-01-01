@@ -18,6 +18,9 @@ mod check;
 mod controls;
 mod chrono_edit;
 mod chrono_tt;
+mod city;
+#[cfg(test)]
+mod solid_tests;
 mod clipboard;
 mod complete;
 mod collab;

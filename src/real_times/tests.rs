@@ -101,3 +101,15 @@ fn the_buses_go_back_and_forth() {
 fn places_are_known_by_their_words() {
     assert!(alike("Estación Morón", "236 a Moron (Descenso)") && !alike("Estación Morón", "Estación Laferrere"));
 }
+
+/// A line that goes by every half an hour asked for at least every ten minutes; its night stays
+/// as it is, and what comes oftener too.
+#[test]
+fn buses_go_by_more_often_when_asked() {
+    let t = |d: f32| omsi_timetable::Tour { number: "1".into(), ai_group: "IA 1".into(), extra: "960".into(), trips: vec![omsi_timetable::TourTrip { trip: "a".into(), profile: 0, departure: d }] };
+    let out = more_often([30.0, 300.0, 330.0, 335.0, 360.0].map(t).to_vec(), 10.0);
+    let at: Vec<f32> = out.iter().map(|t| t.trips[0].departure).collect();
+    assert_eq!(at, [30.0, 300.0, 310.0, 320.0, 330.0, 335.0, 343.0, 352.0, 360.0]);
+    assert!(out.iter().enumerate().all(|(i, t)| t.number == (i + 1).to_string() && t.trips.len() == 1 && t.ai_group == "IA 1"));
+    assert_eq!(more_often(out.clone(), 10.0), out, "once is enough");
+}

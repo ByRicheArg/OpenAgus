@@ -294,11 +294,15 @@ pub struct GeoFile {
     /// The user's own pictures by id.
     #[serde(default)]
     pub pictures: BTreeMap<String, own::Picture>,
+    /// The tiles that have imagery in the map this one was sent from (multiplayer): loaded here
+    /// by themselves the first time, as the pictures themselves are not sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wanted: Vec<String>,
 }
 
 impl Default for GeoFile {
     fn default() -> Self {
-        GeoFile { anchor: None, source: String::new(), zoom: 0, size: 0, auto_new: true, with_terrain: false, terrain: Default::default(), overlay: true, opacity: 1.0, export_imagery: false, photos_near: None, tiles: BTreeMap::new(), pictures: BTreeMap::new() }
+        GeoFile { anchor: None, source: String::new(), zoom: 0, size: 0, auto_new: true, with_terrain: false, terrain: Default::default(), overlay: true, opacity: 1.0, export_imagery: false, photos_near: None, tiles: BTreeMap::new(), pictures: BTreeMap::new(), wanted: Vec::new() }
     }
 }
 

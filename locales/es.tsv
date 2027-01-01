@@ -1674,7 +1674,7 @@ Less	Menos
 Click, Shift + click to add, drag on nothing for a box, a second click or Alt + click for a loop	Clic, Shift + clic para añadir, arrastrar en vacío para un recuadro, un segundo clic o Alt + clic para un bucle
 Change	Cambiar
 Extrude (E)	Extruir (E)
-Inset (I)	Inset (I)
+Inset (I)	Hundir (I)
 Bevel (Ctrl+B)	Bisel (Ctrl+B)
 Loop cut (Ctrl+R)	Corte en bucle (Ctrl+R)
 Point at an edge and press Ctrl+R	Apunta a una arista y pulsa Ctrl+R
@@ -2709,55 +2709,55 @@ Timeline	Línea de tiempo
 Click a block to edit that phase; drag its right edge to change how long it lasts	Haz clic en un bloque para editar esa fase; arrastra su borde derecho para cambiar su duración
 Traffic light	Semáforo
 The whole cycle across the width (as the traffic light window has it)	Todo el ciclo a lo ancho (como en la ventana del semáforo)
-Back to 2D	Back to 2D
-Draw the crossing from above, in the window, and lay paths there	Draw the crossing from above, in the window, and lay paths there
+Back to 2D	Volver a 2D
+Draw the crossing from above, in the window, and lay paths there	Dibuja el cruce desde arriba, en la ventana, y traza los caminos ahí
 Frame	Frame
-Put the crossing in the middle of the map's view	Put the crossing in the middle of the map's view
-The paths are drawn on the map, over the crossing: drag an end there to move it. It snaps to another path's end; hold Ctrl to move it freely	The paths are drawn on the map, over the crossing: drag an end there to move it. It snaps to another path's end; hold Ctrl to move it freely
-Write the paths into the object's own file; the file as it stood is kept as a .bak beside it	Write the paths into the object's own file; the file as it stood is kept as a .bak beside it
-In the object's own file (a .bak keeps the old one)	In the object's own file (a .bak keeps the old one)
-The map's object already names this file: the paths are written into it, and the file as it stood is kept beside it as its .bak	The map's object already names this file: the paths are written into it, and the file as it stood is kept beside it as its .bak
-As a new file	As a new file
-The whole object is copied into Open Agus's content folder under a name of its own, and the map's object points at the copy	The whole object is copied into Open Agus's content folder under a name of its own, and the map's object points at the copy
-Remove this file's .bak	Remove this file's .bak
-Its .bak is gone	Its .bak is gone
-Remove the .bak files this editor made	Remove the .bak files this editor made
-in its own file (a .bak keeps the old one)	in its own file (a .bak keeps the old one)
-as a new file (a copy is made on saving)	as a new file (a copy is made on saving)
-Draw path	Draw path
-Drag from a path's start to its end to add one, as a road is drawn	Drag from a path's start to its end to add one, as a road is drawn
+Put the crossing in the middle of the map's view	Pone el cruce en el centro de la vista del mapa
+The paths are drawn on the map, over the crossing: drag an end there to move it. It snaps to another path's end; hold Ctrl to move it freely	Los caminos se dibujan en el mapa, sobre el cruce: arrastra ahí un extremo para moverlo. Se pega al extremo de otro camino; mantén Ctrl para moverlo libremente
+Write the paths into the object's own file; the file as it stood is kept as a .bak beside it	Escribe los caminos en el propio archivo del objeto; el archivo como estaba se guarda al lado como .bak
+In the object's own file (a .bak keeps the old one)	En el propio archivo del objeto (un .bak guarda el anterior)
+The map's object already names this file: the paths are written into it, and the file as it stood is kept beside it as its .bak	El objeto del mapa ya usa este archivo: los caminos se escriben en él, y el archivo como estaba se guarda al lado como su .bak
+As a new file	Como archivo nuevo
+The whole object is copied into Open Agus's content folder under a name of its own, and the map's object points at the copy	El objeto entero se copia a la carpeta de contenido de Open Agus con un nombre propio, y el objeto del mapa pasa a usar la copia
+Remove this file's .bak	Borrar el .bak de este archivo
+Its .bak is gone	Su .bak se borró
+Remove the .bak files this editor made	Borrar los .bak que hizo este editor
+in its own file (a .bak keeps the old one)	en su propio archivo (un .bak guarda el anterior)
+as a new file (a copy is made on saving)	como archivo nuevo (se hace una copia al guardar)
+Draw path	Dibujar camino
+Drag from a path's start to its end to add one, as a road is drawn	Arrastra desde el inicio hasta el final de un camino para agregarlo, como se dibuja una calle
 3D	3D
-Show the path on the map itself: the crossing object in 3D, with its paths	Show the path on the map itself: the crossing object in 3D, with its paths
+Show the path on the map itself: the crossing object in 3D, with its paths	Muestra el camino en el propio mapa: el objeto del cruce en 3D, con sus caminos
 2D	2D
-Draw the crossing from above, in the window	Draw the crossing from above, in the window
-Drag an end to move it. Snaps to another path's end; hold Ctrl to move it freely. Wheel zooms, right or middle drag pans	Drag an end to move it. Snaps to another path's end; hold Ctrl to move it freely. Wheel zooms, right or middle drag pans
-Save the crossing as a new file instead	Save the crossing as a new file instead
-The paths, the blocking and the traffic light program of an existing crossing are edited here. A save writes the object's own file, the file as it stood kept as a .bak beside it; a copy of the object can be made instead.	The paths, the blocking and the traffic light program of an existing crossing are edited here. A save writes the object's own file, the file as it stood kept as a .bak beside it; a copy of the object can be made instead.
-Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end, and Ctrl keeps it free	Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end, and Ctrl keeps it free
-Crossing editor	Crossing editor
-Crossing editor…	Crossing editor…
-Pick the object	Pick the object
-Pick the crossing object itself on the map, to move or turn it: the paths keep taking the clicks on their lines	Pick the crossing object itself on the map, to move or turn it: the paths keep taking the clicks on their lines
-Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end - the crossing's own or a nearby object's - and Ctrl keeps it free	Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end - the crossing's own or a nearby object's - and Ctrl keeps it free
-Nearby objects' paths are drawn paler: an end can be joined to theirs, but they are not changed from here	Nearby objects' paths are drawn paler: an end can be joined to theirs, but they are not changed from here
-The paths of a crossing or junction object, its blocking and its traffic light program, edited as OMSI 2's crossing editor does: the object's own file, the old one kept as a .bak	The paths of a crossing or junction object, its blocking and its traffic light program, edited as OMSI 2's crossing editor does: the object's own file, the old one kept as a .bak
-Close the crossing editor	Close the crossing editor
-There are changes here that are not saved yet. Save them before closing?	There are changes here that are not saved yet. Save them before closing?
-Save and close	Save and close
-Close without saving	Close without saving
-End point	End point
-Add a path carried on from the picked one (N)	Add a path carried on from the picked one (N)
-Nearby paths are drawn paler: another object's, and the roads' own lanes. An end can be joined to theirs, but they are not changed from here	Nearby paths are drawn paler: another object's, and the roads' own lanes. An end can be joined to theirs, but they are not changed from here
-Drag an end to move it. Snaps to another path's end; hold Ctrl to move it freely. A snapped end takes the other path's way and rise too, so the two meet smoothly. Wheel zooms, right or middle drag pans	Drag an end to move it. Snaps to another path's end; hold Ctrl to move it freely. A snapped end takes the other path's way and rise too, so the two meet smoothly. Wheel zooms, right or middle drag pans
-Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end - the crossing's own or a nearby object's - and Ctrl keeps it free. A snapped end takes that path's way and rise, so the two meet smoothly	Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end - the crossing's own or a nearby object's - and Ctrl keeps it free. A snapped end takes that path's way and rise, so the two meet smoothly
-From nearby	From nearby
-Start a new path at the end of a path nearby: another object's, or a road's own lane. Click one of the green circles	Start a new path at the end of a path nearby: another object's, or a road's own lane. Click one of the green circles
-Click a green circle: a new path starts at that nearby path's end, in its way	Click a green circle: a new path starts at that nearby path's end, in its way
-Start from a nearby path	Start from a nearby path
-Start a new path at the end of a path nearby. Click one of the green circles	Start a new path at the end of a path nearby. Click one of the green circles
-Complete to a nearby path	Complete to a nearby path
-Carry the picked path on to a nearby path's end: the picked path keeps its end, way and rise, and one piece or two join them. Click one of the green circles	Carry the picked path on to a nearby path's end: the picked path keeps its end, way and rise, and one piece or two join them. Click one of the green circles
-Click a green circle: one piece or two are added from the picked path's end to that one, the picked path left as it is	Click a green circle: one piece or two are added from the picked path's end to that one, the picked path left as it is
+Draw the crossing from above, in the window	Dibuja el cruce desde arriba, en la ventana
+Drag an end to move it. Snaps to another path's end; hold Ctrl to move it freely. Wheel zooms, right or middle drag pans	Arrastra un extremo para moverlo. Se pega al extremo de otro camino; mantén Ctrl para moverlo libremente. La rueda acerca, arrastrar con el botón derecho o central desplaza
+Save the crossing as a new file instead	Guardar el cruce como archivo nuevo
+The paths, the blocking and the traffic light program of an existing crossing are edited here. A save writes the object's own file, the file as it stood kept as a .bak beside it; a copy of the object can be made instead.	Aquí se editan los caminos, los bloqueos y el programa de semáforos de un cruce que ya existe. Al guardar se escribe el propio archivo del objeto, y el anterior queda al lado como .bak; también puedes hacer una copia del objeto.
+Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end, and Ctrl keeps it free	Haz clic en un camino del mapa para elegirlo. Arrastra ahí un extremo para moverlo: se pega al extremo de otro camino, y con Ctrl queda libre
+Crossing editor	Editor de cruces
+Crossing editor…	Editor de cruces…
+Pick the object	Elegir el objeto
+Pick the crossing object itself on the map, to move or turn it: the paths keep taking the clicks on their lines	Elige en el mapa el propio objeto del cruce, para moverlo o girarlo: los caminos siguen recibiendo los clics sobre sus líneas
+Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end - the crossing's own or a nearby object's - and Ctrl keeps it free	Haz clic en un camino del mapa para elegirlo. Arrastra ahí un extremo para moverlo: se pega al extremo de otro camino, del cruce o de un objeto cercano, y con Ctrl queda libre
+Nearby objects' paths are drawn paler: an end can be joined to theirs, but they are not changed from here	Los caminos de los objetos cercanos se dibujan más claros: puedes unir un extremo a los suyos, pero no se cambian desde aquí
+The paths of a crossing or junction object, its blocking and its traffic light program, edited as OMSI 2's crossing editor does: the object's own file, the old one kept as a .bak	Los caminos de un objeto de cruce, sus bloqueos y su programa de semáforos, editados como en el editor de cruces de OMSI 2: se cambia el propio archivo del objeto y el anterior queda como .bak
+Close the crossing editor	Cerrar el editor de cruces
+There are changes here that are not saved yet. Save them before closing?	Hay cambios sin guardar. ¿Guardarlos antes de cerrar?
+Save and close	Guardar y cerrar
+Close without saving	Cerrar sin guardar
+End point	Punto final
+Add a path carried on from the picked one (N)	Agregar un camino que siga al elegido (N)
+Nearby paths are drawn paler: another object's, and the roads' own lanes. An end can be joined to theirs, but they are not changed from here	Los caminos cercanos se dibujan más claros: los de otro objeto y los carriles de las calles. Puedes unir un extremo a los suyos, pero no se cambian desde aquí
+Drag an end to move it. Snaps to another path's end; hold Ctrl to move it freely. A snapped end takes the other path's way and rise too, so the two meet smoothly. Wheel zooms, right or middle drag pans	Arrastra un extremo para moverlo. Se pega al extremo de otro camino; mantén Ctrl para moverlo libremente. Al pegarse toma también la dirección y la pendiente del otro, así se unen sin quiebre. La rueda acerca, arrastrar con el botón derecho o central desplaza
+Click a path on the map to pick it. Drag an end there to move it: it snaps to another path's end - the crossing's own or a nearby object's - and Ctrl keeps it free. A snapped end takes that path's way and rise, so the two meet smoothly	Haz clic en un camino del mapa para elegirlo. Arrastra ahí un extremo para moverlo: se pega al extremo de otro camino, del cruce o de un objeto cercano, y con Ctrl queda libre. Al pegarse toma la dirección y la pendiente de ese camino, así se unen sin quiebre
+From nearby	Desde uno cercano
+Start a new path at the end of a path nearby: another object's, or a road's own lane. Click one of the green circles	Empieza un camino nuevo en el extremo de uno cercano: el de otro objeto o el carril de una calle. Haz clic en uno de los círculos verdes
+Click a green circle: a new path starts at that nearby path's end, in its way	Haz clic en un círculo verde: el camino nuevo empieza en ese extremo, en su misma dirección
+Start from a nearby path	Empezar desde un camino cercano
+Start a new path at the end of a path nearby. Click one of the green circles	Empieza un camino nuevo en el extremo de uno cercano. Haz clic en uno de los círculos verdes
+Complete to a nearby path	Completar hasta un camino cercano
+Carry the picked path on to a nearby path's end: the picked path keeps its end, way and rise, and one piece or two join them. Click one of the green circles	Continúa el camino elegido hasta el extremo de uno cercano: el elegido conserva su extremo, su dirección y su pendiente, y uno o dos tramos los unen. Haz clic en uno de los círculos verdes
+Click a green circle: one piece or two are added from the picked path's end to that one, the picked path left as it is	Haz clic en un círculo verde: se agregan uno o dos tramos desde el extremo del camino elegido hasta ese; el elegido queda como está
 Even grade	Pendiente uniforme
 Both ends take the one rise between their heights	Ambos extremos toman la misma subida entre sus alturas
 How this path leaves, degrees. The point stays; a turn one arc cannot make is split into pieces	Cómo sale este carril, en grados. El punto se queda; un giro que un solo arco no puede hacer se divide en tramos
@@ -6237,9 +6237,9 @@ Close the outline (Enter)	Cerrar el contorno (Enter)
 Last vertex back (Esc)	Último vértice atrás (Esc)
 Stop drawing: no shape is made	Dejar de dibujar: no se hace ninguna forma
 Then: drag its vertices, Ctrl+click on an edge adds one, Tab when done. Its texture, Flip UV and Fit To Mesh are in the properties on the right	Luego: arrastra sus vértices, Ctrl+clic en una arista añade uno, Tab al terminar. Su textura, Flip UV y Fit To Mesh están en las propiedades de la derecha
-Flip U	Flip U
+Flip U	Voltear U
 Flip the texture left to right (mirror along U); again to put it back	Voltea la textura de izquierda a derecha (espejo a lo largo de U); otra vez para devolverla
-Flip V	Flip V
+Flip V	Voltear V
 Flip the texture top to bottom (mirror along V); again to put it back	Voltea la textura de arriba abajo (espejo a lo largo de V); otra vez para devolverla
 Place the map on the Earth first (Map > Real place)	Coloca primero el mapa en la Tierra (Mapa > Lugar real)
 all	todas
@@ -7501,3 +7501,46 @@ The map needs a name	El mapa necesita un nombre
 Could not read the map	No se pudo leer el mapa
 This one is of OMSI 2 itself: make a copy, and change the copy	Este es del propio OMSI 2: haz una copia y cambia la copia
 Choose a map of yours in the list. One of OMSI 2 itself has to be copied first (right click)	Elige un mapa tuyo en la lista. Uno del propio OMSI 2 hay que copiarlo antes (clic derecho)
+The place in 3D (Google)	El lugar en 3D (Google)
+The place in 3D	El lugar en 3D
+Google's 3D buildings, trees and ground in the view, as the satellite pictures are. It comes as you move and is only to be looked at: nothing is kept or goes into the map.	Los edificios, árboles y suelo en 3D de Google en la vista, como las fotos satelitales. Va llegando mientras te mueves y es solo para mirar: nada se guarda ni entra en el mapa.
+Show it on the map	Verlo en el mapa
+Cesium ion key (free)	Clave de Cesium ion (gratis)
+Make a free account of Cesium ion, for personal use, open Access Tokens and copy the Default Token here. It is kept on this computer only.	Crea una cuenta gratis de Cesium ion, para uso personal, abre Access Tokens y copia aquí el Default Token. Se guarda solo en esta computadora.
+Find it again	Buscarla de nuevo
+The place's ground is laid on the map's once more	Se vuelve a apoyar el suelo del lugar sobre el del mapa
+Hide the map's own ground	Ocultar el suelo del mapa
+First say where the map lies on the Earth, in this window	Primero indica en esta ventana en qué lugar de la Tierra está el mapa
+It needs a free key: this window says how to get it	Necesita una clave gratis: esta ventana dice cómo conseguirla
+Cesium ion does not take this key	Cesium ion no acepta esta clave
+Cesium ion gave no way to Google's tiles	Cesium ion no dio acceso al 3D de Google
+Opacity	Opacidad
+low	bajo
+middle	medio
+Loading…	Cargando…
+Copy the map into the OMSI folder	Copiar el mapa a la carpeta de OMSI
+Saves the map and copies it with everything it uses into the OMSI 2 folder: then open OMSI 2 or openOMSI on its own and choose it. Only what has changed is copied	Guarda el mapa y lo copia con todo lo que usa a la carpeta de OMSI 2: después abre OMSI 2 u openOMSI por su cuenta y elígelo. Solo se copia lo que cambió
+Copying the map into the OMSI folder…	Copiando el mapa a la carpeta de OMSI…
+The copy in the OMSI folder was up to date: open OMSI 2 or openOMSI and choose	La copia de la carpeta de OMSI ya estaba al día: abre OMSI 2 u openOMSI y elige
+The map is in the OMSI folder: open OMSI 2 or openOMSI and choose	El mapa está en la carpeta de OMSI: abre OMSI 2 u openOMSI y elige
+More often than they really run: one at least every	Más seguido que en la realidad: uno al menos cada
+A line that goes by every twenty minutes and has only some blocks on the map is hardly ever seen. Also for the lines that are on the map already	Una línea que pasa cada veinte minutos y tiene solo unas cuadras en el mapa casi no se ve. También vale para las líneas que ya están en el mapa
+On the map now	En el mapa ahora
+The line, its departures and its buses; its stops stay	La línea, sus salidas y sus colectivos; las paradas quedan
+With its stops	Con sus paradas
+Its stops too, but for those that another line serves	También sus paradas, menos las que usa otra línea
+The invisible one of OMSI	La invisible de OMSI
+Which stop:	Qué parada:
+Those installed	Las que tienes instaladas
+Close every Open Agus that is open, or restart the computer, and try again	Cierra todos los Open Agus que estén abiertos, o reinicia la computadora, e inténtalo de nuevo
+Every save of the map is kept as a version on the branch you are on.\nA branch is a separate line of versions: make one to try something out (a new district, another timetable) without touching the main map.\nSwitching branch puts that branch's map on disk and opens it. Your other branches stay as they were.\nHappy with a branch? Switch back to main and merge it in. Not happy? Delete it.	Cada vez que guardas el mapa queda una versión en la rama en la que estás.\nUna rama es una línea de versiones aparte: crea una para probar algo (un barrio nuevo, otro horario) sin tocar el mapa principal.\nAl cambiar de rama, el mapa de esa rama pasa al disco y se abre. Las demás ramas quedan como estaban.\n¿Te gustó cómo quedó? Vuelve a la principal y únela. ¿No te gustó? Bórrala.
+A depot file tells the buses of the map their destinations, the names their displays and announcements give the stops, and the routes the IBIS knows (the line, the route's code, its stops). OMSI 2 finds it in the map's folder, openOMSI in the content's HOFs folder: saving puts it in both.	Un archivo de cochera les da a los colectivos del mapa sus destinos, los nombres de las paradas para carteles y anuncios, y los recorridos que conoce el IBIS (la línea, el código del recorrido, sus paradas). OMSI 2 lo busca en la carpeta del mapa y openOMSI en la carpeta HOFs del contenido: al guardar queda en las dos.
+Reads OpenStreetMap (and LiDAR, when the map has it) the way a mapper would: two one-way roads side by side are one divided road, lanes and widths from tags or the scan, building heights from tags or LiDAR, trees where the scan sees crowns.	Lee OpenStreetMap (y el LiDAR, si el mapa lo tiene) como lo haría una persona: dos calles de mano única pegadas son una avenida dividida, los carriles y los anchos salen de los datos o del escaneo, las alturas de los edificios también, y hay árboles donde el escaneo ve copas.
+The roads OSM's bus and trolleybus lines run along, with the roundabouts on their way; side streets are left out	Las calles por donde pasan las líneas de colectivo y trolebús de OSM, con las rotondas del camino; las calles laterales quedan afuera
+Google (HTTP 403): Google gives no satellite imagery to accounts billed in the European Economic Area, so this key cannot work. Use another source (Esri, Bing, Mapbox, MapTiler), or a key from a Google account billed outside the EEA.	Google (HTTP 403): Google no da imágenes satelitales a cuentas facturadas en el Espacio Económico Europeo, así que esta clave no puede funcionar. Usa otra fuente (Esri, Bing, Mapbox, MapTiler) o la clave de una cuenta de Google facturada fuera del EEE.
+Click: pick (Shift: add, Ctrl: toggle). Drag what is picked: move it across the road; drag elsewhere: a box. Right drag (or Alt + drag): turn the view, middle drag: pan, wheel: zoom. Double-click: the whole strip	Clic: elegir (Mayús: sumar, Ctrl: alternar). Arrastrar lo elegido: moverlo a lo ancho de la calle; arrastrar en otro lado: un recuadro. Arrastrar con el botón derecho (o Alt + arrastrar): girar la vista; con el central: desplazar; rueda: zoom. Doble clic: la franja entera
+Click: pick (Shift: add, Ctrl: toggle). Drag what is picked: move it; drag elsewhere: a box. Right or middle drag: pan, wheel: zoom. Double-click: the whole strip. Right-click: more	Clic: elegir (Mayús: sumar, Ctrl: alternar). Arrastrar lo elegido: moverlo; arrastrar en otro lado: un recuadro. Arrastrar con el botón derecho o central: desplazar; rueda: zoom. Doble clic: la franja entera. Clic derecho: más opciones
+A corner where two strips meet moves as one, and the lanes and height profiles on what moves go with it. Off: each strip's point alone	La esquina donde se juntan dos franjas se mueve como una sola, y los carriles y perfiles de altura que están ahí van con ella. Desactivado: el punto de cada franja por separado
+Click: pick (Shift: add, Ctrl: toggle). Drag a handle: reshape; drag an island or crossing: move it; drag elsewhere: a box. Right or middle drag: pan, wheel: zoom	Clic: elegir (Mayús: sumar, Ctrl: alternar). Arrastrar un tirador: cambiar la forma; arrastrar una isla o un cruce peatonal: moverlo; arrastrar en otro lado: un recuadro. Arrastrar con el botón derecho o central: desplazar; rueda: zoom
+In the plan: blue lanes come in, orange ones go out; white ways go straight on, blue ones turn left, green ones right, pink ones were added. Yellow handles drag; drag an arm's end to turn and lengthen it.	En el plano: los carriles azules entran y los naranjas salen; los caminos blancos siguen derecho, los azules doblan a la izquierda, los verdes a la derecha y los rosas son agregados. Los tiradores amarillos se arrastran; arrastra la punta de un brazo para girarlo y alargarlo.
+Click an arm, a lane, a corner, a crossing, an island or a way through to set it. The tools above draw islands, crossings and ways; Del deletes, Ctrl+D duplicates, M mirrors, Ctrl+Z undoes.	Haz clic en un brazo, un carril, una esquina, un cruce peatonal, una isla o un camino para ajustarlo. Las herramientas de arriba dibujan islas, cruces y caminos; Supr borra, Ctrl+D duplica, M espeja, Ctrl+Z deshace.

@@ -37,14 +37,40 @@ impl Real {
     }
 }
 
+/// What the stops put are.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StopLook {
+    /// One the editor makes.
+    Own(Kind),
+    /// One of the installation: its file.
+    File(String),
+}
+
+impl Default for StopLook {
+    fn default() -> Self { StopLook::Own(Kind::Pole) }
+}
+
+/// The lines of buses only the AI drives that the map has, and how many departures each.
+pub fn there(doc: &crate::doc::Document) -> Vec<(String, usize)> {
+    doc.timetable.lines.iter().filter(|l| l.tours.iter().any(|t| t.ai_group.starts_with(DEPOT))).map(|l| (l.name.clone(), l.tours.iter().map(|t| t.trips.len()).sum())).collect()
+}
+
+/// One of them taken away, and its stops if `stops` (those no other line serves).
+pub fn remove(ed: &mut Editor, name: &str, stops: bool) {
+    crate::trains::take_away(ed, name, DEPOT, tr("Buses of the AI", "Buses of the AI"), |_| stops)
+}
+
 pub struct Ask {
     pub ways: Vec<Real>,
     /// Each line's buses: their files in the AI lists and the paint each goes in there.
     pub bus: BTreeMap<String, Vec<(String, String)>>,
     /// The stops the map lacks are put.
     pub stops: bool,
+    pub stop: StopLook,
     /// Every so many minutes, where the real departures are not known.
     pub every: f32,
+    /// Between two real departures farther apart than so many minutes, more.
+    pub least: Option<f32>,
 }
 
 #[derive(Debug, Default)]
@@ -137,6 +163,8 @@ pub struct Work {
     parts: Arc<Vec<Part>>,
     bus: BTreeMap<String, Vec<(String, String)>>,
     every: f32,
+    least: Option<f32>,
+    stop: StopLook,
     stops: bool,
     next: usize,
     mark: u64,
@@ -152,6 +180,7 @@ pub struct Job {
     parts: Arc<Vec<Part>>,
     bus: BTreeMap<String, Vec<(String, String)>>,
     every: f32,
+    least: Option<f32>,
     made: Made,
 }
 
@@ -175,9 +204,13 @@ pub fn begin(ed: &mut Editor, g: &Georef, ask: &Ask) -> Option<Work> {
     // the lines put before keep their track and their times: other buses for them
     let had: BTreeMap<String, String> = ask.bus.keys().map(|n| (n.clone(), format!("{DEPOT}{n}"))).filter(|(_, d)| ed.doc.as_ref().is_some_and(|doc| doc.traffic.groups.iter().any(|g| g.is_depot && g.name.eq_ignore_ascii_case(d)))).collect();
     if !had.is_empty() && let Some(doc) = ed.doc.as_mut() {
-        let before = crate::history::Snapshot { traffic: Some(doc.traffic.clone()), ..Default::default() };
+        let before = crate::history::Snapshot { traffic: Some(doc.traffic.clone()), timetable: ask.least.map(|_| doc.timetable.clone()), ..Default::default() };
         for (n, d) in &had {
             if let Some(g) = doc.traffic.groups.iter_mut().find(|g| g.name.eq_ignore_ascii_case(d)) { g.typgroups = fleet(&ask.bus[n]) }
+            if let Some(m) = ask.least {
+                if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name.eq_ignore_ascii_case(n)) { l.tours = real::more_often(real::one_run_each(std::mem::take(&mut l.tours)), m) }
+                doc.timetable.touch_line(n);
+            }
             made.changed.push(n.clone());
         }
         doc.traffic.touch(crate::traffic::File::AiLists);
@@ -198,7 +231,7 @@ pub fn begin(ed: &mut Editor, g: &Georef, ask: &Ask) -> Option<Work> {
         let stops = stops.iter().map(|s| (g.world(s.at.0, s.at.1), s.name.clone())).filter(|(p, _)| on(*p) && by(&line, *p).is_some() && line.iter().any(|q| (*q - *p).length() < 45.0)).collect();
         parts.push(Part { way: way.clone(), from, whole, line, stops });
     }
-    Some(Work { parts: Arc::new(parts), bus: ask.bus.clone(), every: ask.every, stops: ask.stops, next: 0, mark, dir: ed.doc.as_ref()?.dir.clone(), made })
+    Some(Work { parts: Arc::new(parts), bus: ask.bus.clone(), every: ask.every, least: ask.least, stop: ask.stop.clone(), stops: ask.stops, next: 0, mark, dir: ed.doc.as_ref()?.dir.clone(), made })
 }
 
 impl Work {
@@ -215,7 +248,8 @@ impl Work {
     /// The stops of the next way put. False: there are no more.
     pub fn stops(&mut self, ed: &mut Editor, assets: &mut Assets) -> bool {
         let Some(p) = self.parts.get(self.next).filter(|_| self.stops) else { return false };
-        let n = ed.place_line_stops(assets, &p.stops, &p.line, Kind::Pole);
+        let (kind, file) = match &self.stop { StopLook::Own(k) => (*k, None), StopLook::File(f) => (Kind::Pole, Some(f.as_str())) };
+        let n = ed.place_line_stops(assets, &p.stops, &p.line, kind, file);
         self.made.stops += n.by_road + n.loose;
         self.next += 1;
         true
@@ -224,7 +258,7 @@ impl Work {
     /// What is left to do away from the window (None: nothing).
     pub fn job(&mut self, ed: &Editor, roots: &crate::install::Roots) -> Option<Job> {
         let doc = ed.doc.as_ref().filter(|_| !self.parts.is_empty())?;
-        Some(Job { doc: doc.to_read(), roots: roots.clone(), parts: self.parts.clone(), bus: self.bus.clone(), every: self.every, made: std::mem::take(&mut self.made) })
+        Some(Job { doc: doc.to_read(), roots: roots.clone(), parts: self.parts.clone(), bus: self.bus.clone(), every: self.every, least: self.least, made: std::mem::take(&mut self.made) })
     }
 
     /// The map takes what was found; all of it one step to undo.
@@ -258,7 +292,7 @@ pub fn put(ed: &mut Editor, assets: &mut Assets, g: &Georef, ask: &Ask) -> Made 
 impl Job {
     /// Each way's stops of the map, its way along the streets, its departures and its depot.
     pub fn run(self) -> Done {
-        let Job { mut doc, roots, parts, bus, every, mut made } = self;
+        let Job { mut doc, roots, parts, bus, every, least, mut made } = self;
         let doc = &mut doc;
         let had = counts(doc);
         let all = crate::stops::all(doc);
@@ -328,6 +362,7 @@ impl Job {
             let depot = format!("{DEPOT}{line}");
             let one = Times { ways: vec![t], ..Default::default() };
             let tours = real::one_run_each(real::tours(&one, [Some(&runs), None], 4.0, &depot));
+            let tours = match least { Some(m) => real::more_often(tours, m), None => tours };
             if let Some(l) = doc.timetable.lines.iter_mut().find(|l| l.name == line) {
                 for mut t in tours { t.number = (l.tours.len() + 1).to_string(); l.tours.push(t) }
             }
@@ -374,7 +409,7 @@ mod tests {
         let was = (ed.doc.as_ref().unwrap().timetable.lines.len(), crate::stops::all(ed.doc.as_ref().unwrap()).len());
         // (the bus that comes with the program, in the line's own paint)
         let bus = crate::ugarte::write(&a.roots().content, Some(5)).unwrap();
-        let made = put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), vec![(bus, String::new())])].into(), stops: true, every: 12.0 });
+        let made = put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), vec![(bus, String::new())])].into(), stops: true, stop: Default::default(), every: 12.0, least: None });
         println!("AMB {made:?}");
         assert_eq!(made.ways, 1, "{made:?}");
         let doc = ed.doc.as_ref().unwrap();
@@ -384,11 +419,17 @@ mod tests {
         // (asked for again with two buses: its depot has both, and the line is not doubled)
         let two: Vec<(String, String)> = [Some(5), Some(4)].map(|p| (crate::ugarte::write(&a.roots().content, p).unwrap(), String::new())).to_vec();
         let n = doc.timetable.lines.len();
-        let again = put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), two)].into(), stops: true, every: 12.0 });
+        let again = put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), two)].into(), stops: true, stop: Default::default(), every: 12.0, least: None });
         assert_eq!((again.ways, again.changed.len()), (0, 1), "{again:?}");
         let doc = ed.doc.as_ref().unwrap();
         let own = doc.traffic.groups.iter().find(|g| g.name.starts_with("IA ")).unwrap();
         assert_eq!((doc.timetable.lines.len(), own.typgroups.len(), own.typgroups.iter().map(|t| t.entries.len()).sum::<usize>()), (n, 2, 40));
+        // (asked for more often: the line that is there has more departures)
+        let few = there(doc)[0].1;
+        let pair = [Some(5), Some(4)].map(|p| (crate::ugarte::write(&a.roots().content, p).unwrap(), String::new())).to_vec();
+        put(&mut ed, &mut a, &g, &Ask { ways: vec![Real::known(w)], bus: [(name(w), pair)].into(), stops: true, stop: Default::default(), every: 12.0, least: Some(5.0) });
+        let doc = ed.doc.as_ref().unwrap();
+        assert!(there(doc)[0].1 > few, "{few} {:?}", there(doc));
         // (openOMSI's own timetable runs it from the saved map)
         let roots = a.roots();
         crate::doc::save::save(ed.doc.as_mut().unwrap()).unwrap();
@@ -436,6 +477,27 @@ mod tests {
         }
         while ed.doc.as_ref().unwrap().timetable.lines.len() > was.0 { ed.undo() }
         assert_eq!(crate::stops::all(ed.doc.as_ref().unwrap()).len(), was.1, "one undo");
+        // (with the invisible stop of OMSI in place of a pole; then taken away with its stops)
+        const PLAIN: &str = "Sceneryobjects\\Generic\\bus_stop.sco";
+        let f = omsi_cfg::resolve_path(&roots.omsi, PLAIN);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, "[friendlyname]\nBus stop\n\n[busstop]\n").unwrap();
+        let bus = crate::ugarte::write(&a.roots().content, Some(5)).unwrap();
+        let ask = Ask { ways: vec![Real::known(w)], bus: [(name(w), vec![(bus, String::new())])].into(), stops: true, stop: StopLook::File(PLAIN.into()), every: 12.0, least: None };
+        let made = put(&mut ed, &mut a, &g, &ask);
+        assert!(made.ways == 1 && made.stops >= 2, "{made:?}");
+        let plain = |ed: &Editor| ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).filter(|o| o.file == PLAIN).count();
+        assert_eq!(plain(&ed), made.stops);
+        assert_eq!(crate::stops::all(ed.doc.as_ref().unwrap()).len(), was.1 + made.stops);
+        let line = made.lines[0].clone();
+        remove(&mut ed, &line, false);
+        let doc = ed.doc.as_ref().unwrap();
+        assert!(there(doc).is_empty() && !doc.traffic.groups.iter().any(|g| g.name.starts_with(DEPOT)) && doc.timetable.trips.is_empty());
+        assert_eq!(plain(&ed), made.stops, "its stops stay");
+        ed.undo();
+        assert_eq!(there(ed.doc.as_ref().unwrap()).len(), 1, "one undo brings it back");
+        remove(&mut ed, &line, true);
+        assert!(there(ed.doc.as_ref().unwrap()).is_empty() && plain(&ed) < made.stops, "with the stops it served");
         let _ = std::fs::remove_dir_all(d);
     }
 }

@@ -85,7 +85,7 @@ fn how_long_the_window_waits() {
     let bus = crate::ugarte::write(&roots.content, Some(5)).unwrap();
     let t = Instant::now();
     let some: Vec<_> = ways.iter().filter(|w| w.line == "236").chain(ways.iter().filter(|w| w.line != "236").take(20)).map(|w| crate::ambience::Real::known(w)).collect();
-    let ask = crate::ambience::Ask { bus: some.iter().map(|r| (crate::ambience::name(&r.way), vec![(bus.clone(), String::new())])).collect(), ways: some, stops: true, every: 12.0 };
+    let ask = crate::ambience::Ask { stop: Default::default(), least: None, bus: some.iter().map(|r| (crate::ambience::name(&r.way), vec![(bus.clone(), String::new())])).collect(), ways: some, stops: true, every: 12.0 };
     let made = crate::ambience::put(&mut ed, &mut a, &g, &ask);
     took(&format!("{} ways asked, {} put, {} stops", ask.ways.len(), made.ways, made.stops), t);
     let all = crate::route_arrows::Ask { lines: ed.doc.as_ref().unwrap().timetable.lines.iter().map(|l| l.name.clone()).collect(), arrows: true, signs: true, straight: false };

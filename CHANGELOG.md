@@ -4,6 +4,15 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.29 - 2027-01-01
+
+- A button copies the map with all it uses into the OMSI 2 folder; a train's cars are copied and exported with it (none ran in the game).
+- Buses of the AI: more often than they really run, which stop is put, a line taken away with or without its stops.
+- Google's Photorealistic 3D Tiles are drawn with the map as the camera moves (Map menu), through the person's own free Cesium ion key; only to be looked at, never kept.
+- Who joins a multiplayer session gets the satellite pictures of the same tiles by itself.
+- Wheels ride on the garage entrances; the last Spanish texts are translated.
+- An update is tried again when Windows holds the program.
+
 ## 0.9.28 - 2027-01-01
 
 - The buses of the lines only the AI drives are taken off at the end of their run, as the trains are.

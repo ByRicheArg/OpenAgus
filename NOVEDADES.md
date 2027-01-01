@@ -4,6 +4,37 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.29 - 2027-01-01
+
+### Probar el mapa en el juego
+- Botón nuevo **Copiar el mapa a la carpeta de OMSI** (arriba, al lado de Guardar, y en el menú Archivo): guarda el mapa y lo copia con todo lo que usa a la carpeta de OMSI 2. Después abrís OMSI 2 u openOMSI por su cuenta y lo elegís. Solo copia lo que cambió.
+- **Arreglado: los trenes de la IA no aparecían en el juego.** Al copiar o compartir el mapa iba la formación pero no sus vagones. Ahora van, también en «Exportar mapa para compartir».
+
+### Colectivos de la IA
+- **Más seguido que en la realidad**: una línea que pasa cada veinte minutos y tiene pocas cuadras en el mapa casi no se ve. Podés pedir que pase al menos uno cada tantos minutos, también en las líneas que ya pusiste.
+- **Elegís qué parada se pone**: la invisible de OMSI, las del editor o cualquiera que tengas instalada.
+- **Quitar una línea**, sola o con sus paradas.
+
+### El 3D de Google dentro del mapa, en tiempo real
+- Menú **Mapa → El lugar en 3D (Google)**: los edificios, los árboles y el suelo de Google Maps aparecen en la vista, en su lugar, como las imágenes satelitales. Se van cargando a medida que te movés y podés dibujar las calles encima.
+- Es solo para mirar: no se guarda en la computadora ni entra en el mapa.
+- Necesita una clave gratis de Cesium ion (uso personal). La primera vez se abre la ventana que explica cómo sacarla: cuenta gratis, «Access Tokens», copiar el «Default Token» y pegarlo ahí.
+- El mapa tiene que estar ubicado en el lugar real, igual que para las imágenes satelitales.
+- Elegís la opacidad, la altura, el detalle y si se esconde el suelo del mapa.
+- El detalle depende de cada ciudad: donde Google no tiene edificios en 3D se ve el suelo con la foto.
+
+### Multijugador
+- Las **imágenes satelitales** les aparecen a los demás: al entrar se les cargan solas las de los mismos tiles, de la misma fuente. Cada uno tiene que tener esta versión.
+
+### En la calle
+- Las **entradas de garaje** ahora se pisan: el colectivo sube la rampa en vez de atravesarla. Las que ya pusiste se arreglan al abrir el mapa.
+
+### Traducción
+- 60 textos que seguían en inglés ya están en español, entre ellos todo el editor de cruces.
+
+### Actualizaciones
+- Si Windows no deja reemplazar el programa («Acceso denegado»), ahora insiste unos segundos y no se traba si quedó otra ventana del editor abierta.
+
 ## 0.9.28 - 2027-01-01
 
 ### Los colectivos de la IA desaparecen al terminar el recorrido

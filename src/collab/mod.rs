@@ -481,13 +481,15 @@ impl Collab {
 }
 
 /// Where the map lies on the Earth, for the others to make streets, buildings and heights of the
-/// same place, and see the same satellite picture under it (the pictures themselves stay here).
+/// same place, and see the same satellite picture under it (the pictures themselves stay here:
+/// theirs are loaded from the same source, for the same tiles).
 fn geo_text(dir: &std::path::Path) -> String {
     let g = crate::geo::GeoFile::load(dir);
-    if g.anchor.is_none() {
+    let wanted: Vec<String> = g.tiles.iter().filter(|(_, t)| t.imagery.is_some()).map(|(n, _)| n.clone()).collect();
+    if g.anchor.is_none() && wanted.is_empty() {
         return String::new();
     }
-    serde_json::to_string(&crate::geo::GeoFile { tiles: Default::default(), pictures: Default::default(), ..g }).unwrap_or_default()
+    serde_json::to_string(&crate::geo::GeoFile { tiles: Default::default(), pictures: Default::default(), wanted, ..g }).unwrap_or_default()
 }
 
 fn geo_put(text: &str, dir: &std::path::Path) {

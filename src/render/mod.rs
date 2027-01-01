@@ -19,9 +19,10 @@ use crate::place::Pose;
 use crate::gpu::{Gpu, DEPTH};
 
 mod build;
+pub mod city;
 #[cfg(test)]
 pub use build::soil_walls;
-mod cull;
+pub(crate) mod cull;
 mod draw;
 mod ground;
 mod models;
@@ -477,6 +478,8 @@ pub struct Renderer {
     mask_sampler: wgpu::Sampler,
     /// Pictures over single tiles' ground (`src/geo`).
     pub imagery: imagery::Imagery,
+    /// The place in 3D, where it is shown.
+    pub city: city::CityView,
     white: wgpu::TextureView,
     flat_normal: wgpu::TextureView,
     default_orm: wgpu::TextureView,

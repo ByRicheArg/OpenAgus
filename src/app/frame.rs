@@ -89,6 +89,7 @@ impl App {
             self.ed.switch_catalogue = crate::switches::catalogue(&self.lib);
         }
         self.poll_textures();
+        self.poll_to_omsi();
         // camera
         // (looking round: all the mouse moved since the last frame, turned at once)
         // (whether the eye moved by itself this frame: looked round, flown, driven)
@@ -398,6 +399,7 @@ impl App {
                 }
             }
             crate::ui_contours::paint(&ctx, &self.ed, &self.cam, self.view);
+            self.geo.city_line(&ctx, self.view);
             self.signals.paint(&ctx, &self.cam, self.view);
             crate::ui_edit::paint_box(&ctx, &self.ed);
             self.zone.paint(&ctx, &self.ed, &self.cam, self.view);
@@ -481,7 +483,7 @@ impl App {
                 if let Some(r) = self.roots.as_ref() {
                     for f in std::mem::take(&mut self.route_arrows.news) { self.lib.add_file(&r.content, &omsi_cfg::resolve_path(&r.content, &f), crate::library::Kind::Object); }
                 }
-                self.ambience.window(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), self.geo.georef());
+                self.ambience.window(&ctx, &mut self.ed, self.assets.as_mut(), self.roots.as_ref(), Some(&self.lib), self.geo.georef());
                 let mut save = false;
                 self.ai.window(&ctx, &mut self.ed, self.view, &mut save);
                 if save { actions.push(Action::Save) }
@@ -749,6 +751,7 @@ impl App {
                     cordon.applied = cordon.active();
                 }
                 g.renderer.sync(&g.gpu, doc, assets, &extras, &self.cam);
+                self.geo.city_frame(&self.prefs, &self.cam, (self.view.width(), self.view.height()), &self.ed, &mut g.renderer, &g.gpu);
                 if self.opening && g.renderer.settled(assets) {
                     self.opening = false;
                     crate::opening::done();

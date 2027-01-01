@@ -1109,6 +1109,36 @@ impl App {
         }
     }
 
+    /// The saved map and all it uses copied into the OMSI 2 folder, where both games find it when
+    /// they are opened on their own.
+    pub(super) fn copy_to_omsi(&mut self) {
+        if self.to_omsi.is_some() || self.ed.doc.is_none() || !self.save() { return }
+        let (Some(roots), Some(doc)) = (self.roots.clone(), &self.ed.doc) else { return };
+        let plan = crate::export::plan(doc, &roots);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let name = doc.global.friendly_name.trim().to_string();
+        let name = if name.is_empty() { doc.dir.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default() } else { name };
+        self.ed.toast(tr("Copying the map into the OMSI folder…", "Copying the map into the OMSI folder…"));
+        std::thread::spawn(move || {
+            let done = crate::export::install_into(&plan, &roots.omsi).map_err(|e| format!("{e:#}"));
+            if let Ok((copied, same)) = &done { log::info!("into OMSI 2: {copied} files copied into {}, {same} already there, {} missing", roots.omsi.display(), plan.missing.len()) }
+            let _ = tx.send((name, done.map(|d| d.0)));
+        });
+        self.to_omsi = Some(rx);
+    }
+
+    pub(super) fn poll_to_omsi(&mut self) {
+        let Some(rx) = &self.to_omsi else { return };
+        match rx.try_recv() {
+            Ok((name, Ok(0))) => self.ed.toast(format!("{} \"{name}\"", tr("The copy in the OMSI folder was up to date: open OMSI 2 or openOMSI and choose", "The copy in the OMSI folder was up to date: open OMSI 2 or openOMSI and choose"))),
+            Ok((name, Ok(_))) => self.ed.toast(format!("{} \"{name}\"", tr("The map is in the OMSI folder: open OMSI 2 or openOMSI and choose", "The map is in the OMSI folder: open OMSI 2 or openOMSI and choose"))),
+            Ok((_, Err(e))) => self.ed.error(format!("{}: {e}", tr("Could not copy the map into OMSI 2", "Не удалось скопировать карту в OMSI 2"))),
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+        }
+        self.to_omsi = None;
+    }
+
     /// Content files changed on disk: the catalogue, models and pictures are read again.
     /// The view in a season's textures: the models and the ground read again with them.
     pub(super) fn set_season(&mut self, f: Option<&'static str>) {
@@ -1417,6 +1447,7 @@ impl App {
                 }
             }
             Action::PlayOriginal => self.play_original(),
+            Action::ToOmsi => self.copy_to_omsi(),
             Action::PlayHere(look) => {
                 let args = if look { self.view_args() } else { self.nearest_entry_args() };
                 if let Some(a) = args {
@@ -2141,6 +2172,7 @@ impl App {
             Action::Timetable => self.tt.open = !self.tt.open,
             Action::Traffic => self.traffic.open = !self.traffic.open,
             Action::Geo => self.geo.open = !self.geo.open,
+            Action::City => if let Some(say) = self.geo.toggle_city(&self.prefs) { self.ed.toast(say) },
             Action::MapGen => self.geo.open = true,
             Action::Gtfs => self.gtfs.open = !self.gtfs.open,
             Action::Trace => self.trace.open = !self.trace.open,

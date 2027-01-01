@@ -138,6 +138,9 @@ pub struct Prefs {
     /// Imagery sources added by the user and keys for those that need one.
     #[serde(default)]
     pub geo: crate::geo::sources::GeoPrefs,
+    /// How the place in 3D is shown.
+    #[serde(default)]
+    pub city: crate::city::Look,
     /// Where the camera was when each map was left (its folder; the point looked at, yaw,
     /// pitch, distance), newest first: a map opens there again.
     #[serde(default)]

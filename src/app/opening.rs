@@ -32,6 +32,8 @@ impl Ready {
         crate::level_crossing::raise_paths(roots, &doc);
         // (and before 0.9.27 a train stood at the end of its run until the next one)
         if crate::trains::let_them_go(&mut doc) > 0 { log::info!("the trains leave at the end of their run") }
+        // (and before 0.9.29 wheels went through the garage entrances)
+        if crate::driveway::rideable(&roots.content) > 0 { log::info!("the garage entrances are ridden on") }
         let mend = crate::cjunction::map::to_mend(roots, &doc);
         log::info!("the map's own files looked at in {:.1} s", t.elapsed().as_secs_f32());
         Ready { doc, regrown, mend }

@@ -90,6 +90,10 @@ de las calles son de OpenStreetMap (ODbL) y la altura de [Georef](https://datosg
 (`assets/barrio`) son fotos de Wikimedia Commons con licencias CC BY y CC BY-SA:
 [AUTORES.txt](assets/barrio/AUTORES.txt) nombra a cada autor.
 
+El lugar en 3D (menú Mapa) son las Photorealistic 3D Tiles de [Google Maps](https://developers.google.com/maps/documentation/tile/3d-tiles),
+que llegan por [Cesium ion](https://cesium.com/platform/cesium-ion/) con la clave gratis de cada uno. Solo se miran: el editor no las
+guarda ni las mete en el mapa. Se leen con [draco-core](https://crates.io/crates/draco-core).
+
 ## Para programadores
 
 Está hecho en Rust. `cargo run --release` lo compila y lo abre. Más datos en

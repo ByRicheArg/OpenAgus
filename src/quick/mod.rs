@@ -76,7 +76,7 @@ impl Default for QuickBar {
 /// the ruler and the knife | the tile grid, Hide trees, Assets, and Test drive at the right
 /// end.
 pub fn default_items() -> Vec<Item> {
-    let mut v: Vec<Item> = ["New map…", "Open map…", "Save", "Import assets…"].into_iter().map(Item::command).collect();
+    let mut v: Vec<Item> = ["New map…", "Open map…", "Save", "Copy the map into the OMSI folder", "Import assets…"].into_iter().map(Item::command).collect();
     v.push(Item::Separator);
     v.extend(["Undo", "Redo"].map(Item::command));
     v.push(Item::Separator);

@@ -125,6 +125,8 @@ pub struct App {
     landing: Option<opening::Landing>,
     /// The maps of the installation, listed on a thread of their own at the start.
     maps_scan: Option<std::sync::mpsc::Receiver<Vec<install::MapEntry>>>,
+    /// The map being copied into the OMSI 2 folder: its name, and how many files were.
+    to_omsi: Option<std::sync::mpsc::Receiver<(String, Result<usize, String>)>>,
     /// How many assets the switch catalogue was made from (made again when the library changes).
     switches_for: usize,
     game: Option<PathBuf>,
@@ -292,6 +294,7 @@ impl App {
             texture_files: Vec::new(),
             texture_scan: None,
             maps_scan: None,
+            to_omsi: None,
             switches_for: 0,
             game,
             open_at_start: open,

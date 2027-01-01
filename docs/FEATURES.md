@@ -117,6 +117,9 @@ The complete list. A short overview is in the [README](../README.md).
   bar and north: to share with players or print.
 * **Descriptions in several languages** (`global_<LANG>.dsc`) in the map's properties, and
   **holidays and school holidays** (`Holidays.txt`) in the Lines window.
+* **The place in 3D** (Map menu): Google's Photorealistic 3D Tiles drawn with the map, streamed as the camera moves, through
+  the person's own free Cesium ion key (or a Google Map Tiles key). Its ground is laid on the map's round the camera; opacity,
+  height, detail, and the map's own ground hidden or not. Only looked at: never kept on disk, exported or put into the map.
 * **Satellite and terrain** (Map menu or `I`): a map of the world in the window (drag, wheel, search a
   place by name), "Place the map here" and a click put the map's middle tile there (north turned
   by any angle); a `[worldcoordinates]` map lies on the Earth by itself. Then imagery for all tiles,

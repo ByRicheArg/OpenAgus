@@ -408,5 +408,31 @@ pub fn one_run_each(tours: Vec<omsi_timetable::Tour>) -> Vec<omsi_timetable::Tou
     out
 }
 
+/// More departures between those of a trip that are more than `least` minutes apart, evenly (each
+/// departure a tour of its own: [`one_run_each`]). The hours a line rests are left as they are.
+pub fn more_often(tours: Vec<omsi_timetable::Tour>, least: f32) -> Vec<omsi_timetable::Tour> {
+    const REST: f32 = 150.0;
+    let mut of: std::collections::BTreeMap<(String, String), Vec<omsi_timetable::Tour>> = Default::default();
+    for t in tours {
+        let Some(first) = t.trips.first() else { continue };
+        of.entry((first.trip.clone(), t.extra.clone())).or_default().push(t);
+    }
+    let mut out = Vec::new();
+    for mut all in of.into_values() {
+        all.sort_by(|a, b| a.trips[0].departure.total_cmp(&b.trips[0].departure));
+        let mut more = Vec::new();
+        for w in all.windows(2) {
+            let (from, gap) = (w[0].trips[0].departure, w[1].trips[0].departure - w[0].trips[0].departure);
+            if gap <= least + 0.01 || gap > REST { continue }
+            let n = (gap / least.max(1.0)).ceil();
+            more.extend((1..n as usize).map(|i| { let mut t = w[0].clone(); t.trips[0].departure = (from + gap * i as f32 / n).round(); t }));
+        }
+        out.extend(all.into_iter().chain(more));
+    }
+    out.sort_by(|a, b| a.trips[0].departure.total_cmp(&b.trips[0].departure));
+    for (i, t) in out.iter_mut().enumerate() { t.number = (i + 1).to_string() }
+    out
+}
+
 #[cfg(test)]
 mod tests;

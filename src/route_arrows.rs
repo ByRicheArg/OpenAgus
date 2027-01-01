@@ -387,7 +387,7 @@ mod tests {
                 let part = [from.truncate(), net.lanes[j].pts[0].truncate(), to.truncate()];
                 let count = |ed: &Editor| crate::stops::all(ed.doc.as_ref().unwrap()).len();
                 let was = count(&ed);
-                ed.place_line_stops(&mut a, &stops, &part, crate::stop_model::Kind::Pole);
+                ed.place_line_stops(&mut a, &stops, &part, crate::stop_model::Kind::Pole, None);
                 if count(&ed) != was + 2 { return false }
                 let doc = ed.doc.as_mut().unwrap();
                 let all = crate::stops::all(doc);

@@ -59,3 +59,42 @@ fn an_exported_map_imports_whole() {
     }
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A train of the AI lists goes into the OMSI folder with its cars, their models and sounds: the
+/// game said "train car: no such file" and no train ran.
+#[test]
+fn a_train_is_copied_with_its_cars() {
+    let _map = crate::doc::one_map();
+    let base = std::env::temp_dir().join(format!("openmapper-export-train-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let roots = Roots { omsi: base.join("omsi"), content: base.join("content") };
+    for d in [&roots.omsi, &roots.content] { std::fs::create_dir_all(d).unwrap() }
+    let mut doc = crate::selection::tests::flat_map(1);
+    doc.dir = roots.content.join("maps").join("Tren");
+    std::fs::create_dir_all(&doc.dir).unwrap();
+    std::fs::write(doc.dir.join("global.cfg"), "x").unwrap();
+    for (i, k) in crate::trains::KINDS.iter().enumerate() {
+        let zug = crate::trains::write(&roots.content, k, 4).unwrap();
+        doc.traffic.groups.push(omsi_map::ailists::AiGroup { name: format!("t{i}"), vehicles: vec![omsi_map::ailists::AiVehicleEntry { file: zug, weight: 1.0, ..Default::default() }], ..Default::default() });
+    }
+    let p = plan(&doc, &roots);
+    assert!(p.missing.is_empty(), "{:?}", p.missing);
+    let (copied, _) = install_into(&p, &roots.omsi).unwrap();
+    assert!(copied > 20);
+    // as the game finds them: each car's file there, and all that lay beside it
+    for g in &doc.traffic.groups {
+        let t = omsi_vehicle::vehicle::Train::load(&omsi_cfg::resolve_path(&roots.omsi, &g.vehicles[0].file)).unwrap();
+        // (a diesel's locomotive is one more)
+        assert!(t.cars.len() >= 4);
+        for (car, _) in &t.cars { assert!(find_in(&roots.omsi, car).is_some(), "{car}") }
+    }
+    let count = |d: &Path| { let (mut n, mut stack) = (0, vec![d.to_path_buf()]); while let Some(d) = stack.pop() { for e in std::fs::read_dir(d).unwrap().flatten() { if e.path().is_dir() { stack.push(e.path()) } else { n += 1 } } } n };
+    assert_eq!(count(&roots.content.join("Vehicles")), count(&roots.omsi.join("Vehicles")));
+    assert_eq!(install_into(&p, &roots.omsi).unwrap().0, 0, "the second time nothing is copied");
+    // (the zip to share has them too)
+    let zip = base.join("Tren.zip");
+    export(&doc, &roots, &zip).unwrap();
+    let z = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
+    assert_eq!(z.file_names().filter(|n| n.as_ref().is_ok_and(|n| n.starts_with("Vehicles/"))).count(), count(&roots.content.join("Vehicles")));
+    let _ = std::fs::remove_dir_all(&base);
+}

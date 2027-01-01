@@ -167,9 +167,9 @@ impl TrainsUi {
             });
             ui.horizontal(|ui| {
                 if trains::sound(&roots.content) {
-                    ui.label(icons::labelled(Icon::Sound, tr("They have sounds", "They have sounds")));
+                    ui.label(icons::labelled(Icon::Sound, tr("With the sounds you gave them", "With the sounds you gave them")));
                     if ui.button(tr("Take the sounds away", "Take the sounds away")).clicked() { self.sound = Some(trains::set_sound(&roots.content, None).map_err(|e| format!("{e:#}"))) }
-                } else if ui.button(icons::labelled(Icon::Sound, tr("Give them sounds…", "Give them sounds…"))).on_hover_text(tr("Choose the folder Sound of a train of Open Rails or MSTS you have. They stay on this computer only, they are not in the program", "Choose the folder Sound of a train of Open Rails or MSTS you have. They stay on this computer only, they are not in the program")).clicked() && let Some(d) = rfd::FileDialog::new().set_title(tr("The folder with the sounds of a train", "The folder with the sounds of a train")).pick_folder() {
+                } else if ui.button(icons::labelled(Icon::Sound, tr("Other sounds…", "Other sounds…"))).on_hover_text(tr("They come with horn, doors and brake. For the motors and the wheels too, choose the folder Sound of a train of Open Rails or MSTS you have: those stay on this computer only", "They come with horn, doors and brake. For the motors and the wheels too, choose the folder Sound of a train of Open Rails or MSTS you have: those stay on this computer only")).clicked() && let Some(d) = rfd::FileDialog::new().set_title(tr("The folder with the sounds of a train", "The folder with the sounds of a train")).pick_folder() {
                     self.sound = Some(trains::set_sound(&roots.content, Some(&d)).map_err(|e| format!("{e:#}")));
                 }
             });

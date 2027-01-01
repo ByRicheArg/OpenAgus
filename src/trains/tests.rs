@@ -71,8 +71,15 @@ fn trains_take_the_sounds_of_another() {
     println!("TRAINS fired {fired:?}\npull {pull:?}\ntone {tone:?}");
     assert!(left && pull[3] > 80.0 && pull[7] < 15.0 && pull[9] < 5.0, "{pull:?}");
     assert_eq!(fired.iter().filter(|f| f.starts_with("oa_")).map(|s| s.as_str()).collect::<Vec<_>>(), ["oa_aire", "oa_bocina", "oa_aire", "oa_abre", "oa_cierra", "oa_bocina"]);
+    // (without them: the horn, the doors and the brake that come with the program)
     set_sound(&d, None).unwrap();
-    assert!(!sound(&d) && cars_of(std::slice::from_ref(&d), &zug).iter().all(|c| !c.0.contains("_c.ovh")));
+    assert!(!sound(&d));
+    for (i, (f, _)) in cars.iter().enumerate() {
+        let t = omsi_sim::VehicleType::load_ai(&d, &omsi_cfg::resolve_path(&d, f)).unwrap();
+        let p = omsi_cfg::resolve_path(t.def.dir(), t.def.sound_ai.as_ref().unwrap());
+        let c = omsi_vehicle::SoundCfg::load(&p).unwrap();
+        assert!(t.program.errors.is_empty() && c.sounds.len() == if i == 0 { 4 } else { 3 } && c.sounds.iter().all(|s| p.parent().unwrap().join(&s.file).is_file()));
+    }
     let _ = std::fs::remove_dir_all(d);
 }
 

@@ -1,7 +1,8 @@
 //! Sounds for the trains that come with the program, taken from a train of Microsoft Train
 //! Simulator or Open Rails the user has: its `.sms` says which sound runs at which speed, how
 //! loud and how fast, and that is written again the way the game reads it. They stay on his
-//! computer: none comes with the program.
+//! computer. Those that come with the program (the horn, the doors, the brake: Riche's) are
+//! used until then.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,8 @@ use crate::i18n::tr;
 
 /// Where they lie in the trains' folder.
 pub const FOLDER: &str = "sound";
+/// Where those that come with the program lie.
+pub const OWN: &str = "sound_oa";
 const HEAD: &str = "toshiba_punta.cfg";
 const REST: &str = "toshiba_coche.cfg";
 
@@ -183,8 +186,8 @@ pub fn there(cars: &Path) -> bool {
 }
 
 /// What a car's file says more when they have: the one at the head sounds the horn.
-pub fn block(head: bool) -> String {
-    format!("[script]\r\n1\r\n{FOLDER}\\toshiba.osc\r\n\r\n[varnamelist]\r\n1\r\n{FOLDER}\\toshiba_varlist.txt\r\n\r\n[constfile]\r\n1\r\n{FOLDER}\\toshiba_constfile.txt\r\n\r\n[sound_ai]\r\n{FOLDER}\\{}\r\n\r\n", if head { HEAD } else { REST })
+pub fn block(folder: &str, head: bool) -> String {
+    format!("[script]\r\n1\r\n{folder}\\toshiba.osc\r\n\r\n[varnamelist]\r\n1\r\n{folder}\\toshiba_varlist.txt\r\n\r\n[constfile]\r\n1\r\n{folder}\\toshiba_constfile.txt\r\n\r\n[sound_ai]\r\n{folder}\\{}\r\n\r\n", if head { HEAD } else { REST })
 }
 
 pub fn remove(cars: &Path) -> std::io::Result<()> {

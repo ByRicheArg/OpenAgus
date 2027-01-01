@@ -70,7 +70,7 @@ El colectivo que viene con el programa es el Ugarte Europeo IV OH1618. Modelo 3D
 algunas texturas y sistemas: Lucas Aranda. Skins: Lucas Aranda (110 y 582), Santino Giupponi (126 y Empresa Línea 216)
 y Juan Abramowitz (105). Está prohibido convertirlo a otros simuladores (PBSU).
 
-Los trenes Toshiba son un modelo propio, hecho a partir de la lámina de pintura y las fotos que aportó Riche.
+Los trenes Toshiba son un modelo propio, hecho a partir de la lámina de pintura y las fotos que aportó Riche. Los sonidos de bocina, puertas y freno son de Riche.
 
 Open Agus es una versión modificada de [openMapper](https://github.com/turbo-devv/openMapper), de
 turbo-devv y sus colaboradores, y usa partes de [openOMSI](https://github.com/openOMSI-org/openOMSI).

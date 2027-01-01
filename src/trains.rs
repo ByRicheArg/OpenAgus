@@ -76,27 +76,26 @@ pub fn write(content: &Path, kind: &Kind, cars: usize) -> anyhow::Result<String>
     unpack(content, "comun", CARS)?;
     let cars = cars.clamp(1, 12);
     let rel = format!("{TRAINS}\\{}_{cars}.zug", kind.file);
-    // (with sounds: only the car at the head has the horn)
+    // (only the car at the head has the horn)
     let dir = omsi_cfg::resolve_path(content, CARS);
-    let sounds = train_sound::there(&dir);
-    if sounds {
-        let own = dir.join(format!("{}.ovh", kind.file));
-        let plain = std::fs::read(&own)?;
-        for (head, to) in [(false, dir.join(format!("{}_c.ovh", kind.file))), (true, own)] {
-            let mut b = plain.clone();
-            b.extend(b"\r\n");
-            b.extend(train_sound::block(head).as_bytes());
-            std::fs::write(to, b)?;
-        }
+    unpack(content, "sonido", &format!("{CARS}\\{}", train_sound::OWN))?;
+    let folder = if train_sound::there(&dir) { train_sound::FOLDER } else { train_sound::OWN };
+    let own = dir.join(format!("{}.ovh", kind.file));
+    let plain = std::fs::read(&own)?;
+    for (head, to) in [(false, dir.join(format!("{}_c.ovh", kind.file))), (true, own)] {
+        let mut b = plain.clone();
+        b.extend(b"\r\n");
+        b.extend(train_sound::block(folder, head).as_bytes());
+        std::fs::write(to, b)?;
     }
-    let text: String = (0..cars).map(|i| format!("{CARS}\\{}{}.ovh\r\n{}\r\n\r\n", kind.file, if sounds && i > 0 { "_c" } else { "" }, i % 2)).collect();
+    let text: String = (0..cars).map(|i| format!("{CARS}\\{}{}.ovh\r\n{}\r\n\r\n", kind.file, if i > 0 { "_c" } else { "" }, i % 2)).collect();
     let to = omsi_cfg::resolve_path(content, &rel);
     if let Some(p) = to.parent() { std::fs::create_dir_all(p)? }
     if std::fs::read_to_string(&to).ok().as_deref() != Some(text.as_str()) { std::fs::write(&to, text)? }
     Ok(rel)
 }
 
-/// Whether they have sounds.
+/// Whether they have sounds taken from another train (else those of the program).
 pub fn sound(content: &Path) -> bool {
     train_sound::there(&omsi_cfg::resolve_path(content, CARS))
 }

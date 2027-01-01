@@ -4,6 +4,10 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.23 - 2027-01-01
+
+- The Toshiba trains come with their horn, doors and brake, by Riche. "Other sounds…" still takes those of a train of Open Rails or MSTS, motors and wheels included.
+
 ## 0.9.22 - 2027-01-01
 
 - Trains of the AI: the Toshiba EMUs of the Sarmiento and Urquiza lines, in four liveries, with their tracks (sleepers, ballast, third rail). A track of the map is followed from end to end; the trains get a line, a trip each way, stops the game does not show and a `.zug` group of their own, and are seen in "Try the AI". The sounds of a train of Open Rails or MSTS the user has can be given to them (its `.sms` is read); none comes with the program.

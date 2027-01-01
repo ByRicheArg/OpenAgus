@@ -4,6 +4,14 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.23 - 2027-01-01
+
+### Nuevo: los Toshiba ya vienen con sonido
+- Traen **bocina, puertas y freno**, de Riche: tocan bocina al salir, abren y cierran las puertas en cada estación y sueltan el aire al frenar. Se oyen en el juego.
+- El motor y la rodadura no vienen todavía. Si tenés un tren de Open Rails o MSTS, los sacás de ahí con «Otros sonidos…», en «Trenes de la IA».
+- Si ya habías puesto trenes, tocá otra vez «Poner los trenes» para que suenen.
+- **Barreras:** en la 0.9.22 puse que no había, y sí hay. La herramienta «Barreras» de las carreteras arma el paso a nivel donde se cruzan una calle y una vía.
+
 ## 0.9.22 - 2027-01-01
 
 ### Nuevo: trenes de la IA

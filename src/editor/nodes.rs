@@ -272,6 +272,7 @@ impl Editor {
             let turned = |h: &mut f64| if roads::signed_deg(*h - was).abs() < 20.0 { *h = roads::norm_deg(*h + out - was) };
             opts.crossings.iter_mut().for_each(turned);
             opts.gutters.iter_mut().for_each(turned);
+            opts.ramps.iter_mut().for_each(turned);
             opts.signs.iter_mut().for_each(|s| turned(&mut s.0));
             opts.turns.iter_mut().for_each(|t| turned(&mut t.out));
             self.pending_options.insert(id, opts);

@@ -145,6 +145,15 @@ impl History {
         }
     }
 
+    /// Keep the groups as they are (something put with what goes with it).
+    pub fn touch_groups(&mut self, doc: &Document) {
+        if let Some(s) = &mut self.open {
+            if s.groups.is_none() {
+                s.groups = Some(doc.groups.clone());
+            }
+        }
+    }
+
     /// Keep the traffic files as they are (the trolleybus wire changed with the tiles that show
     /// it: one step).
     pub fn touch_traffic(&mut self, doc: &Document) {

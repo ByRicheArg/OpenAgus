@@ -1480,6 +1480,38 @@ fn hump_rows(ui: &mut egui::Ui, ed: &mut Editor, id: i64, now: crate::junction::
     }
 }
 
+/// An entrance into a garage or a yard: its kind, how wide, how far in, or gone.
+fn entry_rows(ui: &mut egui::Ui, ed: &mut Editor, id: i64, now: crate::junction::kerbs::Entry, mut new: crate::junction::Options) {
+    use crate::editor::street_tool::WayIn;
+    let mut set = None;
+    for (asphalt, w) in [(false, WayIn::Lowered), (true, WayIn::Mouth)] {
+        let (t, more) = crate::ui_street_tool::way_in(w);
+        if ui.radio(now.asphalt == asphalt, t).on_hover_text(more).clicked() && now.asphalt != asphalt { set = Some(crate::junction::kerbs::Entry { asphalt, ..now }) }
+    }
+    let tid = egui::Id::new(("entry", id));
+    let mut m: (f64, f64) = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(tid, || (now.wide, now.into)));
+    let mut let_go = false;
+    // (the street is cut for so much: a wider one is put in anew)
+    let most = (now.wide * 2.0).clamp(4.0, 20.0);
+    prop_row(ui, tr("Width", "Ширина"), |ui| {
+        let r = ui.add(egui::DragValue::new(&mut m.0).speed(0.05).range(2.0..=most).max_decimals(1).suffix(" m"));
+        let_go |= r.drag_stopped() || r.lost_focus();
+    });
+    prop_row(ui, tr("Into the plot", "Into the plot"), |ui| {
+        let r = ui.add(egui::DragValue::new(&mut m.1).speed(0.1).range(0.0..=40.0).max_decimals(1).suffix(" m"));
+        let_go |= r.drag_stopped() || r.lost_focus();
+    });
+    ui.data_mut(|d| d.insert_temp(tid, m));
+    if let_go && ((m.0 - now.wide).abs() > 0.04 || (m.1 - now.into).abs() > 0.04) { set = Some(crate::junction::kerbs::Entry { wide: m.0, into: m.1, ..now }) }
+    if ui.small_button(tr("To the other side", "To the other side")).clicked() { set = Some(crate::junction::kerbs::Entry { right: !now.right, ..now }) }
+    if let Some(e) = set {
+        new.entry = Some(e);
+        ed.set_junction_options(id, new);
+    } else if ui.small_button(tr("Take it out", "Убрать")).on_hover_text(tr("The piece goes and the road is joined across the gap", "Кусок убирается, дорога соединяется через разрыв")).clicked() {
+        ed.set_junction_options(id, crate::junction::Options::default());
+    }
+}
+
 /// The end of a street: closed straight across, or a bulb and its radius.
 fn dead_end_rows(ui: &mut egui::Ui, ed: &mut Editor, id: i64, now: f64, mut new: crate::junction::Options) {
     ui.label(RichText::new(tr("Dead end", "Тупик")).strong());
@@ -1860,6 +1892,10 @@ pub fn junction_section(ui: &mut egui::Ui, ed: &mut Editor, lib: &Library, k: Ti
     let mut apply = false;
     if let Some(now) = opts.hump {
         egui::Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| hump_rows(ui, ed, id, now, &arms, new));
+        return;
+    }
+    if let Some(now) = opts.entry {
+        egui::Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| entry_rows(ui, ed, id, now, new));
         return;
     }
     // (the end of a street has nothing else to set)

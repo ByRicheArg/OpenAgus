@@ -37,7 +37,7 @@ fn deep(ed: &Editor, d: &std::path::Path) -> Vec<DVec2> {
 
 fn near(v: &[DVec2], x: f64, y: f64) -> bool { v.iter().any(|p| (*p - DVec2::new(x, y)).length() < 1.2) }
 
-fn look(ed: &mut Editor, a: &mut Assets, d: &std::path::Path, name: &str, at: (f64, f64), far: f64, yaw: f64, pitch: f64) {
+pub(super) fn look(ed: &mut Editor, a: &mut Assets, d: &std::path::Path, name: &str, at: (f64, f64), far: f64, yaw: f64, pitch: f64) {
     let Ok(out) = std::env::var("LOOK_OUT") else { return };
     ed.set_tool(Tool::Select);
     ed.select(None);

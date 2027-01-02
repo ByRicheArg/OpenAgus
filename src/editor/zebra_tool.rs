@@ -19,7 +19,7 @@ pub struct Spot {
     /// It has one now.
     pub on: bool,
     /// A piece cut into a street, all of which is the crossing.
-    piece: bool,
+    pub(super) piece: bool,
 }
 
 /// Which junctions of the map.
@@ -58,7 +58,7 @@ impl Editor {
             let arms = selection::arms_of(doc, &selection::helper_points(doc, key, id, abs, &helpers));
             let maker = crate::cjunction::is_creator_object(&file);
             let opts = if maker { Default::default() } else { self.zebra_options(id, &file) };
-            if opts.hump.is_some() || opts.dead_end.is_some() || arms.len() < 2 || (arms.len() == 2 && !opts.mid_crossing) { continue }
+            if opts.entry.is_some() || opts.hump.is_some() || opts.dead_end.is_some() || arms.len() < 2 || (arms.len() == 2 && !opts.mid_crossing) { continue }
             let middle = arms.iter().map(|a| a.pos.truncate()).sum::<DVec2>() / arms.len() as f64;
             for a in &arms {
                 let e = a.pos.truncate();
@@ -81,6 +81,7 @@ impl Editor {
     /// The tool's click.
     pub fn zebra_click(&mut self, assets: &mut Assets) {
         if self.insert_crossing.water { return self.gutter_click(assets) }
+        if self.insert_crossing.ramps { return self.ramp_click(assets) }
         if self.insert_crossing.lamps { return self.lights_click(assets) }
         let Some(c) = self.cursor else { return };
         let Some(s) = self.zebra_spot(assets, c.truncate()) else { return self.insert_crossing_click(assets) };
@@ -134,6 +135,7 @@ impl Editor {
             Some(Ask::Map(which, on)) => { self.zebras_everywhere(assets, which, on); }
             Some(Ask::Lights(k, id, on)) => { self.set_lights(assets, k, id, on); }
             Some(Ask::Water(on)) => { self.gutters_everywhere(assets, on); }
+            Some(Ask::Ramps(on)) => { self.ramps_everywhere(assets, on); }
             None => {}
         }
     }
@@ -207,6 +209,12 @@ impl Editor {
             self.insert_crossing.half = self.insert_crossing.water_spot.and_then(|s| self.zebra_half(assets, s.0.end.truncate())).unwrap_or(3.0);
             return;
         }
+        if self.insert_crossing.ramps {
+            (self.insert_crossing.street, self.insert_crossing.lamp_spot) = (None, None);
+            self.insert_crossing.spot = self.cursor.and_then(|c| self.ramp_spot(assets, c.truncate()));
+            self.insert_crossing.half = self.insert_crossing.spot.and_then(|s| self.zebra_half(assets, s.end.truncate())).unwrap_or(3.0);
+            return;
+        }
         self.insert_crossing.lamp_spot = if self.insert_crossing.lamps { self.cursor.and_then(|c| self.lights_spot(assets, c.truncate())) } else { None };
         if self.insert_crossing.lamps {
             (self.insert_crossing.spot, self.insert_crossing.street) = (None, None);
@@ -226,6 +234,7 @@ impl Editor {
 
     pub(super) fn zebra_extras(&self, x: &mut FrameExtras, cam: &crate::camera::Camera, w: f32) {
         if self.insert_crossing.water { return self.gutter_extras(x, cam, w) }
+        if self.insert_crossing.ramps { return self.ramp_extras(x, cam, w) }
         if let Some((_, _, at, r, on)) = self.insert_crossing.lamp_spot.filter(|_| self.insert_crossing.lamps) {
             let color = if on { [1.0, 0.4, 0.4, 0.95] } else { [0.45, 0.95, 0.5, 0.95] };
             let p = |i: usize| at + (roads::dir(i as f64 * 7.5) * r).extend(0.3);

@@ -159,7 +159,7 @@ impl Editor {
         let arms: Vec<crate::junction::Arm> = d.links.iter().filter_map(|l| if let Some(Link::End { key, id, at_end }) = l { Some(crate::junction::Arm { key: *key, id: *id, at_end: *at_end }) } else { None }).collect();
         if arms.len() < 3 || arms.len() != d.junction.arms.len() { return None }
         let asphalt = d.junction.asphalt.as_ref().map(|f| if std::path::Path::new(f).is_absolute() { std::path::PathBuf::from(f) } else { roots.resolve(f) }).or_else(|| self.asphalt.clone());
-        let opts = crate::junction::Options { lights: d.junction.control == Control::Lights, crossings: d.junction.arms.iter().filter(|a| a.crosswalk).map(|a| a.heading).collect(), gutters: d.junction.arms.iter().filter(|a| a.gutter).map(|a| a.heading).collect(), look: self.medians.look.clone(), ..Default::default() };
+        let opts = crate::junction::Options { lights: d.junction.control == Control::Lights, crossings: d.junction.arms.iter().filter(|a| a.crosswalk).map(|a| a.heading).collect(), gutters: d.junction.arms.iter().filter(|a| a.gutter).map(|a| a.heading).collect(), ramps: d.junction.arms.iter().filter(|a| a.ramp).map(|a| a.heading).collect(), look: self.medians.look.clone(), ..Default::default() };
         let up = d.junction.arms.first().map_or(0.1, |a| a.profile.road_z);
         let doc = self.doc.as_mut()?;
         for t in doc.tiles.keys().copied().collect::<Vec<_>>() { self.history.touch_tile(doc, t) }

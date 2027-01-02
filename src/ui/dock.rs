@@ -575,7 +575,8 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
         Tab::Lanes => {
             let mut all = vec![Does::Join];
             all.extend(LANES.into_iter().map(|(w, a)| Does::Lane(w, a)));
-            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Lane(w, a) => Picture::Lane(*w, *a), _ => Picture::Join })).collect();
+            all.extend([Does::Walk(true), Does::Walk(false)]);
+            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Lane(w, a) => Picture::Lane(*w, *a), Does::Walk(off) => Picture::Walk(*off), _ => Picture::Join })).collect();
             if let Some(i) = cards(ui, "lanes", &list) { ed.street.does = all[i] }
         }
         Tab::Humps => {
@@ -623,22 +624,23 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
                 (s(tr("Fork in a Y", "Fork in a Y")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::Y), Picture::Fork(0)),
                 (s(tr("Exit right", "Съезд вправо")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::ExitRight), Picture::Fork(1)),
                 (s(tr("Exit left", "Съезд влево")), s(tr("On a road's free end", "On a road's free end")), fork(Shape::ExitLeft), Picture::Fork(-1)),
-                (s(tr("Zebra crossing", "Zebra crossing")), s(tr("At a corner or along a street", "At a corner or along a street")), ed.insert_crossing.on && !ed.insert_crossing.lamps && !ed.insert_crossing.water, Picture::Zebra),
+                (s(tr("Zebra crossing", "Zebra crossing")), s(tr("At a corner or along a street", "At a corner or along a street")), ed.insert_crossing.on && !ed.insert_crossing.lamps && !ed.insert_crossing.water && !ed.insert_crossing.ramps, Picture::Zebra),
                 (s(tr("Traffic lights", "Светофоры")), s(tr("Click on a junction", "Click on a junction")), ed.insert_crossing.on && ed.insert_crossing.lamps, Picture::Icon(Icon::Traffic)),
                 (s(tr("Water at the corners", "Water at the corners")), s(tr("Click on the street it crosses", "Click on the street it crosses")), ed.insert_crossing.on && ed.insert_crossing.water, Picture::Water),
+                (s(tr("Ramps at corners", "Ramps at corners")), s(tr("Click on the street at the corner", "Click on the street at the corner")), ed.insert_crossing.on && ed.insert_crossing.ramps, Picture::Ramps),
                 (s(tr("Complex junction editor…", "Редактор сложных перекрёстков…")), s(tr("Made to measure", "Made to measure")), false, Picture::Icon(Icon::Junction)),
                 (s(tr("Road types and junctions…", "Типы дорог и перекрёстки…")), String::new(), false, Picture::Icon(Icon::Road)),
             ];
             if let Some(i) = cards(ui, "junctions", &list) {
                 match i {
-                    9 => actions.push(Action::ComplexJunctions),
-                    10 => actions.push(Action::RoadTypes),
+                    10 => actions.push(Action::ComplexJunctions),
+                    11 => actions.push(Action::RoadTypes),
                     _ => {
                         let_go(ed);
                         match i {
                             0 | 1 => (ed.roundabout, ed.ring_oval) = (true, i == 1),
                             2 => ed.set_road_mode(RoadMode::Grid),
-                            6..=8 => (ed.insert_crossing.on, ed.insert_crossing.lamps, ed.insert_crossing.water) = (true, i == 7, i == 8),
+                            6..=9 => (ed.insert_crossing.on, ed.insert_crossing.lamps, ed.insert_crossing.water, ed.insert_crossing.ramps) = (true, i == 7, i == 8, i == 9),
                             _ => (ed.fork_tool, ed.fork.shape) = (true, [Shape::Y, Shape::ExitRight, Shape::ExitLeft][i - 3]),
                         }
                     }
@@ -919,6 +921,9 @@ pub(super) enum Picture {
     Fork(i8),
     Zebra,
     Water,
+    Ramps,
+    /// A street with its footways, or its kerbs alone.
+    Walk(bool),
     Level(i8),
     Bridge(crate::bridge::Style),
     Icon(Icon),
@@ -1025,6 +1030,17 @@ impl Picture {
                     line((m.0 - 0.045, m.1), (m.0 + 0.045, m.1), 4.0, PAINT);
                     if add { line((m.0, m.1 - 0.085), (m.0, m.1 + 0.085), 4.0, PAINT) }
                 }
+            }
+            Picture::Walk(off) => {
+                poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], GRASS);
+                if !off {
+                    poly(&[(0.02, 1.0), (0.22, 1.0), (0.36, 0.0), (0.26, 0.0)], PAVING);
+                    poly(&[(0.78, 1.0), (0.98, 1.0), (0.74, 0.0), (0.64, 0.0)], PAVING);
+                }
+                poly(&[(0.20, 1.0), (0.80, 1.0), (0.65, 0.0), (0.35, 0.0)], ASPHALT);
+                line((0.20, 1.0), (0.35, 0.0), 4.0, STEEL);
+                line((0.80, 1.0), (0.65, 0.0), 4.0, STEEL);
+                dashed((0.5, 1.0), (0.5, 0.0), 1.8, PAINT);
             }
             Picture::Join => {
                 across(0.30, 0.70);
@@ -1333,6 +1349,15 @@ impl Picture {
                 poly(&[(0.0, 0.215), (1.0, 0.215), (1.0, 0.315), (0.0, 0.315)], Color32::from_rgb(158, 154, 146));
                 line((0.0, 0.268), (1.0, 0.262), 3.2, Color32::from_rgb(92, 158, 206));
                 dashed((0.0, 0.53), (1.0, 0.53), 1.8, PAINT);
+            }
+            Picture::Ramps => {
+                across(0.24, 0.74);
+                for i in 0..6 { let y = 0.275 + i as f32 * 0.08; poly(&[(0.40, y), (0.60, y), (0.60, y + 0.042), (0.40, y + 0.042)], PAINT) }
+                for (a, b) in [(0.24, 0.04), (0.74, 0.94)] {
+                    poly(&[(0.34, a), (0.66, a), (0.60, b), (0.40, b)], CONCRETE);
+                    let c = a + (b - a) * 0.38;
+                    poly(&[(0.395, a), (0.605, a), (0.605, c), (0.395, c)], Color32::from_rgb(226, 176, 48));
+                }
             }
             Picture::Level(how) => {
                 let sky = Color32::from_rgb(120, 148, 176);

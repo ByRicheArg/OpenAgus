@@ -23,6 +23,7 @@ mod corridor;
 pub mod chamfer;
 pub mod dead_end;
 pub(crate) mod gutter;
+pub(crate) mod kerbs;
 mod planter;
 pub mod hump;
 pub mod median;
@@ -175,6 +176,10 @@ pub struct Options {
     pub crossings: Vec<f64>,
     /// The arms whose mouth the rain water crosses in a channel, by their heading (see [`gutter`]).
     pub gutters: Vec<f64>,
+    /// The arms whose kerbs come down in a ramp either side, by their heading (see [`kerbs`]).
+    pub ramps: Vec<f64>,
+    /// A piece cut into a road with an entrance into a garage or a yard.
+    pub entry: Option<kerbs::Entry>,
     /// A fork: one road splitting in two (a Y, a slip road leaving): each lane goes on into
     /// the branch on its side, and a branch that turns off is signalled with the blinker.
     pub fork: bool,
@@ -217,7 +222,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { lights: false, main_green: 30.0, side_green: 20.0, crossings: Vec::new(), gutters: Vec::new(), fork: false, signs: Vec::new(), lanes: None, stopping: Vec::new(), plan: None, mid_crossing: false, turns: Vec::new(), pulls: Vec::new(), median: None, look: Default::default(), chamfer: 0.0, dead_end: None, hump: None, delay: 0.0 }
+        Options { lights: false, main_green: 30.0, side_green: 20.0, crossings: Vec::new(), gutters: Vec::new(), ramps: Vec::new(), entry: None, fork: false, signs: Vec::new(), lanes: None, stopping: Vec::new(), plan: None, mid_crossing: false, turns: Vec::new(), pulls: Vec::new(), median: None, look: Default::default(), chamfer: 0.0, dead_end: None, hump: None, delay: 0.0 }
     }
 }
 
@@ -242,6 +247,8 @@ impl Options {
         let end = self.dead_end.map(|r| format!(" end={r:.1}")).unwrap_or_default();
         let chamfer = if self.chamfer > 0.0 { format!(" chamfer={:.1}", self.chamfer) } else { String::new() };
         let gutters = if self.gutters.is_empty() { String::new() } else { format!(" gutters={}", self.gutters.iter().map(|h| format!("{h:.1}")).collect::<Vec<_>>().join(",")) };
+        let gutters = if self.ramps.is_empty() { gutters } else { format!("{gutters} ramps={}", self.ramps.iter().map(|h| format!("{h:.1}")).collect::<Vec<_>>().join(",")) };
+        let gutters = format!("{gutters}{}", self.entry.map(|e| e.words()).unwrap_or_default());
         let look = if self.look == Default::default() { String::new() } else { format!(" heads={}", self.look.words()) };
         format!("{OPTIONS_TAG} lights={} main={:.0} side={:.0} crossings={} helpers=omsi{fork}{signs}{lanes}{plan}{piece}{turns}{median}{look}{chamfer}{end}{hump}{gutters}{delay}{}", self.lights as i32, self.main_green, self.side_green, c.join(","), corners::words(&self.pulls))
     }
@@ -258,6 +265,8 @@ impl Options {
                 "side" => o.side_green = v.parse().unwrap_or(o.side_green),
                 "crossings" => o.crossings = v.split(',').filter_map(|x| x.parse().ok()).collect(),
                 "gutters" => o.gutters = v.split(',').filter_map(|x| x.parse().ok()).collect(),
+                "ramps" => o.ramps = v.split(',').filter_map(|x| x.parse().ok()).collect(),
+                "entry" => o.entry = kerbs::Entry::read(v),
                 "fork" => o.fork = v == "1",
                 "signs" => o.signs = crate::traffic_rules::parse_signs(v),
                 "lanes" => o.lanes = Some(lanes_conn::read_links(v)),
@@ -291,6 +300,16 @@ impl Options {
     /// Whether the water crosses the mouth of the arm going out along `out`.
     pub fn gutter_at(&self, out: f64) -> bool {
         self.gutters.iter().any(|h| (roads::norm_deg(h - out + 180.0) - 180.0).abs() < 20.0)
+    }
+
+    /// Whether the kerbs of the arm going out along `out` come down in ramps.
+    pub fn ramp_at(&self, out: f64) -> bool {
+        self.ramps.iter().any(|h| (roads::norm_deg(h - out + 180.0) - 180.0).abs() < 20.0)
+    }
+
+    /// A piece cut into a street, not a junction: a crossing, a hump, an entrance, its end.
+    pub fn is_piece(&self) -> bool {
+        self.mid_crossing || self.hump.is_some() || self.dead_end.is_some()
     }
 }
 
@@ -2454,7 +2473,7 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
     let files: Vec<String> = arms.iter().map(|a| doc.spline(a.key, a.id).map(|s| s.file.clone()).unwrap_or_default()).collect();
     // (arms named by their heading on the map keep it: crossings, signs set by hand, ways chosen,
     // turning lanes)
-    let mut plate = plate_frame(&geo, &files, &lanes, centre, !opts.crossings.is_empty() || !opts.signs.is_empty() || opts.lanes.is_some() || !opts.turns.is_empty() || !opts.pulls.is_empty() || opts.median.is_some() || !opts.gutters.is_empty());
+    let mut plate = plate_frame(&geo, &files, &lanes, centre, !opts.crossings.is_empty() || !opts.signs.is_empty() || opts.lanes.is_some() || !opts.turns.is_empty() || !opts.pulls.is_empty() || opts.median.is_some() || !opts.gutters.is_empty() || !opts.ramps.is_empty() || opts.entry.is_some());
     // (the arms as their roads end: who goes first is theirs, not a turning lane's)
     let plain = plate.arms.clone();
     // (turning lanes and islands: the plate reaching out along those arms to where their roads end)
@@ -2562,14 +2581,14 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         turn_lane::widen_paint(&mut paint[a.arm], a);
     }
     // (a crossing piece's zebra is its middle: neither end gets a stop line or the lines in)
-    let zebra_arm: Vec<bool> = plate.arms.iter().map(|g| opts.mid_crossing || opts.crossing_at(g.out)).collect();
+    let zebra_arm: Vec<bool> = plate.arms.iter().map(|g| (opts.mid_crossing && opts.entry.is_none()) || opts.crossing_at(g.out)).collect();
     // (the right of way: the main road's arms, or the signs set by hand, keep no stop line)
     let auto_main = main_through(&plain);
     let outs: Vec<f64> = plate.arms.iter().map(|g| g.out).collect();
     let through = crate::traffic_rules::through(&auto_main, &outs, &opts.signs);
     // (a plate of two roads, a joint, has nobody to stop for)
     let mut marks = plate_marks_for(&mesh, &plate.arms, &plate.lanes, &paint, &zebra_arm, plate.arms.len() >= 3, DVec3::ZERO, &through);
-    if plate.arms.len() == 2 && !opts.mid_crossing {
+    if plate.arms.len() == 2 && (!opts.mid_crossing || opts.entry.is_some()) {
         let solid: Vec<Vec<bool>> = plate.order.iter().map(|i| assets.spline(&files[*i]).map(|m| road_paint(&m).lines.iter().map(|l| l.solid).collect()).unwrap_or_default()).collect();
         joint_marks(&plate.arms, &paint, &solid, &mut marks);
     }
@@ -2595,6 +2614,12 @@ pub(crate) fn make_with_surface(doc: &mut Document, assets: &mut Assets, content
         let sides: Vec<gutter::Side> = plate.arms.iter().map(|g| { let (p, r) = (g.end.truncate(), roads::right(g.out)); gutter::Side { out: g.out, left: p - r * g.left_w, right: p + r * g.right_w } }).collect();
         let water: Vec<gutter::Channel> = (0..sides.len()).filter(|n| opts.gutter_at(sides[*n].out)).filter_map(|n| gutter::across(&sides, n)).collect();
         gutter::lay(&mut mesh, &water, &tex_dir);
+        kerbs::lay_ramps(&mut mesh, &plate.arms, opts, &tex_dir);
+    }
+    if let Some(e) = &opts.entry {
+        let (fwd, side) = (roads::dir(along), roads::right(along));
+        let ground = |p: DVec2| doc.ground(centre.truncate() + crate::selection::turn_point(p, DVec2::ZERO, plate.turn)) - centre.z;
+        kerbs::lay_entrance(&mut mesh, &plate.arms, e, &|p| DVec2::new(p.dot(side), -p.dot(fwd)) / period, &ground, &tex_dir)?;
     }
     if let Some(h) = opts.hump {
         h.shape(&mut mesh, &mut recs, &plate, strip.as_ref(), &tex_dir);

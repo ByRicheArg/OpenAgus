@@ -87,8 +87,50 @@ pub const PIECES: [Piece; 27] = [
     Piece { stem: "Moron_Terminal_EDO", at: (-34.6476204, -58.6218272), turn: 0.0, ground: 20, plan: EDO, lies: false },
 ];
 
-/// How many objects there are: the pieces, and the two squares without their trees.
-pub const OBJECTS: usize = PIECES.len() + 2;
+/// The yards that vehicles drive into: their floor is an object of its own, which wheels ride on
+/// (`[surface]`; an object that is one stops nobody, and its walls have to).
+const FLOORS: [&str; 7] = ["Libertad_Predio_216", "Moron_Base_Aerea", "Moron_Cementerio", "Moron_Predio_216", "Moron_Predio_216_Enfrente", "Moron_Terminal_EDO", "Moron_Terminal_Linea_1"];
+
+/// How many objects there are: the pieces, the two squares without their trees, the floors.
+pub const OBJECTS: usize = PIECES.len() + 2 + FLOORS.len();
+
+/// The floor that goes with an object, if it is a yard with one.
+pub fn floor_of(file: &str) -> Option<String> {
+    if !is_one(file) { return None }
+    let name = file.rsplit(['\\', '/']).next()?;
+    FLOORS.iter().find(|f| name.eq_ignore_ascii_case(&format!("{f}.sco"))).map(|f| format!("{MORON}\\{f}_piso.sco"))
+}
+
+/// The floor of yard `id` laid under it, the two kept together as a group.
+pub fn lay_floor(doc: &mut crate::doc::Document, k: crate::doc::TileKey, id: i64) -> Option<i64> {
+    let o = doc.tiles.get(&k)?.tile.objects.iter().find(|o| o.id == id)?.clone();
+    let file = floor_of(&o.file)?;
+    let new = doc.new_id();
+    let t = doc.tiles.get_mut(&k)?;
+    t.tile.objects.push(omsi_map::MapObject { file, id: new, pos: o.pos, rot: o.rot, ..Default::default() });
+    t.touch_content();
+    match crate::mapgroups::group_of(&doc.groups, id) {
+        Some(g) => doc.groups[g].ids.push(new),
+        None => {
+            let name = o.file.rsplit('\\').next().unwrap_or("").trim_end_matches(".sco").replace('_', " ");
+            doc.groups.push(crate::mapgroups::MapGroup { name, ids: vec![id, new] });
+        }
+    }
+    Some(new)
+}
+
+/// The yards a map has had since before 0.9.30 get their floor. How many.
+pub fn lay_floors(doc: &mut crate::doc::Document) -> usize {
+    let mut todo = Vec::new();
+    for (k, t) in &doc.tiles {
+        for o in &t.tile.objects {
+            let Some(f) = floor_of(&o.file) else { continue };
+            let has = doc.tiles.iter().any(|(q, t)| t.tile.objects.iter().any(|x| x.file.eq_ignore_ascii_case(&f) && (tile_origin(*q) + DVec2::new(x.pos[0], x.pos[1])).distance(tile_origin(*k) + DVec2::new(o.pos[0], o.pos[1])) < 2.0));
+            if !has { todo.push((*k, o.id)) }
+        }
+    }
+    todo.into_iter().filter(|(k, id)| lay_floor(doc, *k, *id).is_some()).count()
+}
 
 /// The roundabout of Texalar: its island is as wide as this all round a line this long, which
 /// lies this far off north, clockwise; the ring of road runs round it.
@@ -284,8 +326,11 @@ pub fn put_all(ed: &mut Editor, assets: &mut Assets, geo: Georef) -> Put {
             tile.touch_content();
             r.put += 1;
         }
+        ed.history.touch_groups(doc);
+        lay_floor(doc, k, id);
     }
     ed.history.commit();
+    ed.save_groups();
     r
 }
 

@@ -429,6 +429,9 @@ pub struct Arm {
     /// The rain water crosses its mouth in a channel (see [`crate::junction::gutter`]).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gutter: bool,
+    /// Its kerbs come down in a ramp either side (see [`crate::junction::kerbs`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ramp: bool,
     /// Where the crossing's near edge lies, m out from the centre; None: by the corners.
     pub crosswalk_at: Option<f64>,
     /// How wide the crossing is along the road; None: the junction's.
@@ -463,6 +466,7 @@ impl Default for Arm {
             corner_walk: None,
             crosswalk: true,
             gutter: false,
+            ramp: false,
             crosswalk_at: None,
             crosswalk_w: None,
             stop_line: true,

@@ -1,0 +1,5 @@
+01-rampa-en-la-esquina.jpg	Rampa para sillas de ruedas en una esquina, con la baldosa amarilla
+02-todas-las-esquinas.jpg	Todas las esquinas de un cruce con sus rampas
+03-entrada-para-colectivos.jpg	Entrada a un predio con boca de asfalto y cordones redondeados
+04-vereda-bajada.jpg	Entrada de garaje con el cordón y la vereda bajados
+05-solo-cordon.jpg	Una calle sin vereda, solo con su cordón

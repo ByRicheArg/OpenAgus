@@ -34,6 +34,13 @@ impl Ready {
         if crate::trains::let_them_go(&mut doc) > 0 { log::info!("the trains leave at the end of their run") }
         // (and before 0.9.29 wheels went through the garage entrances)
         if crate::driveway::rideable(&roots.content) > 0 { log::info!("the garage entrances are ridden on") }
+        // (and before 0.9.30 the yards of the buses had a floor wheels sank into)
+        doc.groups = crate::mapgroups::load(&doc.dir);
+        if crate::landmarks::lay_floors(&mut doc) > 0 {
+            log::info!("the yards of the buses got their floors");
+            if let Err(e) = crate::landmarks::install(&roots.content) { log::warn!("the floors: {e}") }
+            let _ = crate::mapgroups::save(&doc.dir, &doc.groups);
+        }
         let mend = crate::cjunction::map::to_mend(roots, &doc);
         log::info!("the map's own files looked at in {:.1} s", t.elapsed().as_secs_f32());
         Ready { doc, regrown, mend }

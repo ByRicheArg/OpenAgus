@@ -4,6 +4,26 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.30 - 2027-01-01
+
+### Depósitos de colectivos
+- **Arreglado: los depósitos no tenían piso** y las ruedas se hundían. Ahora el piso se pisa en los siete predios reales. Los que ya pusiste en tu mapa se arreglan al abrirlo: después guardalo y volvé a copiarlo a la carpeta de OMSI.
+
+### Entradas a garajes y predios
+- En **Sobre la calle → Entrada de garaje** elegís cómo es:
+  - **Vereda bajada plana**: el cordón y toda la vereda bajan hasta la calle, con una pendiente a cada lado.
+  - **Boca de asfalto, para colectivos**: el asfalto de la calle entra al terreno entre cordones redondeados, como en un cruce.
+  - **Rampa sobre el cordón**: la que ya había, para portones muy juntos.
+- Elegís el ancho (hasta 20 m) y cuánto sigue hacia adentro del terreno. Con Seleccionar la cambiás, la pasás al otro lado o la quitás.
+
+### Rampas para discapacitados
+- En **Cruces → Rampas en las esquinas**: un clic en la calle, junto a la esquina, baja los dos cordones en rampa, con la baldosa amarilla. Otro clic las quita.
+- También todas las esquinas del mapa de una vez.
+
+### Calles sin vereda
+- En **Boulevares y carriles → Solo cordón, sin vereda**: un clic le saca la vereda a la calle y deja el cordón. De los dos lados o solo del que tocás, una cuadra o la calle entera.
+- **Devolver la vereda** la pone de nuevo como estaba.
+
 ## 0.9.29 - 2027-01-01
 
 ### Probar el mapa en el juego

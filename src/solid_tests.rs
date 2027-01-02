@@ -58,13 +58,20 @@ fn a_bus_does_not_drive_through_the_buildings() {
     }
     // the real places that come with the editor
     crate::landmarks::install(&roots.content).unwrap();
-    let mut bad = Vec::new();
+    let (mut bad, mut floors) = (Vec::new(), 0);
     let mut stack = vec![roots.content.join("Sceneryobjects")];
     while let Some(dir) = stack.pop() {
         for e in std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()) {
             if e.is_dir() { stack.push(e); continue }
             let rel = e.strip_prefix(&roots.content).unwrap().to_string_lossy().replace('/', "\\");
             if !rel.to_lowercase().ends_with(".sco") || !crate::landmarks::is_one(&rel) { continue }
+            // (a yard's floor is there to ride on)
+            if rel.ends_with("_piso.sco") {
+                let sco = omsi_scenery::SceneryObject::load(&e).unwrap();
+                assert!(sco.surface && sco.collision_mesh.is_none() && !sco.model.meshes.is_empty(), "{rel}");
+                floors += 1;
+                continue;
+            }
             match shape(&roots.content, &rel) {
                 Ok(s) => {
                     let size = s.hi - s.lo;
@@ -77,6 +84,7 @@ fn a_bus_does_not_drive_through_the_buildings() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+    assert_eq!(floors, 7);
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -95,4 +103,19 @@ fn wheels_ride_on_a_garage_entrance() {
     assert_eq!((crate::driveway::rideable(&d), crate::driveway::rideable(&d)), (1, 0));
     assert!(rides());
     let _ = std::fs::remove_dir_all(d);
+}
+
+/// The bus yards a map had before get their floor, kept with them, once.
+#[test]
+fn a_bus_yard_gets_its_floor() {
+    let mut doc = crate::selection::tests::flat_map(2);
+    let id = doc.new_id();
+    let o = omsi_map::MapObject { file: "Sceneryobjects\\OpenAgus\\Moron\\Moron_Predio_216.sco".into(), id, pos: [120.0, 80.0, 0.1], rot: [229.5, 0.0, 0.0], ..Default::default() };
+    doc.tiles.get_mut(&(1, 0)).unwrap().tile.objects.push(o);
+    assert_eq!((crate::landmarks::lay_floors(&mut doc), crate::landmarks::lay_floors(&mut doc)), (1, 0));
+    let all = &doc.tiles[&(1, 0)].tile.objects;
+    let f = all.iter().find(|o| o.file.ends_with("Moron_Predio_216_piso.sco")).unwrap();
+    assert_eq!((f.pos, f.rot), ([120.0, 80.0, 0.1], [229.5, 0.0, 0.0]));
+    assert_eq!(doc.groups.len(), 1);
+    assert_eq!(doc.groups[0].ids, [id, f.id]);
 }

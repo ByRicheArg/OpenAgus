@@ -35,6 +35,8 @@ pub enum Stuff {
     Rail,
     /// The channel the rain water crosses a street's mouth in.
     Water,
+    /// A ramp down to a crossing.
+    Ramp,
 }
 
 /// A bus lane's and a cycle lane's surfaces.
@@ -67,6 +69,7 @@ impl Stuff {
             Stuff::Surface(_) => [0.56, 0.5, 0.44, 1.0],
             Stuff::Rail => [0.42, 0.42, 0.45, 1.0],
             Stuff::Water => [0.50, 0.49, 0.46, 1.0],
+            Stuff::Ramp => [0.72, 0.66, 0.42, 1.0],
         }
     }
 }
@@ -384,7 +387,23 @@ impl Junction {
                 s += 1.0;
             }
         }
-        self.water(plan, out)
+        self.ramps(plan, self.water(plan, out))
+    }
+
+    /// The ramps either side of the arms that have them, where the crossing is or would be.
+    fn ramps(&self, plan: &Plan, out: Vec<Tri>) -> Vec<Tri> {
+        use crate::junction::{gutter::Vert, kerbs};
+        if !self.arms.iter().any(|a| a.ramp) || plan.arms.len() != self.arms.len() {
+            return out;
+        }
+        let from: Vec<(DVec2, DVec2)> = self.arms.iter().zip(&plan.arms).filter(|(a, _)| a.ramp).flat_map(|(a, p)| {
+            let t = p.crosswalk.map_or((p.corner_t.0.max(p.corner_t.1) + 1.0).min(p.reach - 1.0), |c| (c.0 + c.1) / 2.0);
+            let (l, r) = p.kerb(t);
+            let way = crate::roads::right(a.heading);
+            [(a.at(t, l + 0.7), -way), (a.at(t, r - 0.7), way)]
+        }).collect();
+        let shapes: Vec<(Vec<Vert>, Stuff)> = out.into_iter().map(|t| { let n = (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0]).normalize_or_zero(); ((0..3).map(|i| (t.p[i], n, t.uv[i])).collect(), t.stuff) }).collect();
+        kerbs::ramps(shapes, &|p| inside(&plan.roadway, p).then(|| self.rise(p)), &from, &Stuff::Ramp).into_iter().flat_map(|(q, stuff)| (1..q.len().saturating_sub(1)).map(move |n| Tri { p: [q[0].0, q[n].0, q[n + 1].0], uv: [q[0].2, q[n].2, q[n + 1].2], stuff: stuff.clone() }).collect::<Vec<_>>()).filter(|t| (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0]).length() > 1e-8).collect()
     }
 
     /// The channels the rain water crosses the arms' mouths in.
@@ -554,6 +573,7 @@ pub fn model(tris: &[Tri], asphalt: Option<&Path>) -> (openmapper_mesh::Model, V
             Stuff::Surface(f) => (format!("surface {f}"), Some(PathBuf::from(f))),
             Stuff::Rail => ("rail".to_string(), None),
             Stuff::Water => ("water".to_string(), water().map(Path::to_path_buf)),
+            Stuff::Ramp => ("ramp".to_string(), water().map(|p| p.with_file_name(crate::junction::kerbs::RAMP_FILE))),
         };
         let c = t.stuff.colour();
         let colour = if file.is_some() { [1.0, 1.0, 1.0, 1.0] } else { c };
@@ -570,7 +590,7 @@ fn water() -> Option<&'static Path> {
     static AT: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     AT.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("openagus-{}", std::process::id()));
-        crate::junction::gutter::keep(&dir).ok().map(|_| dir.join(crate::junction::gutter::FILE))
+        crate::junction::gutter::keep(&dir).and_then(|_| crate::junction::kerbs::keep(&dir)).ok().map(|_| dir.join(crate::junction::gutter::FILE))
     })
     .as_deref()
 }

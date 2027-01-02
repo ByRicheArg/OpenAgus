@@ -381,6 +381,11 @@ impl Editor {
         let t = doc.tiles.get_mut(&k).unwrap();
         t.tile.objects.push(o.clone());
         t.touch_content();
+        // (a bus yard comes with its floor)
+        if crate::landmarks::floor_of(&rel).is_some() {
+            self.history.touch_groups(doc);
+            crate::landmarks::lay_floor(doc, k, id);
+        }
         // its twin across the road, of the same name
         if let (true, Some((p2, h2))) = (is_stop, self.stop_twin) {
             let k2 = tile_of(p2.truncate());
@@ -404,6 +409,7 @@ impl Editor {
         } else {
             self.history.commit();
         }
+        if crate::landmarks::floor_of(&rel).is_some() { self.save_groups() }
         if let Some(n) = linked_to {
             self.toast(format!("{} «{n}»: {}", tr("Linked to", "Связан с"), tr("choose its light in its properties", "сигнал выберите в его свойствах")));
         }

@@ -4,6 +4,16 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.30 - 2027-01-01
+
+### Bus yards
+- Fixed: the seven real bus yards had no floor to ride on and wheels sank into it. Those already on a map get theirs when it is opened.
+
+### Entrances, ramps and kerbs
+- Garage entrances cut into the street: the footway lowered flat, or a mouth of the street's asphalt between rounded kerbs for buses; any width up to 20 m, and on into the plot.
+- Ramps for wheelchairs at street corners, a click a street or all the map's at once.
+- A street's footways can be taken off, its kerbs left, on one side or both, and given back.
+
 ## 0.9.29 - 2027-01-01
 
 - A button copies the map with all it uses into the OMSI 2 folder; a train's cars are copied and exported with it (none ran in the game).

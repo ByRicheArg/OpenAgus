@@ -2043,7 +2043,7 @@ impl Editor {
     }
 
     /// The groups written beside the map at once (they are not part of OMSI 2's files).
-    fn save_groups(&mut self) {
+    pub(crate) fn save_groups(&mut self) {
         let Some(doc) = self.doc.as_ref() else { return };
         if let Err(e) = crate::mapgroups::save(&doc.dir, &doc.groups) {
             self.error(format!("groups.json: {e}"));
@@ -2140,6 +2140,7 @@ mod grab;
 mod makers_junctions;
 mod keep_extras;
 mod gutter_tool;
+mod ramp_tool;
 pub(crate) mod zebra_tool;
 mod junctions;
 pub mod bridges;
@@ -2243,6 +2244,8 @@ mod tour_tests;
 mod zebra_tests;
 #[cfg(test)]
 mod gutter_tests;
+#[cfg(test)]
+mod ramp_tests;
 #[cfg(test)]
 mod landmark_tests;
 #[cfg(test)]

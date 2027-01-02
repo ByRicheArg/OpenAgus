@@ -141,6 +141,46 @@ impl Editor {
         self.retype_roads(assets, roots, tr("Lanes of a road", "Полосы дороги"), types, work, span, why, &Default::default());
     }
 
+    /// The selected roads with their footways taken off, the kerb left, or given back: on the
+    /// sides `which` says, right and left as the first was drawn.
+    pub fn change_footways(&mut self, assets: &mut Assets, roots: &crate::install::Roots, which: Which, off: bool, span: Span) {
+        let picked: Vec<(TileKey, i64)> = self.selection().into_iter().filter_map(|s| if let Sel::Spline(k, id) = s { Some((k, id)) } else { None }).collect();
+        let pieces = self.pieces_of(assets, &picked, span);
+        let Some(doc) = self.doc.as_ref() else { return };
+        let mut types: std::collections::HashMap<(String, bool), Result<(String, Vec<(f64, lane_count::Moved)>), String>> = Default::default();
+        let mut work: Vec<Work> = Vec::new();
+        let mut why = None;
+        for p in &pieces {
+            let Some(s) = doc.spline(p.key, p.id) else { continue };
+            if !assets.spline(&s.file).is_some_and(|m| m.joinable() && !m.is_track()) { continue }
+            let turned = p.flip != s.mirror;
+            let done = types.entry((s.file.to_lowercase(), turned)).or_insert_with(|| {
+                let sides = match which { Which::Right => vec![Edge::Right], Which::Left => vec![Edge::Left], Which::Both => vec![Edge::Right, Edge::Left] };
+                let (mut rel, mut error) = (s.file.clone(), None);
+                for side in sides {
+                    // (of two sides, one may have it so already)
+                    match lane_count::walk::footway(roots, &rel, if turned { side.other() } else { side }, off) {
+                        Ok(r) => rel = r,
+                        Err(e) => error = Some(e.to_string()),
+                    }
+                }
+                if let (true, Some(e)) = (rel == s.file, error) { return Err(e) }
+                let moved = if off { lane_count::walk::gone(roots, &s.file, &rel).into_iter().map(|m| (1.0, m)).collect() } else { Vec::new() };
+                Ok((rel, moved))
+            });
+            match done {
+                Ok((rel, moved)) => work.push((p.key, p.id, s.mirror, rel.clone(), moved.clone())),
+                Err(e) => why = Some(e.clone()),
+            }
+        }
+        if work.is_empty() {
+            self.error(why.unwrap_or_else(|| tr("Select a road first", "Сначала выделите дорогу").into()));
+            return;
+        }
+        let types: Vec<(String, String)> = types.iter().filter_map(|(k, v)| v.as_ref().ok().map(|v| (k.0.clone(), v.0.clone()))).collect();
+        self.retype_roads(assets, roots, tr("Footways of a street", "Footways of a street"), types, work, span, None, &Default::default());
+    }
+
     /// The pieces of roads given other types (`types`: each old one's, in small letters, with its
     /// new one), in one step: what stands on their footways moves with the kerb, and their
     /// junctions are made again as wide. `rules`: those of pieces whose lanes are numbered anew.

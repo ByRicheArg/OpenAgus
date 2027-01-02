@@ -37,6 +37,8 @@ pub struct Params {
     pub lamps: bool,
     /// The tool puts the rain water's channels across the streets at corners instead.
     pub water: bool,
+    /// The tool puts ramps at the corners, either side of a street, instead.
+    pub ramps: bool,
     pub(crate) water_spot: Option<(crate::editor::zebra_tool::Spot, Option<(DVec3, DVec3)>)>,
     pub(crate) lamp_spot: Option<(TileKey, i64, DVec3, f64, bool)>,
     /// Under the mouse: a junction's arm, or a place in a street; and half its roadway (m).
@@ -57,6 +59,8 @@ pub enum Ask {
     Lights(TileKey, i64, bool),
     /// Water channels at all the map's corners, or none.
     Water(bool),
+    /// Ramps at all the map's corners, or none.
+    Ramps(bool),
 }
 
 /// How long the piece cut into the road is (m): the crossing in its middle, three metres
@@ -100,11 +104,25 @@ impl Editor {
     /// A crossing put into spline `id` at `at` m along it, all of it one undo step: the road
     /// cut and [`GAP`] m of it taken out, the piece laid in the gap. The piece's IDCode.
     pub fn insert_crossing_at(&mut self, assets: &mut Assets, k: TileKey, id: i64, at: f64) -> Option<i64> {
-        self.insert_piece_at(assets, k, id, at, None)
+        self.cut_in(assets, k, id, at, None, None)
     }
 
     /// The same with a hump, a raised crossing or a dip instead.
     pub fn insert_piece_at(&mut self, assets: &mut Assets, k: TileKey, id: i64, at: f64, hump: Option<crate::junction::hump::Hump>) -> Option<i64> {
+        self.cut_in(assets, k, id, at, hump, None)
+    }
+
+    /// And an entrance into a garage or a yard on the side of the street `p` lies on.
+    pub fn insert_entrance(&mut self, assets: &mut Assets, k: TileKey, id: i64, at: f64, p: DVec2, entry: crate::junction::kerbs::Entry) -> Option<i64> {
+        let s = self.doc.as_ref()?.spline(k, id)?;
+        let c = omsi_geometry::SplineCurve::from_map(s, tile_origin(k));
+        let out = roads::norm_deg(c.heading_at(at));
+        let right = (p - c.point_at(at).truncate()).dot(roads::right(out)) > 0.0;
+        self.cut_in(assets, k, id, at, None, Some(crate::junction::kerbs::Entry { out, right, ..entry }))
+    }
+
+    fn cut_in(&mut self, assets: &mut Assets, k: TileKey, id: i64, at: f64, hump: Option<crate::junction::hump::Hump>, entry: Option<crate::junction::kerbs::Entry>) -> Option<i64> {
+        let gap = entry.map_or(GAP, |e| e.gap());
         let Some(doc) = self.doc.as_ref() else { return None };
         let file = doc.spline(k, id)?.file.clone();
         let (Some(content), asphalt) = (self.content_dir.clone(), self.asphalt.clone()) else {
@@ -116,12 +134,12 @@ impl Editor {
             return None;
         };
         let left_hand = doc.global.left_hand_traffic;
-        let lights = self.insert_crossing.lights && hump.is_none();
+        let lights = self.insert_crossing.lights && hump.is_none() && entry.is_none();
         let near = doc.spline(k, id).map(|s| omsi_geometry::SplineCurve::from_map(s, tile_origin(k)).point_at(at).truncate())?;
         let doc = self.doc.as_mut()?;
         self.history.begin(tr("Insert crossing", "Вставить переход"));
         // (every tile round it: the pieces of road, the plate and its signal poles)
-        let (lo, hi) = (tile_of(near - DVec2::splat(GAP + 40.0)), tile_of(near + DVec2::splat(GAP + 40.0)));
+        let (lo, hi) = (tile_of(near - DVec2::splat(gap + 40.0)), tile_of(near + DVec2::splat(gap + 40.0)));
         for x in lo.0..=hi.0 {
             for y in lo.1..=hi.1 {
                 if doc.tiles.contains_key(&(x, y)) {
@@ -133,8 +151,8 @@ impl Editor {
         let look = if lights { self.medians.look.clone() } else { Default::default() };
         let made = (|| {
             let (Some(a), Some(b)) = doc.cut_at(k, id, at) else { return None };
-            let a = doc.trim(a.0, a.1, a.2, GAP / 2.0)?;
-            let b = doc.trim(b.0, b.1, b.2, GAP / 2.0)?;
+            let a = doc.trim(a.0, a.1, a.2, gap / 2.0)?;
+            let b = doc.trim(b.0, b.1, b.2, gap / 2.0)?;
             let arms = [crate::junction::Arm { key: a.0, id: a.1, at_end: a.2 }, crate::junction::Arm { key: b.0, id: b.1, at_end: b.2 }];
             // the ends either side of the gap, and the way each runs out of it
             let end = |arm: &crate::junction::Arm| -> Option<(DVec3, f64)> {
@@ -144,7 +162,7 @@ impl Editor {
                 Some((c.point_at(l), roads::norm_deg(if arm.at_end { c.heading_at(l) + 180.0 } else { c.heading_at(l) })))
             };
             let ((pa, out_a), (pb, out_b)) = (end(&arms[0])?, end(&arms[1])?);
-            if (pa - pb).truncate().length() > GAP * 1.5 {
+            if (pa - pb).truncate().length() > gap * 1.5 {
                 return None;
             }
             let opts = crate::junction::Options { look: look.clone(), ..piece_options(out_a, out_b, carriageway(&model), lights, left_hand) };
@@ -152,6 +170,10 @@ impl Editor {
             let hump = hump.map(|h| if h.worn() && h.seed == 0 { crate::junction::hump::Hump { seed: 1 + ((at * 37.0) as u32).wrapping_add(id as u32 * 131) % 99991, ..h } } else { h });
             let opts = match hump {
                 Some(h) => crate::junction::Options { crossings: if h.shape == crate::junction::hump::Shape::Table { opts.crossings.clone() } else { Vec::new() }, hump: Some(h), ..opts },
+                None => opts,
+            };
+            let opts = match entry {
+                Some(e) => crate::junction::Options { crossings: Vec::new(), entry: Some(e), ..opts },
                 None => opts,
             };
             crate::junction::make_with(doc, assets, &content, asphalt.as_deref(), (pa + pb) * 0.5, &arms, &opts).map_err(|e| log::warn!("crossing: {e}")).ok()
@@ -162,14 +184,16 @@ impl Editor {
                 self.history.commit();
                 let pk = doc.tiles.iter().find(|(_, t)| t.tile.objects.iter().any(|o| o.id == piece)).map(|(k, _)| *k).unwrap_or(k);
                 self.set_selection(vec![Sel::Object(pk, piece)]);
-                if hump.is_none() {
+                if entry.is_some() {
+                    self.toast(tr("Entrance put in: click on it with Select to change it or take it out", "Entrance put in: click on it with Select to change it or take it out"));
+                } else if hump.is_none() {
                     self.toast(tr("Crossing put in: cars give way to people on it", "Переход вставлен: машины уступают людям на нём"));
                 }
                 Some(piece)
             }
             None => {
                 self.history.rollback(doc);
-                self.error(if hump.is_some() { tr("There is no room for it here: too near the road's end or a junction", "Здесь нет места: слишком близко к концу дороги или перекрёстку") } else { tr("There is no room for a crossing here: too near the road's end or a junction", "Здесь нет места для перехода: слишком близко к концу дороги или перекрёстку") });
+                self.error(if entry.is_some() { tr("There is no room for it here: it needs a kerb with a footway, and a few metres of street without a junction", "There is no room for it here: it needs a kerb with a footway, and a few metres of street without a junction") } else if hump.is_some() { tr("There is no room for it here: too near the road's end or a junction", "Здесь нет места: слишком близко к концу дороги или перекрёстку") } else { tr("There is no room for a crossing here: too near the road's end or a junction", "Здесь нет места для перехода: слишком близко к концу дороги или перекрёстку") });
                 None
             }
         }

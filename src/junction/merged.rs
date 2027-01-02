@@ -1036,6 +1036,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
     super::zebra::paint(&mut mesh, &zebras, &medians.iter().flatten().collect::<Vec<_>>(), &tex_dir);
     let water: Vec<super::gutter::Channel> = open.iter().enumerate().filter(|(n, _)| opts.gutter_at(geo[*n].out)).filter_map(|(n, (i, _))| water_across(&run, &bands, *i, geo[n].end.truncate())).collect();
     super::gutter::lay(&mut mesh, &water, &tex_dir);
+    super::kerbs::lay_ramps(&mut mesh, &plate.arms, opts, &tex_dir);
     let mut names = Vec::new();
     for t in &mesh.textures {
         let Some(p) = t else {
@@ -1046,7 +1047,7 @@ pub fn make(doc: &mut Document, assets: &mut Assets, content: &Path, asphalt: Op
         names.push(if p.parent() != Some(tex_dir.as_path()) { place_texture(p, &tex_dir).unwrap_or(name) } else { name });
     }
     let x_text = mesh_x(&mesh, &names);
-    let mut head = format!("{}\n", Options { lights: opts.lights, crossings: opts.crossings.clone(), gutters: opts.gutters.clone(), plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
+    let mut head = format!("{}\n", Options { lights: opts.lights, crossings: opts.crossings.clone(), gutters: opts.gutters.clone(), ramps: opts.ramps.clone(), plan: opts.plan.clone(), look: opts.look.clone(), delay: opts.delay, main_green: opts.main_green, side_green: opts.side_green, ..Options::default() }.line());
     if rounded {
         head.push_str(super::ROUND_ENDS);
     }

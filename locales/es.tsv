@@ -7544,3 +7544,28 @@ A corner where two strips meet moves as one, and the lanes and height profiles o
 Click: pick (Shift: add, Ctrl: toggle). Drag a handle: reshape; drag an island or crossing: move it; drag elsewhere: a box. Right or middle drag: pan, wheel: zoom	Clic: elegir (Mayús: sumar, Ctrl: alternar). Arrastrar un tirador: cambiar la forma; arrastrar una isla o un cruce peatonal: moverlo; arrastrar en otro lado: un recuadro. Arrastrar con el botón derecho o central: desplazar; rueda: zoom
 In the plan: blue lanes come in, orange ones go out; white ways go straight on, blue ones turn left, green ones right, pink ones were added. Yellow handles drag; drag an arm's end to turn and lengthen it.	En el plano: los carriles azules entran y los naranjas salen; los caminos blancos siguen derecho, los azules doblan a la izquierda, los verdes a la derecha y los rosas son agregados. Los tiradores amarillos se arrastran; arrastra la punta de un brazo para girarlo y alargarlo.
 Click an arm, a lane, a corner, a crossing, an island or a way through to set it. The tools above draw islands, crossings and ways; Del deletes, Ctrl+D duplicates, M mirrors, Ctrl+Z undoes.	Haz clic en un brazo, un carril, una esquina, un cruce peatonal, una isla o un camino para ajustarlo. Las herramientas de arriba dibujan islas, cruces y caminos; Supr borra, Ctrl+D duplica, M espeja, Ctrl+Z deshace.
+Ramps at corners	Rampas en las esquinas
+Click on the street at the corner	Hacé clic en la calle, junto a la esquina
+Click at a junction, on the street the ramps lead over	Hacé clic en un cruce, sobre la calle que cruzan las rampas
+Ramps taken away	Rampas quitadas
+Ramps put at both kerbs: click again to take them away	Rampas puestas en los dos cordones: otro clic las quita
+At a corner, click on the street: both its kerbs come down in a ramp for wheelchairs, where its zebra crossing is or would be. Click again to take them away.	En una esquina, hacé clic en la calle: los dos cordones bajan en rampa para sillas de ruedas, donde está o iría la senda peatonal. Otro clic las quita.
+Every street into every junction whose footways are wide enough. One undo takes them all away	Todas las calles de todos los cruces con vereda de ancho suficiente. Un solo deshacer las quita todas
+Entrance put in: click on it with Select to change it or take it out	Entrada puesta: con Seleccionar, hacé clic en ella para cambiarla o quitarla
+There is no room for it here: it needs a kerb with a footway, and a few metres of street without a junction	Acá no entra: necesita un cordón con vereda y unos metros de calle sin cruces
+Into the plot	Hacia adentro del terreno
+To change it or take it out, click on it with Select	Para cambiarla o quitarla, hacé clic en ella con Seleccionar
+Footway lowered flat	Vereda bajada plana
+The kerb and the whole footway come down to the street, with a slope either side	El cordón y toda la vereda bajan hasta la calle, con una pendiente a cada lado
+Mouth of asphalt, for buses	Boca de asfalto, para colectivos
+The street's asphalt goes in between rounded kerbs, as at a junction: for depots and terminals	El asfalto de la calle entra entre cordones redondeados, como en un cruce: para depósitos y terminales
+Ramp over the kerb	Rampa sobre el cordón
+Laid on top: the street is not cut. For gates close together	Va apoyada encima: no corta la calle. Para portones muy juntos
+To the other side	Al otro lado
+Footways of a street	Veredas de una calle
+Kerb alone, no footway	Solo cordón, sin vereda
+Give the footway back	Devolver la vereda
+Only the side clicked on	Solo del lado donde hacés clic
+What stood on the footway stays where it is, on the ground	Lo que estaba sobre la vereda queda donde está, apoyado en el suelo
+There is no kerb with a footway on that side	De ese lado no hay cordón con vereda
+This street's footway was not taken off here	A esta calle no se le sacó la vereda con esta herramienta

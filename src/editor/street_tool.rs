@@ -12,8 +12,21 @@ pub enum Does {
     /// The street's free end closed: with a kerb, or with a circle to turn round in.
     End(bool),
     Lane(Which, bool),
+    /// Its footways taken off, the kerb left (true), or given back.
+    Walk(bool),
     /// The lanes through a junction, joined in the settings beside the cards.
     Join,
+}
+
+/// The kinds of garage entrance.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WayIn {
+    /// A ramp laid over the kerb and the footway, which stay as they are.
+    Over,
+    /// The kerb and the footway brought down flat.
+    Lowered,
+    /// The street's asphalt going in between rounded kerbs, as a junction.
+    Mouth,
 }
 
 pub struct Tool {
@@ -21,22 +34,27 @@ pub struct Tool {
     pub does: Does,
     /// How wide a garage entrance is (m).
     pub wide: f64,
+    /// What it is like, and how far it goes on into the plot (m).
+    pub way_in: WayIn,
+    pub into: f64,
     /// A lane goes on through the junctions while the street is the same.
     pub on_through: bool,
+    /// A footway goes on the side clicked alone.
+    pub one_side: bool,
     /// Where the junction clicked lies: made again, it has another number.
     pub at: Option<DVec2>,
 }
 
 impl Default for Tool {
     fn default() -> Tool {
-        Tool { on: false, does: Does::Hump(Shape::Hump), wide: 3.0, on_through: false, at: None }
+        Tool { on: false, does: Does::Hump(Shape::Hump), wide: 3.0, way_in: WayIn::Lowered, into: 0.0, on_through: false, one_side: false, at: None }
     }
 }
 
 impl Tool {
     /// It is one of the lanes' cards.
     pub fn lanes(&self) -> bool {
-        matches!(self.does, Does::Lane(..) | Does::Join)
+        matches!(self.does, Does::Lane(..) | Does::Walk(_) | Does::Join)
     }
 }
 
@@ -47,7 +65,14 @@ impl Editor {
         let road = |ed: &mut Editor| { let r = ed.road_at(c); if r.is_none() { ed.error(tr("Click on a street", "Click on a street")) } r };
         match self.street.does {
             Does::Hump(s) => if let Some((k, id, at)) = road(self) { self.insert_piece_at(assets, k, id, at, Some(Hump::new(s))); },
-            Does::Garage => { self.driveway_at(assets, &roots, c, self.street.wide); }
+            Does::Garage if self.street.way_in == WayIn::Over => { self.driveway_at(assets, &roots, c, self.street.wide); }
+            Does::Garage => match self.street_by(c) {
+                Some((k, id, at)) => {
+                    let e = crate::junction::kerbs::Entry { out: 0.0, right: true, wide: self.street.wide, asphalt: self.street.way_in == WayIn::Mouth, into: self.street.into };
+                    self.insert_entrance(assets, k, id, at, c, e);
+                }
+                None => self.error(tr("No kerb with a footway here", "Здесь нет бордюра с тротуаром")),
+            },
             Does::End(round) => if let Some((k, id, _)) = road(self) { self.dead_end_near(assets, k, id, c, if round { BULB } else { 0.0 }) },
             Does::Lane(which, add) => if let Some((k, id, _)) = road(self) {
                 self.set_selection(vec![Sel::Spline(k, id)]);
@@ -56,12 +81,41 @@ impl Editor {
                 self.new_types = true;
                 self.select(None);
             },
+            Does::Walk(off) => match self.street_by(c) {
+                Some((k, id, at)) => {
+                    let right = self.doc.as_ref().and_then(|d| d.spline(k, id)).is_some_and(|s| { let l = omsi_geometry::SplineCurve::from_map(s, tile_origin(k)); (c - l.point_at(at).truncate()).dot(roads::right(l.heading_at(at))) >= 0.0 });
+                    let which = match (self.street.one_side, right) { (false, _) => Which::Both, (_, true) => Which::Right, _ => Which::Left };
+                    self.set_selection(vec![Sel::Spline(k, id)]);
+                    self.change_footways(assets, &roots, which, off, if self.street.on_through { Span::Through } else { Span::Road });
+                    self.new_types = true;
+                    self.select(None);
+                }
+                None => self.error(tr("Click on a street", "Click on a street")),
+            },
             Does::Join => {
                 self.street.at = self.plate_at(assets, c).map(|p| p.1.truncate());
                 if self.street.at.is_none() { self.error(tr("Click on a junction. Several run together into one join their lanes by themselves", "Click on a junction. Several run together into one join their lanes by themselves")) }
             }
         }
         self.replan = true;
+    }
+
+    /// The street whose kerb or footway is clicked on, or which passes before the gate clicked on.
+    fn street_by(&self, c: DVec2) -> Option<(TileKey, i64, f64)> {
+        self.road_at(c).or_else(|| {
+            let doc = self.doc.as_ref()?;
+            let mut best: Option<(f64, (TileKey, i64, f64))> = None;
+            for (k, t) in &doc.tiles {
+                for s in t.tile.splines.iter().filter(|s| !s.deleted && s.length > 4.0) {
+                    let curve = omsi_geometry::SplineCurve::from_map(s, tile_origin(*k));
+                    if (curve.point_at(s.length * 0.5).truncate() - c).length() > s.length * 0.5 + 25.0 { continue }
+                    let n = (s.length / 0.5).ceil() as usize;
+                    let Some((d, at)) = (1..n).map(|i| s.length * i as f64 / n as f64).map(|at| ((curve.point_at(at).truncate() - c).length(), at)).min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
+                    if d < 16.0 && best.is_none_or(|b| d < b.0) { best = Some((d, (*k, s.id, at))) }
+                }
+            }
+            best.map(|b| b.1)
+        })
     }
 
     /// The junction whose lanes are being joined.
@@ -97,7 +151,7 @@ impl Editor {
             return;
         }
         let Some(c) = self.cursor.filter(|_| self.cursor_in_view) else { return };
-        let on = self.street.does == Does::Garage || self.road_at(c.truncate()).is_some();
+        let on = matches!(self.street.does, Does::Garage | Does::Walk(_)) || self.road_at(c.truncate()).is_some();
         shapes::disc(&mut x.overlay, cam, c + DVec3::Z * 0.4, size * 4.0, if on { [0.35, 0.95, 0.5, 0.75] } else { [1.0, 0.35, 0.25, 0.6] });
     }
 }

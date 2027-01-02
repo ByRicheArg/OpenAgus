@@ -16,6 +16,9 @@ pub(super) struct Had {
     zebras: Vec<(DVec2, f64)>,
     /// Those the rain water crosses.
     water: Vec<(DVec2, f64)>,
+    /// Those with ramps down to them, and whether all had.
+    ramps: Vec<(DVec2, f64)>,
+    all_ramps: bool,
     arms: Vec<(DVec2, f64)>,
 }
 
@@ -57,10 +60,11 @@ impl Editor {
             let Some((_, at, o)) = self.plate_options(id) else { continue };
             // (a crossing in the middle of a street, a hump, the end of a street: a piece of its own)
             let piece = o.mid_crossing || o.hump.is_some() || o.dead_end.is_some();
-            let arms = if o.lights || !o.crossings.is_empty() || !o.gutters.is_empty() { self.plate_streets(assets, id) } else { Vec::new() };
+            let arms = if o.lights || !o.crossings.is_empty() || !o.gutters.is_empty() || !o.ramps.is_empty() { self.plate_streets(assets, id) } else { Vec::new() };
             let zebras: Vec<_> = if piece { Vec::new() } else { arms.iter().filter(|a| o.crossing_at(a.1)).copied().collect() };
             let water: Vec<_> = if piece { Vec::new() } else { arms.iter().filter(|a| o.gutter_at(a.1)).copied().collect() };
-            v.push(Had { water, id, at, lights: o.lights && !piece, look: o.look, all: arms.len() >= 3 && zebras.len() == arms.len(), zebras, arms });
+            let ramps: Vec<_> = if piece { Vec::new() } else { arms.iter().filter(|a| o.ramp_at(a.1)).copied().collect() };
+            v.push(Had { all_ramps: arms.len() >= 3 && ramps.len() == arms.len(), ramps, water, id, at, lights: o.lights && !piece, look: o.look, all: arms.len() >= 3 && zebras.len() == arms.len(), zebras, arms });
         }
         self.extras_were = Some(v);
     }
@@ -89,9 +93,11 @@ impl Editor {
             let styles: Vec<crate::road_maker::JunctionStyle> = self.arms_of_plate(assets, id).iter().filter_map(|a| self.doc.as_ref()?.spline(a.key, a.id)).map(|s| self.road_styles.get(&s.file)).collect();
             if fresh && !o.lights && styles.iter().any(|s| s.lights) { (o.lights, o.look) = (true, self.medians.look_at(at)) }
             let every = (fresh && styles.iter().any(|s| s.crossings)) || (!fresh && of.iter().all(|h| h.all));
+            let every_ramp = !fresh && of.iter().all(|h| h.all_ramps);
             for a in &arms {
                 if !o.crossing_at(a.1) && (every || of.iter().any(|h| h.zebras.iter().any(|z| same_arm(z, a)))) { o.crossings.push(a.1) }
                 if !o.gutter_at(a.1) && of.iter().any(|h| h.water.iter().any(|z| same_arm(z, a))) { o.gutters.push(a.1) }
+                if !o.ramp_at(a.1) && (every_ramp || of.iter().any(|h| h.ramps.iter().any(|z| same_arm(z, a)))) { o.ramps.push(a.1) }
             }
             if o != was {
                 self.junction_options.remove(&id);

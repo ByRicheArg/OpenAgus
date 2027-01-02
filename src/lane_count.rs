@@ -6,6 +6,8 @@
 //! Taking one away closes the roadway over it the same way. The new type is a file of its own
 //! in the content folder, named by its lanes; put back as it was, a road has its old type again.
 
+pub mod walk;
+
 use std::path::{Path, PathBuf};
 
 use crate::install::Roots;

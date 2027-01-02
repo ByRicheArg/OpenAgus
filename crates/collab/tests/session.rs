@@ -7,7 +7,7 @@ use openmapper_collab::{Client, Host, HostConfig, JoinError, MapInfo, Msg, Part,
 
 fn host(password: &str, max_peers: usize) -> Host {
     // (an empty password: opened on purpose; little work, for the tests' speed)
-    let cfg = HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: password.into(), open: password.is_empty(), work: 10, map: MapInfo { folder: "Testmap".into(), name: "Test map".into(), geo: String::new(), share: String::new() }, next_id: 500, max_peers, ..Default::default() };
+    let cfg = HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: password.into(), open: password.is_empty(), work: 10, map: MapInfo { folder: "Testmap".into(), name: "Test map".into(), geo: String::new(), share: String::new(), mods: true }, next_id: 500, max_peers, ..Default::default() };
     let states = vec![State { part: Part::Tile(0, 0), version: 0, data: Some(b"tile 0 0".to_vec()) }, State { part: Part::Global, version: 0, data: Some(b"global".to_vec()) }];
     Host::start(cfg, states).unwrap()
 }
@@ -27,7 +27,7 @@ fn join(h: &Host, name: &str, password: &str) -> Result<(Client, openmapper_coll
 fn next(c: &Client) -> Msg {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        for e in c.poll() {
+        while let Some(e) = c.poll_one() {
             match e {
                 Event::Msg(Msg::Peers(_)) => {}
                 Event::Msg(m) => return m,
@@ -152,7 +152,7 @@ fn presence_and_chat_go_to_the_others() {
     let h = host("", 8);
     let (a, wa) = join(&h, "Ana", "").unwrap();
     let (b, _) = join(&h, "Bruno", "").unwrap();
-    a.send(Msg::Presence(Presence { cursor: Some([1.0, 2.0, 3.0]), selected: vec![(0, 0, 9)], tool: "Roads".into() }));
+    a.send(Msg::Presence(Presence { cursor: Some([1.0, 2.0, 3.0]), selected: vec![(0, 0, 9)], tool: "Roads".into(), view: None }));
     let Msg::Seen { peer, presence } = next(&b) else { panic!() };
     assert_eq!((peer, presence.cursor), (wa.you.id, Some([1.0, 2.0, 3.0])));
     a.send(Msg::Say("<script>x</script>\u{1b}[31m".into()));
@@ -283,4 +283,138 @@ fn a_flood_of_presence_never_closes_the_connection_and_the_latest_one_arrives() 
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(a.poll().iter().all(|e| !matches!(e, Event::Closed(_))));
+}
+
+/// Bytes that do not pack.
+fn noise(n: usize, seed: u32) -> Vec<u8> {
+    let mut x = seed | 1;
+    (0..n).map(|_| { x ^= x << 13; x ^= x >> 17; x ^= x << 5; x as u8 }).collect()
+}
+
+/// A line to `to` that carries this many bytes a second each way, and how many went up it.
+fn slow_line(to: std::net::SocketAddr, rate: usize) -> (std::net::SocketAddr, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let (at, up) = (l.local_addr().unwrap(), std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+    let count = up.clone();
+    std::thread::spawn(move || {
+        for c in l.incoming().flatten() {
+            let h = std::net::TcpStream::connect(to).unwrap();
+            for (mut r, mut w, up) in [(c.try_clone().unwrap(), h.try_clone().unwrap(), true), (h, c, false)] {
+                let count = count.clone();
+                std::thread::spawn(move || {
+                    let mut b = vec![0; rate / 50];
+                    while let Ok(n @ 1..) = r.read(&mut b) {
+                        if up { count.fetch_add(n, std::sync::atomic::Ordering::Relaxed); }
+                        std::thread::sleep(Duration::from_secs_f64(n as f64 / rate as f64));
+                        if w.write_all(&b[..n]).is_err() { break }
+                    }
+                    let _ = w.shutdown(std::net::Shutdown::Both);
+                });
+            }
+        }
+    });
+    (at, up)
+}
+
+/// Of a tile both have only what changed goes, either way, and it is whole for everybody.
+#[test]
+fn what_changed_goes_not_the_whole_tile() {
+    let h = host("", 8);
+    let (line, up) = slow_line(h.addr(), 4 << 20);
+    let (a, _) = Client::connect(&line.to_string(), "Ana", "", true).unwrap();
+    let (b, _) = join(&h, "Bruno", "").unwrap();
+    let mut tile = noise(600_000, 7);
+    let (mut v, mut other) = (1, 1);
+    for i in 0..6u64 {
+        tile[1000 * i as usize] ^= 1;
+        tile.insert(300_000, 9);
+        let before = up.load(std::sync::atomic::Ordering::Relaxed);
+        // (by turns: what one has from the other is as good as its own)
+        let (from, to, seq) = if i % 3 == 2 { (&b, &a, 100 + i) } else { (&a, &b, i) };
+        from.send(edit(seq, Part::Tile(0, 0), v, &tile));
+        let Msg::Applied { seq: Some(_), states, .. } = next(from) else { panic!() };
+        v = states[0].version;
+        let Msg::Applied { seq: None, states, .. } = next(to) else { panic!() };
+        assert!(states[0].version == v && states[0].data.as_deref() == Some(&tile[..]), "{i}");
+        let went = up.load(std::sync::atomic::Ordering::Relaxed) - before;
+        assert!(i == 0 || went < 2_000, "{i}: {went} bytes");
+        other = other.max(went);
+    }
+    assert!(other > 500_000);
+    // (one made from an older version: turned down, with the whole tile, and the next goes)
+    a.send(edit(50, Part::Tile(0, 0), v - 1, b"old"));
+    let Msg::Rejected { why: Why::Stale, states, .. } = next(&a) else { panic!() };
+    assert_eq!(states[0].data.as_deref(), Some(&tile[..]));
+    tile[5] ^= 1;
+    a.send(edit(51, Part::Tile(0, 0), v, &tile));
+    assert!(matches!(next(&a), Msg::Applied { seq: Some(51), .. }));
+    let Msg::Applied { states, .. } = next(&b) else { panic!() };
+    assert_eq!(states[0].data.as_deref(), Some(&tile[..]));
+    // (taken away, and there again)
+    a.send(Msg::Edit { seq: 52, base: vec![(Part::Tile(0, 0), states[0].version)], states: vec![State { part: Part::Tile(0, 0), version: 0, data: None }] });
+    let Msg::Applied { states, .. } = next(&a) else { panic!() };
+    assert!(matches!(next(&b), Msg::Applied { states, .. } if states[0].data.is_none()));
+    b.send(edit(200, Part::Tile(0, 0), states[0].version, &tile));
+    assert!(matches!(next(&b), Msg::Applied { seq: Some(200), .. }));
+    let Msg::Applied { states, .. } = next(&a) else { panic!() };
+    assert_eq!(states[0].data.as_deref(), Some(&tile[..]));
+}
+
+/// Megabytes of files on a slow line hold nobody's edits up.
+#[test]
+fn an_edit_does_not_wait_behind_files() {
+    let h = host("", 8);
+    let (line, _) = slow_line(h.addr(), 1 << 20);
+    let (a, _) = Client::connect(&line.to_string(), "Ana", "", true).unwrap();
+    let (b, _) = join(&h, "Bruno", "").unwrap();
+    a.send(Msg::Versions { n: 0, of: 2, data: Some(noise(4 << 20, 3)) });
+    std::thread::sleep(Duration::from_millis(1200));
+    let mut v = 1;
+    for seq in 1..4 {
+        let t = Instant::now();
+        a.send(edit(seq, Part::Tile(0, 0), v, format!("tile {seq}").as_bytes()));
+        let Msg::Applied { states, .. } = next(&b) else { panic!() };
+        v = states[0].version;
+        println!("LOOK there after {:.0?}", t.elapsed());
+        // (the whole of it takes four seconds)
+        assert!(t.elapsed() < Duration::from_millis(900), "{:?}", t.elapsed());
+        assert!(matches!(next(&a), Msg::Applied { seq: Some(_), .. }));
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Each has a colour of their own, the same when they come again.
+#[test]
+fn a_colour_of_ones_own() {
+    let h = host("", 10);
+    let all: Vec<_> = (0..8).map(|i| join(&h, &format!("p{i}"), "").unwrap()).collect();
+    let colors: std::collections::HashSet<_> = all.iter().map(|c| c.1.you.color).collect();
+    assert_eq!(colors.len(), 8);
+    let was = all[3].1.you.color;
+    let mut all = all;
+    drop(all.remove(3));
+    std::thread::sleep(Duration::from_millis(300));
+    let (_x, wx) = join(&h, "somebody else", "").unwrap();
+    assert_ne!(wx.you.color, was);
+    let (_y, wy) = join(&h, "p3", "").unwrap();
+    assert_eq!(wy.you.color, was);
+}
+
+/// A GPS track one puts up is there for who comes later too, until somebody takes it away.
+#[test]
+fn a_track_is_kept_for_who_comes_later() {
+    let h = host("", 8);
+    let (a, wa) = join(&h, "Ana", "").unwrap();
+    let (b, _) = join(&h, "Bruno", "").unwrap();
+    a.send(Msg::Track { key: 7, by: 99, data: Some(b"236".to_vec()) });
+    assert_eq!(next(&b), Msg::Track { key: 7, by: wa.you.id, data: Some(b"236".to_vec()) });
+    let (c, _) = join(&h, "Caro", "").unwrap();
+    assert_eq!(next(&c), Msg::Track { key: 7, by: wa.you.id, data: Some(b"236".to_vec()) });
+    c.send(Msg::Track { key: 7, by: 0, data: None });
+    assert!(matches!(next(&a), Msg::Track { key: 7, data: None, .. }));
+    assert!(matches!(next(&b), Msg::Track { key: 7, data: None, .. }));
+    let (d, _) = join(&h, "Diego", "").unwrap();
+    d.send(Msg::Say("nothing".into()));
+    assert!(matches!(next(&d), Msg::Said { .. }));
 }

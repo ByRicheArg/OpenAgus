@@ -34,8 +34,7 @@ impl App {
         // (what a press on the selection does: OMSI 2's and Blender's key sets move it with G
         // alone, so a press there only picks, as it does in those editors)
         self.ed.press_drags = Preset::of(&self.prefs.keys_set, self.prefs.omsi_controls) == Preset::Mapper;
-        self.collab.tick(&mut self.ed, self.roots.as_ref());
-        self.save_for_others();
+        self.session_on();
         if self.prefs.live && self.frames == 2 && !self.live.on() && std::env::var_os("OPENMAPPER_SHOT").is_none() {
             self.live.switch(true);
         }
@@ -44,10 +43,6 @@ impl App {
         }
         self.opening_on();
         self.landing_on();
-        if let Some(doc) = self.collab.take_joined() {
-            if let Some(ready) = self.roots.as_ref().map(|r| super::opening::Ready::of(doc, r)) { self.after_open(ready) }
-            self.collab.joined_open(&mut self.ed);
-        }
         let came = self.collab.take_files();
         if !came.is_empty() {
             if let Some(content) = self.roots.as_ref().map(|r| r.content.clone()) {
@@ -358,6 +353,7 @@ impl App {
         let mut guide: Vec<crate::ui_guide::Go> = Vec::new();
         self.geo.fill_bridge(&mut self.ui.geo, &self.ed);
         self.ui.minimap.imagery = self.geo.minimap_tiles();
+        self.ui.minimap.people = self.collab.people_at();
         g.renderer.profile.add("ui.before", crate::render::profile::ms(t_ui));
         crate::controls::show_keys(&Keymap::of(&self.prefs.keys, Preset::of(&self.prefs.keys_set, self.prefs.omsi_controls)));
         let full = g.egui_ctx.run_ui(raw, |ui| {
@@ -420,7 +416,8 @@ impl App {
                 crate::ui_traffic_rules::paint(&ctx, &mut self.ed, a, &self.cam, self.view);
             }
             crate::ui_vcs::paint(&ctx, &self.ui.vcs, &self.ed, &self.cam, self.view);
-            crate::collab::presence::paint(&ctx, &self.collab, &self.ed, &self.cam, self.view);
+            crate::collab::presence::paint(&ctx, &self.collab, &self.ed, &self.cam, self.view, self.ui.dock.free(self.view));
+            crate::collab::presence::strip(&ctx, &mut self.collab, &self.cam, self.ui.dock.free(self.view));
             crate::ui_menu::show(&ctx, &mut self.ui.view_menu, &mut crate::ctx_menu::Run { ed: &mut self.ed, lib: &self.lib, assets: self.assets.as_mut(), cam: Some(&mut self.cam), actions: &mut actions, clipboard: None }, &self.ui.recent_assets);
             crate::ui_edit::road_entry(&ctx, &mut self.ed, self.ui.dock.free(self.view), &mut actions);
             if self.ed.doc.is_some() {
@@ -513,6 +510,8 @@ impl App {
                 self.osm.window(&ctx, &mut self.ed, &self.lib, self.geo.georef());
                 self.sign_window(&ctx);
                 self.gtfs.window(&ctx, &mut self.ed, &self.lib, self.geo.georef());
+                self.trace.share(&mut self.collab, &mut self.ed);
+                if let Some(g) = self.collab.take_geo() { self.geo.placed_by_others(&g) }
                 self.trace.window(&ctx, &mut self.ed, &self.lib, self.geo.georef(), self.assets.as_mut());
                 // (within 12 m of a side with no tile beyond, or 2 m of a road's dead end: the
                 // game samples a lane's last point on the very edge of its road)
@@ -1049,7 +1048,7 @@ impl App {
         self.autosave.tick(self.ed.doc.as_ref(), self.roots.as_ref().map(|r| r.content.as_path()), editing);
         // what other programs changed in the map's files read in (not in multiplayer as a
         // guest: that map is the host's)
-        let busy = editing || self.save_flight.is_some() || self.collab.is_guest() || self.shot.is_some();
+        let busy = editing || self.save_flight.is_some() || self.collab.is_guest() || self.collab.writes() || self.shot.is_some();
         // (not at all when it is switched off: File > Reload from disk still reads the map in)
         let done = if self.prefs.map_watch_off { None } else { self.sync.tick(self.ed.doc.as_mut(), self.roots.as_ref(), busy) };
         if let Some(done) = done {

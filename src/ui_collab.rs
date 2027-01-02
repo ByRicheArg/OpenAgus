@@ -3,7 +3,7 @@
 
 use egui::{Color32, RichText};
 
-use crate::collab::apart::Step;
+use crate::collab::{apart::Step, presence};
 use crate::vcs::{bundle::EXTENSION, merge::Side};
 use crate::collab::{Collab, TunnelState, MIN_PASSWORD};
 use crate::editor::Editor;
@@ -13,13 +13,24 @@ use crate::theme::pal;
 
 
 pub fn window(ctx: &egui::Context, c: &mut Collab, ed: &mut Editor, roots: Option<&crate::install::Roots>) {
+    if c.joining() {
+        // (the map here is being put together with the others': what was done to it meanwhile
+        // would be lost)
+        c.open = true;
+        let all = ctx.content_rect();
+        egui::Area::new(egui::Id::new("collab joining")).fixed_pos(all.min).order(egui::Order::Middle).show(ctx, |ui| {
+            let (r, _) = ui.allocate_exact_size(all.size(), egui::Sense::click_and_drag());
+            ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(120));
+        });
+        ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::new("collab window")));
+    }
     if !c.open {
         return;
     }
     let mut open = c.open;
     egui::Window::new(icons::labelled(Icon::People, tr("Multiplayer", "Совместная правка"))).id(egui::Id::new("collab window")).open(&mut open).default_pos([380.0, 110.0]).default_width(360.0).resizable(true).show(ctx, |ui| {
         if c.live().is_some() {
-            live(ui, c, ed);
+            live(ui, c, ed, roots);
         } else if c.joining() {
             if clashes(ui, c) { return }
             steps(ui, c);
@@ -30,6 +41,18 @@ pub fn window(ctx: &egui::Context, c: &mut Collab, ed: &mut Editor, roots: Optio
             if ui.button(tr("Cancel", "Отмена")).clicked() {
                 c.cancel_join();
             }
+        } else if let Some(a) = &c.again {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new(tr("The connection was lost: coming back by itself", "The connection was lost: coming back by itself")).strong());
+            });
+            ui.label(match a.waits() {
+                Some(s) => tr("Next try in {n} s", "Next try in {n} s").replace("{n}", &s.to_string()),
+                None => tr("Trying now…", "Trying now…").to_string(),
+            });
+            ui.label(RichText::new(tr("You can go on working: what you do meanwhile is put together with the others' when you are back.", "You can go on working: what you do meanwhile is put together with the others' when you are back.")).small().color(pal().text_dim));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+            if ui.button(tr("Stay alone", "Stay alone")).clicked() { c.cancel_join() }
         } else {
             start(ui, c, ed, roots);
         }
@@ -195,9 +218,10 @@ fn clashes(ui: &mut egui::Ui, c: &mut Collab) -> bool {
     true
 }
 
-fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
+fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor, roots: Option<&crate::install::Roots>) {
     let settled = c.settled() && !ed.history.is_open();
-    let mut leave = false;
+    let (mut leave, mut again) = (false, false);
+    let (mut go, mut follow) = (None, c.follow);
     {
         let Some(l) = c.live() else { return };
         ui.label(RichText::new(&l.map.name).strong());
@@ -239,20 +263,27 @@ fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
         }
         ui.label(RichText::new(if settled { tr("Everything of yours is with the others", "Все ваши правки у остальных") } else { tr("Sending your edits…", "Отправка ваших правок…") }).small().color(pal().text_dim));
         if let Some(s) = &l.share {
-            files(ui, &s.status);
+            again = files(ui, &s.status, c.mods, l.map.mods || l.hosting.is_some());
         }
         ui.separator();
         ui.label(format!("{} ({})", tr("In the session", "В сессии"), l.peers.len()));
         for p in &l.peers {
             ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-                ui.painter().circle_filled(r.center(), 5.0, Color32::from_rgb(p.color[0], p.color[1], p.color[2]));
-                // (names and chat are shown as plain text)
-                let mut t = RichText::new(&p.name);
-                if p.id == l.you.id {
-                    t = t.strong();
-                }
-                ui.label(t);
+                let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 30.0), egui::Sense::hover());
+                presence::badge(ui.painter(), r.center(), 12.0, p);
+                let seen = l.seen.get(&p.id).map(|s| &s.0);
+                ui.vertical(|ui| {
+                    // (names and chat are shown as plain text)
+                    ui.label(RichText::new(&p.name).strong().size(14.0));
+                    let what = if p.id == l.you.id { tr("You", "You").to_string() } else { seen.map(presence::doing).unwrap_or_else(|| tr("Away for now", "Away for now").into()) };
+                    ui.label(RichText::new(what).small().color(pal().text_dim));
+                });
+                if p.id == l.you.id { return }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut on = follow == Some(p.id);
+                    if ui.toggle_value(&mut on, tr("Follow", "Follow")).on_hover_text(tr("Your view goes where theirs goes, until you move it", "Your view goes where theirs goes, until you move it")).changed() { follow = on.then_some(p.id) }
+                    if ui.add_enabled(seen.is_some(), egui::Button::new(tr("Go to them", "Go to them"))).clicked() { go = Some(p.id) }
+                });
             });
         }
         ui.separator();
@@ -267,6 +298,9 @@ fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
             }
         });
     }
+    c.follow = follow;
+    if go.is_some() { c.look_at = go }
+    if let (true, Some(r)) = (again, roots) { c.files_again(r) }
     let r = ui.add(egui::TextEdit::singleline(&mut c.say).char_limit(500).hint_text(tr("Say something…", "Написать…")).desired_width(f32::INFINITY));
     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
         c.say();
@@ -288,8 +322,10 @@ fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
     }
 }
 
-/// How the streets, buildings and pictures the map uses stand.
-fn files(ui: &mut egui::Ui, s: &crate::collab::share::Status) {
+/// How the streets, buildings and pictures the map uses stand (`here`, `there`: the mods' objects
+/// are passed on by this editor and by the host). Whether all of it is to be asked for anew.
+fn files(ui: &mut egui::Ui, s: &crate::collab::share::Status, here: bool, there: bool) -> bool {
+    let mut again = false;
     if s.left > 0 || s.asking > 0 {
         ui.horizontal(|ui| {
             ui.spinner();
@@ -310,8 +346,23 @@ fn files(ui: &mut egui::Ui, s: &crate::collab::share::Status) {
         ui.label(RichText::new(tr("{n} of your files had the name of one of the host's and were different: yours are kept in", "{n} of your files had the name of one of the host's and were different: yours are kept in").replace("{n}", &n.to_string())).small().color(pal().text_dim));
         ui.label(RichText::new(dir.display().to_string()).small().color(pal().text_dim));
     }
-    if !s.missing.is_empty() && s.mods_left == 0 {
-        ui.colored_label(pal().warn, tr("Objects of the map that are not on this computer yet: {n}. If they do not come in a while, nobody in the session has them", "Objects of the map that are not on this computer yet: {n}. If they do not come in a while, nobody in the session has them").replace("{n}", &s.missing.len().to_string()));
+    if !s.missing.is_empty() && s.mods_left + s.left + s.asking == 0 {
+        // (what the program makes, and what comes with mods: each lacks for another reason)
+        let own = s.missing.iter().filter(|m| openmapper_collab::files::allowed(m)).count();
+        let mods = s.missing.len() - own;
+        if own > 0 {
+            ui.colored_label(pal().warn, tr("Junctions, streets or buildings made here whose files nobody has: {n}. Junctions are made again by the host for their streets, in a moment", "Junctions, streets or buildings made here whose files nobody has: {n}. Junctions are made again by the host for their streets, in a moment").replace("{n}", &own.to_string()));
+        }
+        if mods > 0 {
+            let why = if !here {
+                tr("You have passing on the mods' objects turned off: leave, tick it and come back", "You have passing on the mods' objects turned off: leave, tick it and come back")
+            } else if !there {
+                tr("The host has passing on the mods' objects turned off: they have to tick it and host again", "The host has passing on the mods' objects turned off: they have to tick it and host again")
+            } else {
+                tr("Nobody in the session has them: they are of a mod to be installed, or of OMSI 2 itself", "Nobody in the session has them: they are of a mod to be installed, or of OMSI 2 itself")
+            };
+            ui.colored_label(pal().warn, format!("{} {why}", tr("Objects of mods that are not on this computer: {n}.", "Objects of mods that are not on this computer: {n}.").replace("{n}", &mods.to_string())));
+        }
         egui::CollapsingHeader::new(tr("Which ones", "Which ones")).id_salt("collab missing").show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("collab missing list").max_height(140.0).show(ui, |ui| {
                 for m in &s.missing {
@@ -323,6 +374,8 @@ fn files(ui: &mut egui::Ui, s: &crate::collab::share::Status) {
             }
         });
     }
+    if ui.small_button(icons::labelled(Icon::Refresh, tr("Ask again for what is missing", "Ask again for what is missing"))).on_hover_text(tr("Goes through all the files of the map anew. What is here already is not fetched again", "Goes through all the files of the map anew. What is here already is not fetched again")).clicked() { again = true }
+    again
 }
 
 fn copy_row(ui: &mut egui::Ui, text: &str, what: &str) {

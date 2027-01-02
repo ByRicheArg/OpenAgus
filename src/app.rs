@@ -141,6 +141,12 @@ pub struct App {
     autosave: crate::doc::autosave::Timer,
     /// Ctrl+S writing the map on its own thread: the view keeps drawing until it finishes.
     save_flight: Option<std::sync::mpsc::Receiver<anyhow::Result<crate::doc::save::SaveStamp>>>,
+    /// A save the session with others needed, on its way or done (false: it failed).
+    others_saved: Option<bool>,
+    /// When the session with others was last looked after.
+    session_at: Instant,
+    /// Where the view was put last to follow somebody: moved since, they are followed no more.
+    followed: Option<(DVec3, f64)>,
     /// An autosave left by a session that did not end normally, offered back.
     recover: Option<crate::doc::autosave::Meta>,
     /// The open map kept in step with its files on disk.
@@ -345,6 +351,9 @@ impl App {
             shot: std::env::var_os("OPENMAPPER_SHOT").map(|p| (PathBuf::from(p), std::env::var("OPENMAPPER_SHOT_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(90))),
             autosave: Default::default(),
             save_flight: None,
+            others_saved: None,
+            session_at: Instant::now(),
+            followed: None,
             recover: None,
             sync: Default::default(),
         };
@@ -651,6 +660,8 @@ impl ApplicationHandler for App {
             }
             // (a key the system says is down as the window gets the focus: not one pressed
             // here, and one stuck down in Windows would fly the camera at every start)
+            // (the map here is being put together with the others': nothing is done to it meanwhile)
+            WindowEvent::KeyboardInput { .. } if self.collab.joining() => {}
             WindowEvent::KeyboardInput { event, is_synthetic: true, .. } if event.state == ElementState::Pressed => {}
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
@@ -1027,6 +1038,9 @@ impl ApplicationHandler for App {
         if self.live.on() && self.last.elapsed().as_millis() > 400 {
             self.serve_live();
             self.live_pictures_late();
+        }
+        if self.collab.busy() && self.last.elapsed().as_millis() > 250 && self.session_at.elapsed().as_millis() >= 30 {
+            self.session_on();
         }
         let idle = self.save_flight.is_none() && self.last_input.elapsed().as_secs_f32() > 3.0 && !self.cam.is_moving() && !self.lib.scanning && self.assets.as_ref().map(|a| a.pending == 0).unwrap_or(true) && self.shot.is_none() && !crate::render::profile::enabled();
         if idle {

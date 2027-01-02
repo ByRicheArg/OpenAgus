@@ -12,25 +12,29 @@
 //! loopback), and what an edit may add is bounded in bytes, in parts and in where its tiles
 //! lie.
 
-use std::collections::{BTreeMap, HashMap};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{self, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::files;
-use crate::wire::{self, File, MapInfo, Msg, Part, Peer, Refusal, State, Why, PROTOCOL};
-use crate::{auth, ID_BLOCK};
+use crate::lanes::{bulky, Lanes, Out};
+use crate::wire::{self, Came, File, MapInfo, Msg, Part, Peer, Refusal, State, Why, PROTOCOL};
+use crate::{auth, delta, ID_BLOCK};
 
 /// The most a peer's message may carry (its parts unpacked).
 const MAX_FROM_PEER: u64 = 64 << 20;
 /// The most parts one edit may change.
 const MAX_EDIT_PARTS: usize = 4096;
+/// The GPS tracks kept for a session, how many and how large.
+const MAX_TRACKS: usize = 200;
+const LARGEST_TRACK: usize = 4 << 20;
 /// Messages waiting to be written to one peer before it is let go.
-const QUEUE: usize = 256;
+const QUEUE: usize = 512;
 /// A peer not heard from this long is gone (they send a ping every few seconds).
 const SILENCE: Duration = Duration::from_secs(45);
 const PING_EVERY: Duration = Duration::from_secs(10);
@@ -49,7 +53,8 @@ const MAX_SAY: usize = 500;
 const MAX_SELECTED: usize = 200;
 const MAX_TOOL: usize = 32;
 
-const COLORS: [[u8; 3]; 8] = [[230, 80, 70], [60, 150, 240], [80, 190, 90], [240, 170, 40], [170, 100, 230], [40, 190, 190], [240, 110, 180], [150, 150, 150]];
+/// Far apart from each other, on grass and on asphalt, for who sees colours otherwise too.
+const COLORS: [[u8; 3]; 10] = [[255, 138, 0], [0, 150, 255], [240, 60, 190], [60, 205, 70], [255, 220, 0], [150, 95, 255], [0, 210, 200], [235, 45, 45], [255, 255, 255], [165, 110, 60]];
 
 pub struct HostConfig {
     pub bind: SocketAddr,
@@ -87,7 +92,7 @@ impl Default for HostConfig {
             password: String::new(),
             open: false,
             work: auth::WORK,
-            map: MapInfo { folder: String::new(), name: String::new(), geo: String::new(), share: String::new() },
+            map: MapInfo { folder: String::new(), name: String::new(), geo: String::new(), share: String::new(), mods: true },
             next_id: 1,
             max_peers: 16,
             handshake: Duration::from_secs(10),
@@ -208,12 +213,6 @@ impl Gate {
     }
 }
 
-/// What waits to be written to a peer (a message is put together by the thread that writes it).
-enum Out {
-    Bytes(Arc<Vec<u8>>),
-    Msg(Box<Msg>),
-}
-
 /// What an editor asks of the files: answered by a thread of its own, so that reading thousands
 /// of them does not hold up anybody's edits.
 enum Ask {
@@ -243,7 +242,7 @@ fn versions_desk(rx: Receiver<(u64, AskVersions)>, tx: Sender<Event>, store: Opt
             AskVersions::Take(b, from) => vec![Msg::VersionsTaken(store.as_ref().ok_or_else(none).and_then(|s| s.take(b, &from)))],
         };
         for m in out {
-            if tx.send(Event::Answer { conn, bytes: Arc::new(wire::encode(&m)) }).is_err() {
+            if tx.send(Event::Answer { conn, bulk: bulky(&m), bytes: Arc::new(wire::encode(&m)) }).is_err() {
                 return;
             }
         }
@@ -285,7 +284,7 @@ fn desk(rx: Receiver<(u64, Ask)>, tx: Sender<Event>, store: Option<Arc<dyn crate
                 Msg::ModFiles { of, files }
             }
         };
-        if tx.send(Event::Answer { conn, bytes: Arc::new(wire::encode(&m)) }).is_err() {
+        if tx.send(Event::Answer { conn, bulk: bulky(&m), bytes: Arc::new(wire::encode(&m)) }).is_err() {
             return;
         }
     }
@@ -293,8 +292,8 @@ fn desk(rx: Receiver<(u64, Ask)>, tx: Sender<Event>, store: Option<Arc<dyn crate
 
 enum Event {
     /// What was asked about files.
-    Answer { conn: u64, bytes: Arc<Vec<u8>> },
-    Joined { conn: u64, name: String, fresh: bool, stream: TcpStream },
+    Answer { conn: u64, bulk: bool, bytes: Arc<Vec<u8>> },
+    Joined { conn: u64, name: String, fresh: bool, stream: TcpStream, lanes: Arc<Lanes> },
     Got { conn: u64, msg: Msg },
     Left { conn: u64 },
 }
@@ -359,12 +358,18 @@ fn serve(stream: TcpStream, conn: u64, tx: &Sender<Event>, gate: &Gate) -> io::R
     gate.handshaking.fetch_sub(1, Ordering::Relaxed);
     let (name, fresh) = shake?;
     stream.set_read_timeout(Some(SILENCE))?;
-    if tx.send(Event::Joined { conn, name, fresh, stream: stream.try_clone()? }).is_err() {
+    let lanes = Arc::new(Lanes::default());
+    if tx.send(Event::Joined { conn, name, fresh, stream: stream.try_clone()?, lanes: lanes.clone() }).is_err() {
         return Ok(());
     }
     let mut r = BufReader::new(stream.try_clone()?);
+    let mut slices = wire::Slices::default();
     loop {
-        let msg = wire::read(&mut r, MAX_FROM_PEER)?;
+        let msg = match wire::read_any(&mut r, MAX_FROM_PEER, &mut slices)? {
+            Came::Msg(Msg::Took(n)) => { lanes.took(n); continue }
+            Came::Msg(m) => m,
+            Came::Slice(n, m) => { lanes.came(n); let Some(m) = m else { continue }; m }
+        };
         if tx.send(Event::Got { conn, msg }).is_err() {
             return Ok(());
         }
@@ -403,8 +408,10 @@ fn handshake(stream: &TcpStream, gate: &Gate) -> io::Result<(String, bool)> {
 
 struct Member {
     peer: Peer,
-    out: SyncSender<Out>,
+    out: Arc<Lanes>,
     stream: TcpStream,
+    /// The parts it has as they are now, worked on since it came: what changes of them is told.
+    knows: HashSet<Part>,
     /// Versions of the map it is sending.
     pieces: files::Pieces,
 }
@@ -428,6 +435,10 @@ struct Hub {
     lent: HashMap<String, u64>,
     /// Where tiles may lie (x from, x to, y from, y to: both ends included).
     tiles: (i32, i32, i32, i32),
+    /// The GPS tracks put up, and by whom.
+    tracks: BTreeMap<u64, (u32, Vec<u8>)>,
+    /// The colour each name had.
+    colors: HashMap<String, [u8; 3]>,
 }
 
 impl Hub {
@@ -448,30 +459,26 @@ impl Hub {
         let m = cfg.margin.max(0);
         let tiles = (x0.saturating_sub(m), x1.saturating_add(m), y0.saturating_sub(m), y1.saturating_add(m));
         let (max_bytes, max_parts) = (held + cfg.room_bytes, parts.len() + cfg.room_parts);
-        Hub { cfg, ask, ask_versions, parts, clock: 1, members: HashMap::new(), next_peer: 1, held, max_bytes, max_parts, files_in: 0, lent: HashMap::new(), tiles }
+        Hub { cfg, ask, ask_versions, parts, clock: 1, members: HashMap::new(), next_peer: 1, held, max_bytes, max_parts, files_in: 0, lent: HashMap::new(), tiles, tracks: BTreeMap::new(), colors: HashMap::new() }
     }
 
     fn run(mut self, rx: Receiver<Event>, stop: Arc<AtomicBool>) {
-        let mut pinged = Instant::now();
         while !stop.load(Ordering::Relaxed) {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(e) => self.handle(e),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
-            if pinged.elapsed() > PING_EVERY {
-                pinged = Instant::now();
-                self.broadcast(&Msg::Ping, None);
-            }
         }
         for m in self.members.values() {
+            m.out.close();
             let _ = m.stream.shutdown(Shutdown::Both);
         }
     }
 
     fn handle(&mut self, e: Event) {
         match e {
-            Event::Joined { conn, name, fresh, stream } => self.join(conn, name, fresh, stream),
+            Event::Joined { conn, name, fresh, stream, lanes } => self.join(conn, name, fresh, stream, lanes),
             Event::Left { conn } => {
                 if let Some(m) = self.members.get(&conn) {
                     log::info!("multiplayer: {} left", m.peer.name);
@@ -479,11 +486,11 @@ impl Hub {
                 }
             }
             Event::Got { conn, msg } => self.got(conn, msg),
-            Event::Answer { conn, bytes } => self.send_bytes(conn, bytes),
+            Event::Answer { conn, bulk, bytes } => self.put(conn, Out::Bytes(bytes), bulk),
         }
     }
 
-    fn join(&mut self, conn: u64, name: String, fresh: bool, stream: TcpStream) {
+    fn join(&mut self, conn: u64, name: String, fresh: bool, stream: TcpStream, out: Arc<Lanes>) {
         if self.members.len() >= self.cfg.max_peers {
             let mut s = &stream;
             let _ = s.write_all(&wire::encode(&Msg::Refused(Refusal::Full)));
@@ -492,22 +499,10 @@ impl Hub {
         }
         let id = self.next_peer;
         self.next_peer += 1;
-        let peer = Peer { id, name, color: COLORS[(id as usize - 1) % COLORS.len()] };
-        let (out, queue) = mpsc::sync_channel::<Out>(QUEUE);
+        let peer = Peer { id, color: self.color(&name), name };
         let Ok(w) = stream.try_clone() else { return };
-        let _ = std::thread::Builder::new().name("collab write".into()).spawn(move || {
-            let mut w = BufWriter::new(w);
-            for o in queue {
-                let bytes = match o {
-                    Out::Bytes(b) => b,
-                    Out::Msg(m) => Arc::new(wire::encode(&m)),
-                };
-                if w.write_all(&bytes).and_then(|_| w.flush()).is_err() {
-                    let _ = w.get_ref().shutdown(Shutdown::Both);
-                    break;
-                }
-            }
-        });
+        let l = out.clone();
+        let _ = std::thread::Builder::new().name("collab write".into()).spawn(move || l.write(w, PING_EVERY, |_| {}));
         let states = self.parts.iter().map(|(&part, (version, data))| State { part, version: *version, data: if fresh { data.clone() } else { None } }).collect();
         let ids = self.grant_ids();
         let mut peers: Vec<Peer> = self.members.values().map(|m| m.peer.clone()).collect();
@@ -515,9 +510,12 @@ impl Hub {
         peers.sort_by_key(|p| p.id);
         let welcome = Msg::Welcome { you: peer.clone(), map: self.cfg.map.clone(), ids, peers, states };
         log::info!("multiplayer: {} joined", peer.name);
-        self.members.insert(conn, Member { peer, out, stream, pieces: Default::default() });
+        self.members.insert(conn, Member { peer, out, stream, knows: HashSet::new(), pieces: Default::default() });
         // (a whole map to pack: by the thread that writes it)
-        self.put(conn, Out::Msg(Box::new(welcome)));
+        self.put(conn, Out::Msg(Box::new(welcome)), false);
+        for (key, (by, data)) in self.tracks.clone() {
+            self.put(conn, Out::Msg(Box::new(Msg::Track { key, by, data: Some(data) })), false);
+        }
         self.send_peers();
     }
 
@@ -528,7 +526,9 @@ impl Hub {
             Msg::Presence(mut presence) => {
                 presence.selected.truncate(MAX_SELECTED);
                 presence.tool = presence.tool.chars().filter(|c| !c.is_control()).take(MAX_TOOL).collect();
-                self.broadcast(&Msg::Seen { peer: author, presence }, Some(conn));
+                // (only the last word of each waits on a slow line)
+                let bytes = Arc::new(wire::encode(&Msg::Seen { peer: author, presence }));
+                for (_, m) in self.members.iter().filter(|(c, _)| **c != conn) { m.out.seen(author, bytes.clone()) }
             }
             Msg::Say(text) => {
                 let text: String = text.chars().filter(|c| !c.is_control()).take(MAX_SAY).collect();
@@ -558,6 +558,13 @@ impl Hub {
                     Ok(None) => {}
                     Err(_) => self.drop_member(conn),
                 }
+            }
+            Msg::Track { key, data, .. } => {
+                let fits = match &data {
+                    Some(d) => d.len() <= LARGEST_TRACK && self.tracks.len() < MAX_TRACKS && self.tracks.insert(key, (author, d.clone())).is_none(),
+                    None => self.tracks.remove(&key).is_some(),
+                };
+                if fits { self.broadcast(&Msg::Track { key, by: author, data }, Some(conn)) }
             }
             Msg::Ping => {}
             // (what only a host sends, or a second hello)
@@ -640,11 +647,19 @@ impl Hub {
             by_part.insert(s.part, s.data);
         }
         let now = |p: &Part| self.parts.get(p).map(|v| v.0).unwrap_or(0);
+        // (what changed put onto what it was changed from, when that is what is here)
+        let mut broken = false;
+        for (part, data) in &mut by_part {
+            let Some(from) = data.as_deref().and_then(delta::of) else { continue };
+            let whole = self.parts.get(part).filter(|p| p.0 == from).and_then(|p| delta::put(p.1.as_deref()?, data.as_deref()?, MAX_FROM_PEER as usize));
+            broken |= whole.is_none();
+            if whole.is_some() { *data = whole }
+        }
         let why = if by_part.len() > MAX_EDIT_PARTS {
             Some(Why::TooMuch)
         } else if by_part.keys().any(|p| !self.keeps(p)) {
             Some(Why::NotThere)
-        } else if by_part.keys().any(|p| base.get(p) != Some(&now(p))) {
+        } else if broken || by_part.keys().any(|p| base.get(p) != Some(&now(p))) {
             Some(Why::Stale)
         } else {
             let gone: u64 = by_part.keys().map(|p| self.parts.get(p).map(|v| size(&v.1)).unwrap_or(0)).sum();
@@ -656,23 +671,57 @@ impl Hub {
             log::info!("multiplayer: an edit turned down: {why:?}");
             // (every part the edit changed, as it is now: the sender puts back all of them, the
             // ones that were fine too, since none of the edit was taken)
-            let states = by_part.keys().map(|&part| State { part, version: now(&part), data: self.parts.get(&part).and_then(|p| p.1.clone()) }).collect();
+            let states: Vec<State> = by_part.keys().map(|&part| State { part, version: now(&part), data: self.parts.get(&part).and_then(|p| p.1.clone()) }).collect();
+            self.now_knows(conn, &states);
             self.send(conn, &Msg::Rejected { seq, why, states });
             return;
         }
         let mut taken = Vec::with_capacity(by_part.len());
+        let mut changes = Vec::with_capacity(by_part.len());
         for (part, data) in by_part {
             self.clock += 1;
             self.held += size(&data);
-            if let Some(old) = self.parts.insert(part, (self.clock, data.clone())) {
-                self.held -= size(&old.1);
-            }
+            let old = self.parts.insert(part, (self.clock, data.clone()));
+            self.held -= old.as_ref().map(|o| size(&o.1)).unwrap_or(0);
+            // (made when somebody has the one before)
+            let told = self.members.iter().any(|(c, m)| *c != conn && m.knows.contains(&part));
+            changes.push(old.filter(|_| told).and_then(|(v, was)| delta::make(was.as_deref()?, v, data.as_deref()?)));
             taken.push(State { part, version: self.clock, data });
         }
         // (the author has the bytes: only the new versions go back)
         let versions = taken.iter().map(|s| State { part: s.part, version: s.version, data: None }).collect();
+        self.now_knows(conn, &taken);
         self.send(conn, &Msg::Applied { author, seq: Some(seq), states: versions });
-        self.broadcast(&Msg::Applied { author, seq: None, states: taken }, Some(conn));
+        // (each of the others gets what changed of the parts it has, and the rest whole)
+        let mut packed: HashMap<Vec<bool>, Arc<Vec<u8>>> = HashMap::new();
+        for c in self.members.keys().copied().filter(|c| *c != conn).collect::<Vec<_>>() {
+            let Some(m) = self.members.get(&c) else { continue };
+            let has: Vec<bool> = taken.iter().zip(&changes).map(|(s, d)| d.is_some() && m.knows.contains(&s.part)).collect();
+            let bytes = packed.entry(has).or_insert_with_key(|has| {
+                let states = taken.iter().zip(&changes).zip(has).map(|((s, d), has)| State { part: s.part, version: s.version, data: if *has { d.clone() } else { s.data.clone() } }).collect();
+                Arc::new(wire::encode(&Msg::Applied { author, seq: None, states }))
+            }).clone();
+            self.now_knows(c, &taken);
+            self.send_bytes(c, bytes);
+        }
+    }
+
+    /// It has these parts now.
+    fn now_knows(&mut self, conn: u64, states: &[State]) {
+        let Some(m) = self.members.get_mut(&conn) else { return };
+        for s in states {
+            if s.data.is_some() { m.knows.insert(s.part); } else { m.knows.remove(&s.part); }
+        }
+    }
+
+    /// The colour of somebody who comes: the one they had, else the first nobody here has.
+    fn color(&mut self, name: &str) -> [u8; 3] {
+        let used = |c: &[u8; 3]| self.members.values().filter(|m| m.peer.color == *c).count();
+        let had = self.colors.get(name).filter(|c| used(c) == 0).copied();
+        let others: HashSet<[u8; 3]> = self.colors.values().copied().collect();
+        let c = had.unwrap_or_else(|| *COLORS.iter().min_by_key(|c| (used(c), others.contains(*c))).expect("some colours"));
+        self.colors.insert(name.to_string(), c);
+        c
     }
 
     /// Whether the host keeps this part: a tile within reach of the map, or one of the parts
@@ -701,18 +750,14 @@ impl Hub {
     }
 
     fn send_bytes(&mut self, conn: u64, bytes: Arc<Vec<u8>>) {
-        self.put(conn, Out::Bytes(bytes));
+        self.put(conn, Out::Bytes(bytes), false);
     }
 
-    fn put(&mut self, conn: u64, o: Out) {
+    fn put(&mut self, conn: u64, o: Out, bulk: bool) {
         let Some(member) = self.members.get(&conn) else { return };
-        match member.out.try_send(o) {
-            Ok(()) => {}
-            Err(TrySendError::Full(_)) => {
-                log::warn!("multiplayer: {} cannot keep up, let go", member.peer.name);
-                self.drop_member(conn);
-            }
-            Err(TrySendError::Disconnected(_)) => self.drop_member(conn),
+        if !(if bulk { member.out.send_bulk(o, QUEUE) } else { member.out.send(o, QUEUE) }) {
+            log::warn!("multiplayer: {} cannot keep up, let go", member.peer.name);
+            self.drop_member(conn);
         }
     }
 
@@ -726,6 +771,7 @@ impl Hub {
 
     fn drop_member(&mut self, conn: u64) {
         if let Some(m) = self.members.remove(&conn) {
+            m.out.close();
             let _ = m.stream.shutdown(Shutdown::Both);
             self.send_peers();
             // (what they were bringing is asked of the others)

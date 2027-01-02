@@ -60,11 +60,11 @@ fn now_at(s: &Steps, step: Step) {
 /// What the host's threads ask of its editor.
 pub enum Request {
     Give { have: Vec<String>, reply: Sender<Result<Vec<u8>, String>> },
-    Take { packed: Vec<u8>, from: String, reply: Sender<Result<(), String>> },
+    Take { came: bundle::Came, from: String, reply: Sender<Result<(), String>> },
 }
 
-/// The host's end of it: a request goes to the editor, which saves the map first.
-pub(super) struct Desk(pub Mutex<Sender<Request>>);
+/// The host's end of it: a request goes to the editor, which saves the map first. And the map's folder.
+pub(super) struct Desk(pub Mutex<Sender<Request>>, pub PathBuf);
 
 impl Desk {
     fn ask<T>(&self, r: impl FnOnce(Sender<Result<T, String>>) -> Request) -> Result<T, String> {
@@ -80,7 +80,9 @@ impl VersionStore for Desk {
     }
 
     fn take(&self, packed: Vec<u8>, from: &str) -> Result<(), String> {
-        self.ask(|reply| Request::Take { packed, from: from.to_string(), reply })
+        // (unpacked here: the editor goes on meanwhile)
+        let came = Repo::of(&self.1).unpack(&packed).map_err(said)?;
+        self.ask(|reply| Request::Take { came, from: from.to_string(), reply })
     }
 }
 
@@ -103,6 +105,11 @@ pub(super) struct Keeping {
     pieces: files::Pieces,
     /// Somebody wants to leave: after the last one.
     pub leaving: Option<Instant>,
+    /// A version being unpacked, and one being put together with what is here, both aside.
+    unpacked: Option<Receiver<Option<String>>>,
+    wrote: Option<Receiver<Result<Vec<String>, String>>>,
+    /// Somebody waits for the map while something is being done on it.
+    held: Option<(Instant, bool)>,
 }
 
 /// The files of a map whose changes go from editor to editor during a session.
@@ -180,6 +187,8 @@ impl Who {
             super::geo_put(&came.geo, &dir);
         } else {
             settle(&repo, &came.id, &self.step, &self.name)?;
+            // (placed on the Earth since)
+            if crate::geo::GeoFile::load(&dir).anchor.is_none() { super::geo_put(&w.map.geo, &dir) }
         }
         let share = bundle::Share { id: w.map.share.clone(), common: came.id.clone() };
         repo.set_share(&share).map_err(said)?;
@@ -404,8 +413,8 @@ impl Collab {
                 });
                 false
             }
-            Job::Asked(Request::Take { packed, from, reply }) => {
-                let r = if ok { self.take_in(ed, &repo, &packed) } else { Err(failed()) };
+            Job::Asked(Request::Take { came, from, reply }) => {
+                let r = if ok { self.take_in(ed, &repo, came) } else { Err(failed()) };
                 match &r {
                     Ok(()) => ed.toast(format!("{} {from}", tr("Put together with what was done apart by", "Put together with what was done apart by"))),
                     Err(e) => ed.error(e.clone()),
@@ -416,13 +425,14 @@ impl Collab {
                 read
             }
             Job::Keep(theirs) => {
-                let wrote = if ok { repo.keep_with(&theirs, &live, &name).map_err(said) } else { Err(failed()) };
-                if let Some(s) = repo.share().filter(|_| wrote.is_ok()) { let _ = repo.set_share(&bundle::Share { common: theirs, ..s }); }
-                if self.keeping.leaving.is_some() { self.end(ed) }
-                match wrote {
-                    Ok(f) => { if !f.is_empty() { read_again(ed, &f) } !f.is_empty() }
-                    Err(e) => { log::warn!("multiplayer: the version both have was not kept: {e}"); false }
-                }
+                let (tx, rx) = mpsc::channel();
+                self.keeping.wrote = Some(rx);
+                std::thread::spawn(move || {
+                    let wrote = if ok { repo.keep_with(&theirs, &live, &name).map_err(said) } else { Err(failed()) };
+                    if let Some(s) = repo.share().filter(|_| wrote.is_ok()) { let _ = repo.set_share(&bundle::Share { common: theirs, ..s }); }
+                    let _ = tx.send(wrote);
+                });
+                false
             }
             Job::Own => {
                 if ok { std::thread::spawn(move || repo.snapshot(message, &name).map_err(|e| log::warn!("history: {e:#}"))); }
@@ -452,9 +462,8 @@ impl Collab {
     }
 
     /// Versions from somebody put into the map open here, just saved.
-    fn take_in(&mut self, ed: &mut Editor, repo: &Repo, packed: &[u8]) -> Result<(), String> {
+    fn take_in(&mut self, ed: &mut Editor, repo: &Repo, came: bundle::Came) -> Result<(), String> {
         let before = { repo.snapshot(tr("Edited together", "Edited together"), &self.name).map_err(said)?; repo.head().ok_or("no version")? };
-        let came = repo.unpack(packed).map_err(said)?;
         let mut renumbered = BTreeMap::new();
         if repo.within(&came.id, &before.id) {
             return Ok(());
@@ -493,20 +502,31 @@ impl Collab {
                 wait
             });
         }
+        self.kept_aside(ed);
         let Phase::Live(l) = &mut self.phase else { return };
         if let Some(rx) = &l.asked {
             self.jobs.extend(rx.try_iter().map(Job::Asked));
+        }
+        // (the person here may be in the middle of a street and not know)
+        let waited = self.jobs.iter().any(|j| matches!(j, Job::Asked(_))) && ed.history.is_open();
+        match &mut self.keeping.held {
+            Some((at, told)) if waited => if !*told && at.elapsed() > Duration::from_secs(3) {
+                *told = true;
+                ed.toast(tr("Somebody is joining and waits for the map: finish what you are doing, or press Esc", "Somebody is joining and waits for the map: finish what you are doing, or press Esc"));
+            },
+            h => *h = waited.then(|| (Instant::now(), false)),
         }
         if !l.linked || l.hosting.is_some() || self.joined_groups.is_some() { return }
         let k = &mut self.keeping;
         let Some(doc) = ed.doc.as_ref() else { return };
         let last = k.last.get_or_insert_with(Instant::now);
-        let due = k.leaving.is_some() || (last.elapsed() > EVERY && doc.is_dirty());
-        if due && k.asked.is_none() && self.jobs.is_empty() && !ed.history.is_open() && l.sync.settled() {
+        let idle = self.quiet || last.elapsed() > EVERY * 3;
+        let due = k.leaving.is_some() || (last.elapsed() > EVERY && idle && doc.is_dirty());
+        if due && k.asked.is_none() && k.unpacked.is_none() && k.wrote.is_none() && self.jobs.is_empty() && !ed.history.is_open() && l.sync.settled() {
             k.asked = Some(Instant::now());
             l.client.send(Msg::WantVersions(Repo::of(&doc.dir).known()));
         }
-        if k.leaving.is_some_and(|t| t.elapsed() > LAST) && self.jobs.is_empty() { self.end(ed) }
+        if k.leaving.is_some_and(|t| t.elapsed() > LAST) && self.jobs.is_empty() && k.wrote.is_none() { self.end(ed) }
     }
 
     /// A piece of the host's version.
@@ -515,15 +535,53 @@ impl Collab {
         let k = &mut self.keeping;
         let all = match data.map(|d| k.pieces.add(n, of, d)) {
             Some(Ok(None)) => return,
-            Some(Ok(Some(b))) => Repo::of(&dir).unpack(&b).map_err(|e| log::warn!("multiplayer: {e:#}")).ok(),
+            Some(Ok(Some(b))) => Some(b),
             _ => None,
         };
-        (k.asked, k.last) = (None, Some(Instant::now()));
-        match all {
-            Some(c) => self.jobs.push_back(Job::Keep(c.id)),
-            None if k.leaving.is_some() => self.end(ed),
-            None => {}
+        let (tx, rx) = mpsc::channel();
+        k.unpacked = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(all.and_then(|b| Repo::of(&dir).unpack(&b).map_err(|e| log::warn!("multiplayer: {e:#}")).ok()).map(|c| c.id));
+        });
+    }
+
+    /// What was unpacked and put together aside.
+    fn kept_aside(&mut self, ed: &mut Editor) {
+        let k = &mut self.keeping;
+        let over = k.leaving.is_some();
+        if let Some(r) = k.unpacked.as_ref().and_then(|r| r.try_recv().ok()) {
+            (k.unpacked, k.asked, k.last) = (None, None, Some(Instant::now()));
+            match r {
+                Some(id) => self.jobs.push_back(Job::Keep(id)),
+                None if over => { self.end(ed); return }
+                None => {}
+            }
         }
+        // (what it wrote is read while nothing is being done)
+        if ed.history.is_open() { return }
+        let Some(r) = self.keeping.wrote.as_ref().and_then(|r| r.try_recv().ok()) else { return };
+        self.keeping.wrote = None;
+        if over { self.end(ed) }
+        match r {
+            Ok(f) if !f.is_empty() => { read_again(ed, &f); self.wrote = true }
+            Ok(_) => {}
+            Err(e) => log::warn!("multiplayer: the version both have was not kept: {e}"),
+        }
+    }
+
+    /// Whether files of the open map's folder were written and read in again since the last call.
+    pub fn take_wrote(&mut self) -> bool {
+        std::mem::take(&mut self.wrote)
+    }
+
+    /// Whether the map's folder is being written to.
+    pub fn writes(&self) -> bool {
+        self.joining() || self.keeping.wrote.is_some()
+    }
+
+    /// What waits needs the map on disk just as it is here, not as it was a moment ago.
+    pub fn needs_all(&self) -> bool {
+        matches!(self.jobs.front(), Some(Job::Asked(Request::Take { .. }) | Job::Own))
     }
 
     /// The map open here written into a file, for somebody who has a copy of it, or none yet.

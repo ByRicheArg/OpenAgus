@@ -10,11 +10,14 @@
 //! that changed what somebody else changed since is forgotten.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use openmapper_collab::{Msg, Part, State, Why};
 
 use super::{codec, merge};
-use crate::doc::{Document, TileDoc};
+use std::time::{Duration, Instant};
+
+use crate::doc::{Document, TileDoc, TileKey};
 use crate::history::{Changed, History};
 use crate::mapgroups::MapGroup;
 
@@ -36,7 +39,7 @@ pub enum Note {
 
 /// What a part was where this editor's changes of it started: the host's state of it.
 enum Base {
-    Tile(Box<Option<TileDoc>>),
+    Tile(Arc<Option<TileDoc>>),
     /// `global.cfg` text.
     Global(String),
     Groups(Vec<MapGroup>),
@@ -67,7 +70,43 @@ pub struct Sync {
     ids: (i64, i64),
     spare: Option<(i64, i64)>,
     asked: bool,
+    /// Each tile's revisions when it was last known to be as the host has it, or as it goes to it,
+    /// and when they were last looked at.
+    revs: HashMap<TileKey, Revs>,
+    looked: Option<Instant>,
+    /// What the bytes that came last of a part come to.
+    sums: HashMap<Part, u64>,
 }
+
+type Revs = (u64, u64, u64);
+
+fn revs(t: &TileDoc) -> Revs {
+    (t.content_rev, t.terrain_rev, t.mask_rev)
+}
+
+/// An edit to be put together by the thread that sends it: a hundred tiles written out take a
+/// while, and nobody is to wait for that.
+pub struct Going {
+    seq: u64,
+    base: Vec<(Part, u64)>,
+    parts: Vec<(Part, Gone)>,
+}
+
+enum Gone {
+    Tile(Arc<Option<TileDoc>>),
+    Bytes(Option<Vec<u8>>),
+}
+
+impl Going {
+    pub fn msg(self) -> Msg {
+        let states = self.parts.into_iter().map(|(part, g)| State { part, version: 0, data: match g { Gone::Tile(t) => (*t).as_ref().map(codec::tile_bytes), Gone::Bytes(b) => b } }).collect();
+        Msg::Edit { seq: self.seq, base: self.base, states }
+    }
+}
+
+/// How often the tiles are looked over.
+const LOOK: Duration = Duration::from_secs(1);
+const AT_ONCE: usize = 8;
 
 /// The most parts an edit is on that is put back whole.
 const ONE_THING: usize = 4;
@@ -85,7 +124,7 @@ impl Sync {
     pub fn new(states: &[State], ids: (i64, i64), host: bool, doc: &mut Document) -> Sync {
         doc.global.next_id_code = ids.0;
         Document::own_ids(ids);
-        Sync { known: states.iter().map(|s| (s.part, s.version)).collect(), dirty: BTreeSet::new(), base: HashMap::new(), flight: None, seq: 0, host, ids, spare: None, asked: false }
+        Sync { known: states.iter().map(|s| (s.part, s.version)).collect(), dirty: BTreeSet::new(), base: HashMap::new(), flight: None, seq: 0, host, ids, spare: None, asked: false, revs: HashMap::new(), looked: None, sums: HashMap::new() }
     }
 
     /// Whether everything of this editor's has reached the host.
@@ -109,16 +148,26 @@ impl Sync {
     fn mark(&mut self, ch: &Changed, doc: &Document, history: &mut History) {
         let mut before = history.take_before();
         for k in &ch.tiles {
+            self.seen(doc, *k);
             let p = Part::Tile(k.0, k.1);
+            // (marked as changed by a tool that went over it and changed nothing)
+            if let (Some(Some(was)), Some(now), false) = (before.tiles.get(k), doc.tiles.get(k), self.dirty.contains(&p)) {
+                if was.tile == now.tile && was.water == now.water && was.terrain == now.terrain && was.masks == now.masks { continue }
+            }
             self.dirty.insert(p);
             if let (false, Some(t)) = (self.base.contains_key(&p), before.tiles.remove(k)) {
-                self.base.insert(p, Base::Tile(Box::new(t)));
+                self.base.insert(p, Base::Tile(Arc::new(t)));
             }
         }
         if ch.global {
-            self.dirty.insert(Part::Global);
-            if let (false, Some((g, order))) = (self.base.contains_key(&Part::Global), before.global) {
-                self.base.insert(Part::Global, Base::Global(settings_text(doc, g, order)));
+            // (many tools keep the settings in case, and change nothing of them but the next
+            // IDCode, which is each editor's own: nothing for the others)
+            let was = before.global.map(|(g, order)| (same_settings(&g, &order, doc), settings_text(doc, g, order)));
+            if !was.as_ref().is_some_and(|w| w.0) || self.dirty.contains(&Part::Global) {
+                self.dirty.insert(Part::Global);
+                if let (false, Some((_, text))) = (self.base.contains_key(&Part::Global), was) {
+                    self.base.insert(Part::Global, Base::Global(text));
+                }
             }
         }
         if ch.groups {
@@ -130,22 +179,69 @@ impl Sync {
     }
 
     /// The next edit to send, when none is on its way.
-    pub fn next_edit(&mut self, doc: &Document) -> Option<Msg> {
+    pub fn next_edit(&mut self, doc: &Document) -> Option<Going> {
         if self.flight.is_some() || self.dirty.is_empty() {
             return None;
         }
         let parts: Vec<Part> = std::mem::take(&mut self.dirty).into_iter().collect();
-        let states = parts.iter().map(|&part| State { part, version: 0, data: bytes_of(doc, part) }).collect();
         let base = parts.iter().map(|p| (*p, self.known.get(p).copied().unwrap_or(0))).collect();
         self.seq += 1;
-        let as_sent = |p: Part| match p {
-            Part::Tile(x, y) => Some(Base::Tile(Box::new(doc.tiles.get(&(x, y)).cloned()))),
-            Part::Global => Some(Base::Global(crate::doc::global_text(doc))),
-            Part::Groups => Some(Base::Groups(doc.groups.clone())),
-            _ => None,
+        let (mut going, mut sent) = (Vec::with_capacity(parts.len()), Vec::with_capacity(parts.len()));
+        for p in parts {
+            self.sums.remove(&p);
+            let (g, b) = match p {
+                Part::Tile(x, y) => {
+                    let t = Arc::new(doc.tiles.get(&(x, y)).cloned());
+                    (Gone::Tile(t.clone()), Some(Base::Tile(t)))
+                }
+                Part::Global => { let t = crate::doc::global_text(doc); (Gone::Bytes(Some(t.clone().into_bytes())), Some(Base::Global(t))) }
+                Part::Groups => (Gone::Bytes(bytes_of(doc, p)), Some(Base::Groups(doc.groups.clone()))),
+                _ => (Gone::Bytes(None), None),
+            };
+            going.push((p, g));
+            sent.push((p, b));
+        }
+        self.flight = Some(Flight { seq: self.seq, parts: sent, lost: false });
+        Some(Going { seq: self.seq, base, parts: going })
+    }
+
+    /// Tiles something changed without keeping a step for undo: the others get them like any,
+    /// or the map would be one here and another there from then on.
+    pub fn strays(&mut self, doc: &Document) {
+        if self.looked.is_some_and(|t| t.elapsed() < LOOK) { return }
+        let first = self.looked.is_none();
+        self.looked = Some(Instant::now());
+        if first {
+            self.revs = doc.tiles.iter().map(|(k, t)| (*k, revs(t))).collect();
+            return;
+        }
+        let mut found = 0;
+        for (k, t) in &doc.tiles {
+            let (p, now) = (Part::Tile(k.0, k.1), revs(t));
+            if self.revs.get(k) == Some(&now) { continue }
+            self.revs.insert(*k, now);
+            if self.dirty.contains(&p) || self.flies(&p) { continue }
+            if self.sums.get(&p).is_some_and(|s| *s == openmapper_collab::files::hash(&codec::tile_bytes(t))) { continue }
+            log::info!("multiplayer: tile {k:?} was changed on its own, sent to the others");
+            self.dirty.insert(p);
+            // (the others in the next looks: never the whole map at once)
+            found += 1;
+            if found == AT_ONCE { break }
+        }
+        let gone: Vec<TileKey> = self.revs.keys().filter(|k| !doc.tiles.contains_key(k)).copied().collect();
+        for k in gone {
+            self.revs.remove(&k);
+            let p = Part::Tile(k.0, k.1);
+            if self.known.contains_key(&p) && !self.flies(&p) { self.dirty.insert(p); }
+        }
+    }
+
+    /// These tiles are as they are on purpose: an edit that is told, or what came.
+    fn seen(&mut self, doc: &Document, k: TileKey) {
+        match doc.tiles.get(&k) {
+            Some(t) => self.revs.insert(k, revs(t)),
+            None => self.revs.remove(&k),
         };
-        self.flight = Some(Flight { seq: self.seq, parts: parts.iter().map(|p| (*p, as_sent(*p))).collect(), lost: false });
-        Some(Msg::Edit { seq: self.seq, base, states })
     }
 
     fn flies(&self, p: &Part) -> bool {
@@ -237,7 +333,7 @@ impl Sync {
                 (Part::Tile(..), Some(b)) => codec::tile_from(b, Vec::new()).map(|t| {
                     // (its numbers as they are here: see `merge::as_here`)
                     let t = if let Put::Tile(m) = &m { merge::as_here(t, m) } else { t };
-                    Base::Tile(Box::new(Some(t)))
+                    Base::Tile(Arc::new(Some(t)))
                 }),
                 (Part::Global, Some(b)) => Some(Base::Global(String::from_utf8_lossy(b).into_owned())),
                 (Part::Groups, Some(b)) => serde_json::from_slice(b).ok().map(Base::Groups),
@@ -250,6 +346,8 @@ impl Sync {
                     let Part::Tile(x, y) = s.part else { continue };
                     let was = doc.tiles.insert((x, y), *t);
                     codec::fit_masks(doc, (x, y));
+                    codec::same_revs(doc, (x, y), was.as_ref());
+                    self.seen(doc, (x, y));
                     let now = doc.tiles.get(&(x, y));
                     history.rebase((x, y), was.as_ref(), now, keep_step);
                     // (all of it was there already: nothing to send)
@@ -331,27 +429,29 @@ impl Sync {
             let ok = match s.part {
                 Part::Tile(x, y) => {
                     let k = (x, y);
-                    let was = doc.tiles.get(&k).filter(|_| history.holds(k)).cloned();
                     let came = s.data.as_deref().map(|b| codec::tile_from(b, doc.tiles.get(&k).map(|t| t.chrono.clone()).unwrap_or_default()));
-                    match came {
-                        Some(None) => false,
-                        came => {
-                            match came.flatten() {
-                                Some(t) => {
-                                    let t = if let Some(w) = &was { merge::as_here(t, w) } else { t };
-                                    doc.tiles.insert(k, t);
-                                    codec::fit_masks(doc, k);
-                                }
-                                None => {
-                                    doc.tiles.remove(&k);
-                                }
+                    if matches!(came, Some(None)) {
+                        false
+                    } else {
+                        // (what is as it was keeps its numbers and its revisions: of a tile where a
+                        // house moved the ground and the paint are not shown anew)
+                        let was = match came.flatten() {
+                            Some(t) => {
+                                let t = match doc.tiles.get(&k) { Some(w) => merge::as_here(t, w), None => t };
+                                let was = doc.tiles.insert(k, t);
+                                codec::fit_masks(doc, k);
+                                codec::same_revs(doc, k, was.as_ref());
+                                was
                             }
-                            doc.global_dirty = true;
-                            if history.holds(k) {
-                                history.rebase(k, was.as_ref(), doc.tiles.get(&k), keep_step);
-                            }
-                            true
+                            None => doc.tiles.remove(&k),
+                        };
+                        self.seen(doc, k);
+                        if let Some(b) = &s.data { self.sums.insert(s.part, openmapper_collab::files::hash(b)); }
+                        doc.global_dirty = true;
+                        if history.holds(k) {
+                            history.rebase(k, was.as_ref(), doc.tiles.get(&k), keep_step);
                         }
+                        true
                     }
                 }
                 Part::Global => {
@@ -400,6 +500,12 @@ impl Sync {
         }
         None
     }
+}
+
+/// Whether the settings and the tile list are still these, but for what is each editor's own.
+fn same_settings(g: &omsi_map::GlobalCfg, order: &[TileKey], doc: &Document) -> bool {
+    let of = |g: &omsi_map::GlobalCfg| format!("{:?}", omsi_map::GlobalCfg { next_id_code: 0, ..g.clone() });
+    order == doc.order.as_slice() && of(g) == of(&doc.global)
 }
 
 /// The settings as they were before an edit, as the file has them.

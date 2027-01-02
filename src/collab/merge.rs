@@ -141,7 +141,7 @@ pub fn tile(base: &TileDoc, mine: &TileDoc, theirs: &TileDoc) -> Result<(TileDoc
 /// A tile that came as bytes, with what is the same in one this editor has kept as it has it:
 /// the file rounds its numbers, and a road nobody touched would else look changed.
 pub fn as_here(mut came: TileDoc, here: &TileDoc) -> TileDoc {
-    let Some(round) = codec::tile_from(&codec::tile_bytes(here), Vec::new()) else { return came };
+    let round = codec::tile_round(here);
     fn keep<T: PartialEq + Clone>(came: &mut [T], round: &[T], here: &[T], id: impl Fn(&T) -> i64) {
         if round.len() != here.len() {
             return;
@@ -153,12 +153,12 @@ pub fn as_here(mut came: TileDoc, here: &TileDoc) -> TileDoc {
             }
         }
     }
-    keep(&mut came.tile.objects, &round.tile.objects, &here.tile.objects, |o| o.id);
-    keep(&mut came.tile.attach_objects, &round.tile.attach_objects, &here.tile.attach_objects, |o| o.id);
-    keep(&mut came.tile.splines, &round.tile.splines, &here.tile.splines, |s| s.id);
-    keep(&mut came.tile.spline_attachments, &round.tile.spline_attachments, &here.tile.spline_attachments, |a| a.id);
+    keep(&mut came.tile.objects, &round.objects, &here.tile.objects, |o| o.id);
+    keep(&mut came.tile.attach_objects, &round.attach_objects, &here.tile.attach_objects, |o| o.id);
+    keep(&mut came.tile.splines, &round.splines, &here.tile.splines, |s| s.id);
+    keep(&mut came.tile.spline_attachments, &round.spline_attachments, &here.tile.spline_attachments, |a| a.id);
     let t = &mut came.tile;
-    let (r, h) = (&round.tile, &here.tile);
+    let (r, h) = (&round, &here.tile);
     if t.version == r.version { t.version = h.version }
     if t.has_terrain == r.has_terrain { t.has_terrain = h.has_terrain }
     if t.has_water == r.has_water { t.has_water = h.has_water }

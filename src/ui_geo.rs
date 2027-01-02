@@ -545,6 +545,15 @@ impl GeoUi {
         self.file.georef(omsi_map::world_coordinates(), ts())
     }
 
+    /// The map placed on the Earth as somebody of a session has it, if it is not placed here.
+    pub(crate) fn placed_by_others(&mut self, text: &str) {
+        let Some(dir) = self.dir.clone().filter(|_| self.file.anchor.is_none()) else { return };
+        self.flush();
+        crate::collab::geo_put(text, &dir);
+        // (read anew as for a map just opened)
+        self.dir = None;
+    }
+
     fn touch(&mut self) {
         self.save_at = Some(Instant::now());
     }

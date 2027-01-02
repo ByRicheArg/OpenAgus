@@ -36,6 +36,21 @@ pub fn tile_bytes(t: &TileDoc) -> Vec<u8> {
     out
 }
 
+/// A tile's `.map` as it reads back: its numbers as the file has them.
+pub fn tile_round(t: &TileDoc) -> Tile {
+    let mut own = t.tile.clone();
+    own.has_water = t.water.is_some();
+    Tile::parse(&omsi_cfg::CfgFile::from_str("tile.map", &crate::doc::tile_text(&own)))
+}
+
+/// The revisions of what is in this tile as it was in `was` stay: nothing of it is shown anew.
+pub fn same_revs(doc: &mut Document, k: TileKey, was: Option<&TileDoc>) {
+    let (Some(t), Some(was)) = (doc.tiles.get_mut(&k), was) else { return };
+    if t.terrain == was.terrain && t.water == was.water { t.terrain_rev = was.terrain_rev }
+    if t.masks == was.masks { t.mask_rev = was.mask_rev }
+    if t.tile == was.tile { t.content_rev = was.content_rev }
+}
+
 /// A tile from its bytes; `chrono`: the patches the editor has for it.
 pub fn tile_from(bytes: &[u8], chrono: Vec<Tile>) -> Option<TileDoc> {
     let mut r = Reader(bytes.strip_prefix(TILE)?);

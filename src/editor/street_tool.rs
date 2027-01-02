@@ -56,7 +56,7 @@ impl Default for Tool {
 impl Tool {
     /// It is one of the lanes' cards.
     pub fn lanes(&self) -> bool {
-        matches!(self.does, Does::Lane(..) | Does::Walk(_) | Does::Join)
+        matches!(self.does, Does::Lane(..) | Does::Join)
     }
 }
 

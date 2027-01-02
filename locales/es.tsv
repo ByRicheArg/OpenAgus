@@ -7615,3 +7615,33 @@ Page Up / Down, a street selected	Re Pág / Av Pág, con una calle seleccionada
 the street up / down 25 cm between its junctions (Shift: 5 cm), the ground with it	la calle sube / baja 25 cm entre sus cruces (Shift: 5 cm), y el terreno la acompaña
 This street is too short to go any further: it would be too steep at its junctions	Esta calle es muy corta para seguir: quedaría demasiado empinada en los cruces
 Height of the street in its middle:	Altura de la calle en el medio:
+Somebody is joining and waits for the map: finish what you are doing, or press Esc	Alguien está entrando y espera el mapa: terminá lo que estás haciendo o apretá Esc
+The connection to the host was lost: coming back by itself. You can go on meanwhile, what you do is put together then.	Se cortó la conexión con el anfitrión: vuelve a entrar solo. Podés seguir trabajando, lo que hagas se junta después.
+Back in the session	Ya estás de vuelta en la sesión
+The host does not answer any more. The map is here with what was done: you can go on alone, and join again when the host is back.	El anfitrión ya no responde. El mapa está acá con todo lo hecho: podés seguir por tu cuenta y volver a entrar cuando el anfitrión esté.
+{n} junctions had lost their files: made again for their streets	{n} cruces habían perdido sus archivos: se rehicieron con sus calles
+{n} things selected	{n} cosas seleccionadas
+Looking around	Mirando el mapa
+With one thing selected	Con algo seleccionado
+Streets and roads	Calles y rutas
+Following	Siguiéndolo
+Away for now	Ausente por ahora
+Click: go to where they work. Double click: follow their view, until you move yours	Clic: ir a donde está trabajando. Doble clic: seguir su vista, hasta que muevas la tuya
+The connection was lost: coming back by itself	Se cortó la conexión: volviendo a entrar solo
+Next try in {n} s	Próximo intento en {n} s
+Trying now…	Intentando ahora…
+You can go on working: what you do meanwhile is put together with the others' when you are back.	Podés seguir trabajando: lo que hagas mientras tanto se junta con lo de los demás cuando vuelvas.
+Stay alone	Seguir solo
+You	Vos
+Follow	Seguir
+Your view goes where theirs goes, until you move it	Tu vista va a donde va la suya, hasta que la muevas
+Go to them	Ir con él
+Junctions, streets or buildings made here whose files nobody has: {n}. Junctions are made again by the host for their streets, in a moment	Cruces, calles o edificios hechos acá cuyos archivos no tiene nadie: {n}. Los cruces los rehace el anfitrión con sus calles, en un momento
+You have passing on the mods' objects turned off: leave, tick it and come back	Tenés apagado el paso de objetos de mods: salí, tildalo y volvé a entrar
+The host has passing on the mods' objects turned off: they have to tick it and host again	El anfitrión tiene apagado el paso de objetos de mods: tiene que tildarlo y volver a abrir la sesión
+Nobody in the session has them: they are of a mod to be installed, or of OMSI 2 itself	Nadie en la sesión los tiene: son de un mod que hay que instalar o del propio OMSI 2
+Objects of mods that are not on this computer: {n}.	Objetos de mods que no están en esta computadora: {n}.
+Ask again for what is missing	Volver a pedir lo que falta
+Goes through all the files of the map anew. What is here already is not fetched again	Revisa de nuevo todos los archivos del mapa. Lo que ya está acá no se vuelve a bajar
+{who} put up a GPS track	{who} puso un track GPS
+Everybody in the session sees these. Each shows or hides them for themselves; one forgotten goes for all.	Los ven todos en la sesión. Cada uno los muestra u oculta para sí; si uno lo quita, se quita para todos.

@@ -127,10 +127,79 @@ fn what_one_friend_makes_the_other_has() {
         ana.c.live_mut().unwrap().chat = vec![(1, "Yo hago Polledo y vos Pola".into()), (2, "Dale, ya puse las paradas".into())];
         super::look_tests::look_ui(&format!("{out}/juntos_ventana.png"), 760, 500, |ctx| crate::ui_collab::window(ctx, &mut ana.c, &mut ana.ed, Some(&ra)));
     }
+    // a junction whose files neither has any more is made again for its streets, and is on both
+    let plates = ana.ed.own_plates().len();
+    let lost = ana.ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).find(|o| is_own_junction(&o.file)).unwrap().file.clone();
+    for (f, r) in [(&mut ana, &ra), (&mut bruno, &rb)] {
+        std::fs::remove_file(crate::export::in_content(r, &lost).unwrap()).unwrap();
+        f.c.files_again(r);
+    }
+    omsi_cfg::content_changed();
+    let t = std::time::Instant::now();
+    while crate::export::in_content(&ra, &lost).is_none() {
+        ana.frame();
+        bruno.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(t.elapsed().as_secs() < 30, "{:?} {:?} {:?}", status(&ana), ana.ed.history.is_open(), ana.ed.toasts.iter().map(|t| t.text.clone()).collect::<Vec<_>>());
+    }
+    settle(&mut ana, &mut bruno);
+    settle(&mut ana, &mut bruno);
+    same(&ana, &bruno);
+    assert!(status(&ana).missing.is_empty() && status(&bruno).missing.is_empty(), "{:?}", status(&ana).missing);
+    assert_eq!(ana.ed.own_plates().len(), plates);
+    if let Ok(out) = std::env::var("LOOK_OUT") { people(&mut ana, &d, &out, &ra) }
     assert!(ana.c.live().is_some() && bruno.c.live().is_some());
     let told = |f: &Friend| (f.ed.history.is_open(), f.c.error.clone());
     assert_eq!((told(&ana), told(&bruno)), ((false, None), (false, None)));
     let _ = std::fs::remove_dir_all(d);
+}
+
+/// The view with four people in it, as the window shows them.
+fn people(ana: &mut Friend, d: &std::path::Path, out: &str, roots: &Roots) {
+    use openmapper_collab::{Peer, Presence};
+    crate::i18n::set(crate::i18n::from_code("es"));
+    let doc = ana.ed.doc.as_ref().unwrap();
+    let road = doc.tiles.iter().flat_map(|(k, t)| t.tile.splines.iter().map(move |s| (k.0, k.1, s.id, (tile_origin(*k) + DVec2::new(s.pos[0], s.pos[1]) - DVec2::new(160.0, 175.0)).length()))).min_by(|a, b| a.3.total_cmp(&b.3)).unwrap();
+    let house = doc.tiles[&(0, 0)].tile.objects.iter().find(|o| o.file.contains("Casa.sco")).unwrap().id;
+    ana.ed.set_tool(Tool::Select);
+    (ana.ed.selected, ana.ed.cursor) = (None, None);
+    ana.ed.also.clear();
+    let scene = format!("{out}/personas_fondo.png");
+    let (at, far, yaw, pitch) = (DVec3::new(140.0, 150.0, 0.0), 120.0, 20.0, 42.0);
+    super::look_tests::look(&mut ana.ed, &mut ana.a, d, &scene, at, far, yaw, pitch, 12.0);
+    // (told now: who is silent for a while is not drawn)
+    let l = ana.c.live_mut().unwrap();
+    let me = l.you.id;
+    l.peers.retain(|p| p.id == me);
+    l.seen.clear();
+    let now = std::time::Instant::now();
+    for (id, name, color, cursor, selected, tool) in [
+        (50, "Bruno", [0, 150, 255], [125.0, 128.0], vec![(0, 0, house)], "Objects"),
+        (51, "Caro", [240, 60, 190], [165.0, 180.0], vec![(road.0, road.1, road.2)], "Roads"),
+        (52, "Diego P", [60, 205, 70], [900.0, 420.0], vec![], "Terrain"),
+    ] {
+        l.peers.push(Peer { id, name: name.into(), color });
+        l.seen.insert(id, (Presence { cursor: Some([cursor[0], cursor[1], 0.0]), selected, tool: tool.into(), view: Some([cursor[0], cursor[1], 0.0, 150.0]) }, now));
+    }
+    l.said = [(51, ("Yo termino esta calle y vos poné las casas".to_string(), now))].into();
+    l.chat = vec![(51, "Yo termino esta calle y vos poné las casas".into())];
+    let img = image::open(&scene).unwrap().to_rgba8();
+    let (w, h) = img.dimensions();
+    let mut cam = crate::camera::Camera::default();
+    (cam.fov_y, cam.yaw, cam.pitch) = (50f32.to_radians(), yaw, pitch);
+    cam.jump_to(at, far);
+    cam.snap();
+    let mut tex = None;
+    let (c, ed) = (&mut ana.c, &mut ana.ed);
+    super::look_tests::look_ui(&format!("{out}/personas.png"), w, h, |ctx| {
+        let t = tex.get_or_insert_with(|| ctx.load_texture("scene", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img), Default::default()));
+        let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32));
+        ctx.layer_painter(egui::LayerId::background()).image(t.id(), all, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        crate::collab::presence::paint(ctx, c, ed, &cam, all, all);
+        crate::collab::presence::strip(ctx, c, &cam, all);
+    });
+    c.open = true;
+    super::look_tests::look_ui(&format!("{out}/personas_ventana.png"), 760, 620, |ctx| crate::ui_collab::window(ctx, c, ed, Some(roots)));
 }
 
 /// A house of somebody's mod, as mods have them: one folder for all, the models and pictures in

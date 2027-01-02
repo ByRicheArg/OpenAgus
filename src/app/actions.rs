@@ -36,7 +36,8 @@ impl App {
     pub(super) fn after_open(&mut self, ready: super::opening::Ready) {
         let super::opening::Ready { doc, regrown, mend } = ready;
         self.remember_view();
-        if let Some(roots) = &self.roots {
+        let joined = self.collab.live().is_some();
+        if let (Some(roots), false) = (&self.roots, joined) {
             // (the houses put before the fronts from photographs get theirs)
             let (roots, houses) = (roots.clone(), crate::zone::made_on(&doc));
             if !houses.is_empty() {
@@ -104,7 +105,7 @@ impl App {
         };
         self.choose_tiles(&doc);
         self.ed.open(doc);
-        if let Some(a) = self.assets.as_mut() {
+        if let (Some(a), false) = (self.assets.as_mut(), joined) {
             self.ed.makers_again(a);
             self.ed.fills_again(a);
             self.ed.round_ends(a);
@@ -790,6 +791,14 @@ impl App {
             self.ed.toast(tr("Still saving", "Ещё сохраняется"));
             return;
         }
+        self.save_aside();
+        if self.save_flight.is_some() {
+            self.ed.toast(tr("Saving…", "Сохранение…"));
+        }
+    }
+
+    /// The files written on another thread.
+    fn save_aside(&mut self) {
         if !self.prepare_for_save() {
             return;
         }
@@ -803,7 +812,6 @@ impl App {
             return;
         }
         self.save_flight = Some(rx);
-        self.ed.toast(tr("Saving…", "Сохранение…"));
     }
 
     /// A save that has to be finished before the next step (a test drive, closing).
@@ -869,7 +877,10 @@ impl App {
         self.save_flight = None;
         match r {
             Ok(stamp) => self.save_landed(stamp),
-            Err(e) => self.ed.error(format!("{}: {e}", tr("Could not save (the changes are still here, nothing is lost)", "Не удалось сохранить (изменения остались здесь, ничего не потеряно)"))),
+            Err(e) => {
+                if let Some(ok) = &mut self.others_saved { *ok = false }
+                self.ed.error(format!("{}: {e}", tr("Could not save (the changes are still here, nothing is lost)", "Не удалось сохранить (изменения остались здесь, ничего не потеряно)")));
+            }
         }
     }
 
@@ -903,10 +914,61 @@ impl App {
     /// The map saved for the others of a shared one, and what waited for that done.
     pub(super) fn save_for_others(&mut self) {
         if !self.collab.wants_save(&self.ed) || self.save_flight.is_some() || self.mouse.left { return }
-        let ok = !self.ed.doc.as_ref().is_some_and(|d| d.is_dirty() || d.fresh || d.source.is_some()) || self.save_blocking();
+        let Some(doc) = self.ed.doc.as_ref() else { return };
+        // (a map never saved asks where first)
+        let (dirty, new) = (doc.is_dirty(), doc.fresh || doc.source.is_some());
+        let ok = match self.others_saved.take() {
+            _ if new => self.save_blocking(),
+            _ if !dirty => true,
+            // (written aside while the person goes on; what was done since is a tile or two)
+            None => {
+                self.others_saved = Some(true);
+                self.save_aside();
+                if self.save_flight.is_some() { return }
+                self.others_saved = None;
+                false
+            }
+            Some(true) if self.collab.needs_all() => {
+                self.others_saved = Some(true);
+                let ok = self.save_blocking();
+                self.others_saved = None;
+                ok
+            }
+            Some(ok) => ok,
+        };
         if self.collab.saved(&mut self.ed, self.roots.as_ref(), ok) {
             self.sync.rebase(self.ed.doc.as_ref());
         }
+    }
+
+    /// The session with others: what came and what goes, and the map joined opened. Each frame,
+    /// and a few times a second while the window is hidden and draws none: the others wait for
+    /// this editor's answers all the same.
+    pub(super) fn session_on(&mut self) {
+        self.session_at = std::time::Instant::now();
+        self.collab.quiet = self.last_input.elapsed().as_secs() >= 4;
+        // (to the metre: a view that trembles is not worth telling)
+        let (t, d) = (self.cam.smooth_target_now(), self.cam.smooth_distance_now());
+        self.collab.view = Some([t.x.round(), t.y.round(), t.z.round(), d.round()]);
+        self.collab.tick(&mut self.ed, self.roots.as_ref());
+        self.save_for_others();
+        if self.collab.take_wrote() {
+            self.sync.rebase(self.ed.doc.as_ref());
+        }
+        if self.collab.follow.is_some() && self.followed.is_some_and(|f| (f.0 - self.cam.target).length() > 0.01 || (f.1 - self.cam.distance).abs() > 0.01) {
+            self.collab.follow = None;
+        }
+        if let Some((at, d)) = self.collab.view_to() {
+            // (far away at once, near by gliding)
+            if (at - self.cam.target).length() > 1500.0 { self.cam.jump_to(at, d) } else { (self.cam.target, self.cam.distance) = (at, d) }
+        }
+        self.followed = self.collab.follow.map(|_| (self.cam.target, self.cam.distance));
+        let Some(doc) = self.collab.take_joined() else { return };
+        // (the host's map is as it is meant to be: nothing of it is mended here, which the host
+        // would get as this editor's work)
+        let ready = if self.collab.live().is_some() { super::opening::Ready { doc, regrown: Vec::new(), mend: Vec::new() } } else if let Some(r) = &self.roots { super::opening::Ready::of(doc, r) } else { return };
+        self.after_open(ready);
+        self.collab.joined_open(&mut self.ed);
     }
 
     pub(super) fn after_saved(&mut self) {
@@ -922,12 +984,15 @@ impl App {
         let dir = doc.dir.display().to_string();
         let has_start = !doc.global.entry_points.is_empty();
         self.prefs.push_recent(&cfg);
-        if let Some(r) = &self.roots {
+        // (saved because somebody joins or a while went by: the person asked for nothing)
+        let quietly = self.others_saved.is_some();
+        if let (Some(r), false) = (&self.roots, quietly) {
             self.ui.maps = install::list_maps(r);
         }
         // (kept as a version in the map's history)
         let steps = self.ed.history.steps().0.into_iter().map(str::to_string).collect();
         self.ui.vcs.saved(doc, steps, &self.collab.name);
+        if quietly { return }
         self.ed.toast(format!("{} {dir}", tr("Saved:", "Сохранено:")));
         let gone = self.ed.clean_junction_files();
         if gone > 0 {

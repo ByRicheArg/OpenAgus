@@ -4,6 +4,31 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.32 - 2027-01-02
+
+### Multiplayer: junctions and files arrive
+- Saving no longer deletes junction files of a shared map. Those lost already are made again for their streets, and reach everybody.
+- What you look at comes first, and each junction or building shows as soon as it is whole.
+- A button asks again for what is missing, and the notice says why it is missing.
+
+### A session that does not hang
+- The host's minimised window goes on answering. A broken connection comes back by itself and puts together what each did meanwhile.
+- The map cannot be changed while two copies are being put together, and joining no longer remakes anything on its own.
+
+### Less lag
+- Only what changed of a tile is sent, files go in slices between the edits, regular saves go on in the background, and the ground and paint of a tile are not rebuilt when only an object on it changed.
+
+### Who is who
+- A colour, a large pointer and a name for each, with what they do; arrows at the edge to those elsewhere, people on the minimap, go to or follow somebody, chat beside their pointer.
+
+### GPS tracks for everybody
+- A GPS track or a bus line's route one loads is seen by everybody in the session, who comes later too.
+
+### Footways
+- Kerb alone and giving the footway back are in On the street now, beside the garage entrances.
+
+Everybody in a session needs this version.
+
 ## 0.9.31 - 2027-01-01
 
 ### One map, a copy for each

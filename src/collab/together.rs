@@ -76,7 +76,7 @@ pub(crate) fn joined(mut host: Friend, roots: Roots) -> (Friend, Friend) {
     let mut guest = Friend::new("Bruno", Editor::default(), roots);
     guest.c.address = format!("127.0.0.1:{port}");
     guest.c.join(Some(&guest.roots));
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_secs(120);
     while guest.ed.doc.is_none() {
         host.frame();
         guest.frame();

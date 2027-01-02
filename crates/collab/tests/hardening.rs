@@ -11,7 +11,7 @@ use openmapper_collab::{auth, wire, Client, Event, Host, HostConfig, JoinError, 
 const PASSWORD: &str = "a long password";
 
 fn cfg() -> HostConfig {
-    HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: PASSWORD.into(), work: 10, map: MapInfo { folder: "T".into(), name: "T".into(), geo: String::new(), share: String::new() }, max_peers: 4, ..Default::default() }
+    HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: PASSWORD.into(), work: 10, map: MapInfo { folder: "T".into(), name: "T".into(), geo: String::new(), share: String::new(), mods: true }, max_peers: 4, ..Default::default() }
 }
 
 /// A map of tiles 0..3, 0, each of `bytes` bytes.
@@ -37,7 +37,7 @@ fn until(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
 fn next(c: &Client) -> Msg {
     let mut got = None;
     until("nothing came", 5, || {
-        for e in c.poll() {
+        while let Some(e) = c.poll_one() {
             match e {
                 Event::Msg(Msg::Peers(_)) => {}
                 Event::Msg(m) => {
@@ -209,7 +209,7 @@ fn presence_is_cut_to_size() {
     let h = Host::start(cfg(), map(10)).unwrap();
     let a = join(&h, PASSWORD).unwrap();
     let b = join(&h, PASSWORD).unwrap();
-    a.send(Msg::Presence(Presence { cursor: None, selected: (0..5000).map(|i| (0, 0, i)).collect(), tool: "x".repeat(10_000) }));
+    a.send(Msg::Presence(Presence { cursor: None, selected: (0..5000).map(|i| (0, 0, i)).collect(), tool: "x".repeat(10_000), view: None }));
     let Msg::Seen { presence, .. } = next(&b) else { panic!() };
     assert_eq!((presence.selected.len(), presence.tool.len()), (200, 32));
 }

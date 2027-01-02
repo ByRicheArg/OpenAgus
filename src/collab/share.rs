@@ -17,6 +17,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use glam::DVec2;
 use openmapper_collab::files::{self, allowed, key, of_mod, CHUNK, LARGEST};
 use openmapper_collab::{Client, File, FileStore, Msg};
 
@@ -32,8 +33,10 @@ const LOOK: Duration = Duration::from_millis(400);
 const WATCH: Duration = Duration::from_millis(1000);
 /// How long after it came a file seen changed on disk is taken for that.
 const LATELY: Duration = Duration::from_secs(20);
-/// Objects and roads asked about at once (the host reads all their files to answer).
-const AT_ONCE: usize = 250;
+/// Objects and roads asked about at once (the host reads all their files to answer), and how many
+/// files may be on their way before more of them are asked about.
+const AT_ONCE: usize = 40;
+const AHEAD: usize = 400;
 
 /// How much of mods' files goes at once, and the least time between one lot and the next (as
 /// long again as the last took, on a slow line): they are in no hurry, and the edits go first.
@@ -169,6 +172,8 @@ pub struct Status {
 enum In {
     /// Every object and road the map names now, and the styles of the road types.
     Refs(Vec<String>, HashMap<String, String>),
+    /// What is on the tiles the person looks at: it comes first.
+    Near(HashSet<String>),
     Host(Msg),
 }
 
@@ -185,6 +190,8 @@ pub struct Share {
     /// A message there was no room for yet.
     waiting: Option<Box<Msg>>,
     names: HashMap<TileKey, (u64, Vec<String>)>,
+    /// The tile looked at when what is near was last told, and the map's state then.
+    near: Option<(TileKey, u64)>,
     looked: Option<Instant>,
     said: u64,
     styles: String,
@@ -202,9 +209,9 @@ impl Share {
         // (few at a time: it waits for the line, not in memory)
         let (send, out) = mpsc::sync_channel(2);
         let (tell, news) = mpsc::channel();
-        let w = Worker { roots, host, mods, lack: Default::default(), nobody: Default::default(), coming: None, asked_mod: false, lend: Default::default(), gave: Default::default(), going: Default::default(), mod_asked: None, mod_after: Instant::now(), mod_came: Vec::new(), mod_last: Instant::now(), mod_shown: Instant::now(), send, tell, refs: Default::default(), hashes: Default::default(), known: Default::default(), mine: Default::default(), seen: Default::default(), users: Default::default(), ask: Default::default(), asked: false, want: Default::default(), turn: 0, have: Default::default(), making: None, made: Default::default(), wanted: false, status: Default::default(), said: None, look_missing: false, fresh: Default::default(), folder: crate::doc::safe::stamp().to_string() };
+        let w = Worker { roots, host, mods, lack: Default::default(), nobody: Default::default(), coming: None, asked_mod: false, lend: Default::default(), gave: Default::default(), going: Default::default(), mod_asked: None, mod_after: Instant::now(), mod_came: Vec::new(), mod_last: Instant::now(), mod_shown: Instant::now(), send, tell, refs: Default::default(), near: Default::default(), hashes: Default::default(), known: Default::default(), mine: Default::default(), seen: Default::default(), users: Default::default(), ask: Default::default(), asked: false, want: Default::default(), have: Default::default(), making: None, made: Default::default(), wanted: false, status: Default::default(), said: None, found: Vec::new(), look_missing: false, fresh: Default::default(), folder: crate::doc::safe::stamp().to_string() };
         let _ = std::thread::Builder::new().name("collab files".into()).spawn(move || w.run(rx));
-        Share { tx, out, news, waiting: None, names: HashMap::new(), looked: None, said: 0, styles: String::new(), came: Vec::new(), came_at: Instant::now(), lately: HashMap::new(), status: Status::default() }
+        Share { tx, out, news, waiting: None, names: HashMap::new(), near: None, looked: None, said: 0, styles: String::new(), came: Vec::new(), came_at: Instant::now(), lately: HashMap::new(), status: Status::default() }
     }
 
     /// Whether this message is about files (it is not the map's then).
@@ -217,10 +224,15 @@ impl Share {
     }
 
     /// Each frame: what the map names now, what goes out, what came.
-    pub fn tick(&mut self, doc: &Document, styles: &Styles, client: &Client) {
+    pub fn tick(&mut self, doc: &Document, styles: &Styles, client: &Client, view: Option<DVec2>) {
         if self.looked.is_none_or(|t| t.elapsed() >= LOOK) {
             self.looked = Some(Instant::now());
             self.look(doc, styles);
+            if let Some(at) = view.map(crate::doc::tile_of).filter(|k| self.near != Some((*k, self.said))) {
+                self.near = Some((at, self.said));
+                let near = self.names.iter().filter(|(k, _)| (k.0 - at.0).abs().max((k.1 - at.1).abs()) <= 1).flat_map(|(_, n)| n.1.iter().map(|n| key(n))).collect();
+                let _ = self.tx.send(In::Near(near));
+            }
         }
         loop {
             let m = match self.waiting.take() {
@@ -327,7 +339,6 @@ pub fn take_styles(came: &[(PathBuf, bool)], content: &Path, styles: &mut Styles
 struct Want {
     path: String,
     hash: u64,
-    turn: u32,
 }
 
 /// An object's or a road's own file. It comes after all it needs, so that the editor does not
@@ -343,6 +354,7 @@ struct Worker {
     tell: Sender<Out>,
     /// What the map names, by key.
     refs: BTreeMap<String, String>,
+    near: HashSet<String>,
     hashes: Hashes,
     /// The host's files as it last said.
     known: HashMap<String, u64>,
@@ -358,8 +370,6 @@ struct Worker {
     asked: bool,
     /// Files to come, and what they come to at the host.
     want: BTreeMap<String, Want>,
-    /// How many lists of files came: what is of an earlier one comes first.
-    turn: u32,
     /// Files here by what they come to.
     have: HashMap<u64, String>,
     /// Pictures every Open Agus has in it are made here, not fetched: the folder they are made
@@ -369,6 +379,8 @@ struct Worker {
     wanted: bool,
     status: Status,
     said: Option<Status>,
+    /// What was missing and is there now: the others may lack it too.
+    found: Vec<String>,
     /// What is missing is to be looked up again.
     look_missing: bool,
     /// Objects and roads whose own file came: what else they need is noted once all is here.
@@ -417,6 +429,7 @@ impl Worker {
             };
             let r = match got {
                 Some(In::Refs(refs, styles)) => self.refs(refs, styles),
+                Some(In::Near(near)) => { self.near = near; Ok(()) }
                 Some(In::Host(m)) => self.host_said(m),
                 None => Ok(()),
             };
@@ -551,14 +564,14 @@ impl Worker {
 
     fn missing(&mut self) {
         let there = |r: &String| omsi_cfg::vfs::exists(&self.roots.resolve(r)) || anywhere(&self.roots, r).is_some();
-        self.status.missing = self.refs.values().filter(|r| !there(r)).cloned().collect();
+        let now: Vec<String> = self.refs.values().filter(|r| !there(r)).cloned().collect();
+        self.found.extend(std::mem::replace(&mut self.status.missing, now).into_iter().filter(|r| allowed(r) && there(r)));
     }
 
     fn host_said(&mut self, m: Msg) -> Result<(), Over> {
         match m {
             Msg::FileList { of, files: list } => {
                 self.asked = false;
-                self.turn += 1;
                 let mut at_host = HashSet::new();
                 for (path, h) in list.into_iter().filter(|l| allowed(&l.0)) {
                     at_host.insert(key(&path));
@@ -674,7 +687,7 @@ impl Worker {
             let s = in_content(&self.roots, &path).and_then(|p| stamp(&p));
             self.seen.entry(k).or_insert((path, s, true));
         } else {
-            self.want.insert(k, Want { path, hash: h, turn: self.turn });
+            self.want.insert(k, Want { path, hash: h });
         }
     }
 
@@ -778,6 +791,13 @@ impl Worker {
                 changed.extend(self.note(&k, &r, &mut folders));
             }
         }
+        // (a junction that had lost its files, made again under the name it had: the map names
+        // nothing new, and the others lack it too)
+        let back: Vec<String> = self.status.missing.iter().filter(|r| allowed(r) && in_content(&self.roots, r).is_some()).cloned().collect();
+        for r in std::mem::take(&mut self.found).into_iter().chain(back) {
+            changed.extend(self.note(&key(&r), &r, &mut folders));
+            self.look_missing = true;
+        }
         self.give(changed)
     }
 
@@ -787,9 +807,12 @@ impl Worker {
             return Ok(());
         }
         if !self.asked && !self.ask.is_empty() {
-            self.asked = true;
-            let of = self.ask.values().take(AT_ONCE).cloned().collect();
-            self.send(Msg::WantBundles(of))?;
+            let mut of: Vec<String> = self.ask.iter().filter(|a| self.near.contains(a.0)).map(|a| a.1.clone()).take(AT_ONCE).collect();
+            if of.is_empty() && self.want.len() < AHEAD { of = self.ask.values().take(AT_ONCE).cloned().collect() }
+            if !of.is_empty() {
+                self.asked = true;
+                self.send(Msg::WantBundles(of))?;
+            }
         }
         if self.wanted || self.want.is_empty() {
             return Ok(());
@@ -807,13 +830,19 @@ impl Worker {
             came.extend(self.take(path, h, &data));
         }
         self.came(came)?;
-        // (a list of the host's after the other, each thing's own file after all the rest; those
-        // wait too while the pictures of the houses are made)
+        // (one thing after the other, those looked at first, and of each its own file after all it
+        // needs: it shows as soon as it is whole. One that needs pictures being made here waits)
+        let wait: HashSet<&String> = self.want.iter().filter(|(_, w)| self.is_made(&w.path)).filter_map(|(k, _)| self.users.get(k)).flatten().collect();
         let mut asked = HashSet::new();
-        let making = self.making.is_some();
-        let mut ask: Vec<(&u32, bool, &String)> = self.want.iter().filter(|(k, w)| if entry(k) { !making } else { !self.is_made(&w.path) && asked.insert(w.hash) }).map(|(k, w)| (&w.turn, entry(k), &w.path)).collect();
+        let mut ask: Vec<(bool, &str, bool, &String)> = Vec::new();
+        for (k, w) in &self.want {
+            if if entry(k) { wait.contains(k) } else { self.is_made(&w.path) || !asked.insert(w.hash) } { continue }
+            let of = || self.users.get(k).into_iter().flatten();
+            let near = of().find(|u| self.near.contains(*u));
+            ask.push((near.is_none(), near.or_else(|| of().next()).map_or("", |u| u), entry(k), &w.path));
+        }
         ask.sort_unstable();
-        let ask: Vec<String> = ask.into_iter().map(|a| a.2.clone()).take(files::ASK).collect();
+        let ask: Vec<String> = ask.into_iter().map(|a| a.3.clone()).take(files::ASK).collect();
         if !ask.is_empty() {
             self.wanted = true;
             self.send(Msg::WantFiles(ask))?;
@@ -857,12 +886,7 @@ impl Worker {
             if self.local(&path) == Some(h) {
                 came.extend(in_content(&self.roots, &path).map(|p| (p, true)));
             }
-            let k = key(&path);
-            let turn = self.want.get(&k).map_or(self.turn, |w| w.turn);
             self.compare(path, h);
-            if let Some(w) = self.want.get_mut(&k) {
-                w.turn = turn;
-            }
         }
         let _ = self.came(came);
     }

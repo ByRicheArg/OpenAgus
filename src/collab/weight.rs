@@ -29,12 +29,9 @@ impl Worst {
     }
 }
 
-#[test]
-#[ignore]
-fn a_whole_line_comes_to_a_friend() {
-    let side: i32 = std::env::var("TILES").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
-    let houses: usize = std::env::var("HOUSES").ok().and_then(|v| v.parse().ok()).unwrap_or(2500);
-    let (mut ed, a, d) = crate::editor::line236_tests::begin("peso");
+/// A map of many tiles, painted, with the real line on each and houses all over, and two content folders.
+fn large(name: &str, side: i32, houses: usize) -> (crate::editor::Editor, Roots, Roots, std::path::PathBuf) {
+    let (mut ed, a, d) = crate::editor::line236_tests::begin(name);
     drop(a);
     let ra = Roots { omsi: d.join("omsi"), content: d.join("content") };
     let rb = Roots { omsi: d.join("omsi"), content: d.join("friend").join("content") };
@@ -70,6 +67,20 @@ fn a_whole_line_comes_to_a_friend() {
         t.touch_content();
     }
     println!("LOOK made in {:.1?}: {} tiles, {houses} houses, masks of {size}", t.elapsed(), doc.tiles.len());
+    (ed, ra, rb, d)
+}
+
+fn sizes() -> (i32, usize) {
+    let of = |k: &str, or: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    (of("TILES", 12) as i32, of("HOUSES", 2500))
+}
+
+#[test]
+#[ignore]
+fn a_whole_line_comes_to_a_friend() {
+    let (side, houses) = sizes();
+    let (ed, ra, rb, d) = large("peso", side, houses);
+    let ts = crate::doc::tile_size();
     let mut w = Worst::default();
     let mut ana = Friend::new("Ana", ed, ra);
     w.time("open the session", || ana.c.host(&mut ana.ed, Some(&ana.roots)));
@@ -138,6 +149,84 @@ fn a_whole_line_comes_to_a_friend() {
     println!("LOOK over the line: {} MB; the largest: {:?}", line >> 20, bruno.came.iter().filter(|f| !crate::zone::look::is_sheet(&f.0.file_name().unwrap().to_string_lossy())).map(|f| (std::fs::metadata(&f.0).map_or(0, |m| m.len()) >> 10, f.0.file_name().unwrap().to_owned())).max());
     let went: u64 = bruno.came.iter().filter_map(|f| std::fs::metadata(&f.0).ok()).map(|m| m.len()).sum();
     println!("LOOK the map is seen after {:.1?}, whole after {:.1?}; {} files, {} MB", opened.unwrap(), start.elapsed() - Duration::from_secs(4), bruno.came.len(), went >> 20);
+    drop((ana, bruno));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// How long either editor stands still while two work on a large map.
+#[test]
+#[ignore]
+fn working_together_on_a_large_map() {
+    let (side, houses) = sizes();
+    let (ed, ra, rb, d) = large("pesojuntos", side, houses);
+    let ts = crate::doc::tile_size();
+    let (mut ana, mut bruno) = super::together::joined(Friend::new("Ana", ed, ra), rb.clone());
+    super::together::settle(&mut ana, &mut bruno);
+    let quality = crate::render::quality::Quality::Low;
+    let gpu = crate::gpu::Gpu::headless(640, 360, quality.samples()).unwrap();
+    let scene = |f: &Friend| {
+        let mut r = crate::render::Renderer::new(&gpu, quality);
+        r.roots = vec![f.roots.content.clone(), f.roots.omsi.clone()];
+        r
+    };
+    let (mut ra, mut rb) = (scene(&ana), scene(&bruno));
+    let mut cam = crate::camera::Camera::default();
+    (cam.fov_y, cam.pitch) = (50f32.to_radians(), 40.0);
+    cam.jump_to(DVec3::new(ts * 1.5, ts * 1.5, 0.0), 420.0);
+    cam.snap();
+    let mut step = |f: &mut Friend, r: &mut crate::render::Renderer, w: &mut Worst| {
+        f.a.poll();
+        w.time("the session", || f.c.tick(&mut f.ed, Some(&f.roots)));
+        if f.c.wants_save(&f.ed) {
+            w.time("the save", || { let d = f.ed.doc.as_mut().unwrap(); if d.is_dirty() || d.fresh { crate::doc::save(d).unwrap() } });
+            w.time("what waited for it", || f.c.saved(&mut f.ed, Some(&f.roots), true));
+        }
+        w.time("tools", || f.ed.tick(&mut f.a, 0.0, false));
+        let x = f.ed.extras(&cam, &mut f.a);
+        w.time("scene", || r.sync(&gpu, f.ed.doc.as_ref().unwrap(), &mut f.a, &x, &cam));
+    };
+    let mut none = Worst::default();
+    let quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_secs(6) { step(&mut ana, &mut ra, &mut none); step(&mut bruno, &mut rb, &mut none); }
+    let nudge = |f: &mut Friend, k: crate::doc::TileKey, all: bool, by: f64| {
+        let doc = f.ed.doc.as_mut().unwrap();
+        f.ed.history.begin("nudge");
+        if all { for k in doc.tiles.keys().copied().collect::<Vec<_>>() { f.ed.history.touch_tile(doc, k) } } else { f.ed.history.touch_tile(doc, k) }
+        let t = doc.tiles.get_mut(&k).unwrap();
+        let n = t.tile.objects.len();
+        t.tile.objects[if by > 0.0 { n - 1 } else { n - 2 }].pos[0] += by;
+        t.touch_content();
+        f.ed.history.commit();
+    };
+    for (what, all, both) in [("one house moved", false, false), ("one of an edit that could reach any tile", true, false), ("both in one tile", false, true)] {
+        let (mut wa, mut wb) = (Worst::default(), Worst::default());
+        let mut slow = Duration::ZERO;
+        for i in 0..12 {
+            let k = (1 + i % 2, 1);
+            let was = ana.ed.doc.as_ref().unwrap().tiles[&k].tile.objects.last().unwrap().pos[0];
+            nudge(&mut ana, k, all, 0.5);
+            if both { nudge(&mut bruno, k, false, -0.5) }
+            let t = Instant::now();
+            while (bruno.ed.doc.as_ref().unwrap().tiles[&k].tile.objects.last().unwrap().pos[0] - was - 0.5).abs() > 0.01 {
+                step(&mut ana, &mut ra, &mut wa);
+                step(&mut bruno, &mut rb, &mut wb);
+                assert!(t.elapsed() < Duration::from_secs(30), "never came");
+            }
+            slow = slow.max(t.elapsed());
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_millis(200) { step(&mut ana, &mut ra, &mut wa); step(&mut bruno, &mut rb, &mut wb); }
+        }
+        println!("LOOK == {what}: there after at most {slow:.0?}");
+        wa.say("who does it");
+        wb.say("the other");
+    }
+    bruno.c.leave(&mut bruno.ed);
+    let (mut wa, mut wb) = (Worst::default(), Worst::default());
+    let t = Instant::now();
+    while bruno.c.live().is_some() { step(&mut ana, &mut ra, &mut wa); step(&mut bruno, &mut rb, &mut wb); assert!(t.elapsed() < Duration::from_secs(120)) }
+    println!("LOOK == a version kept by both: {:.1?}", t.elapsed());
+    wa.say("host");
+    wb.say("guest");
     drop((ana, bruno));
     let _ = std::fs::remove_dir_all(d);
 }

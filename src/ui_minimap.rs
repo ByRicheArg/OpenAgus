@@ -38,6 +38,8 @@ pub struct Minimap {
     /// Satellite or own pictures laid on tiles: a tile's corner, a small copy, its opacity
     /// (`ui_geo::GeoUi::minimap_tiles`).
     pub imagery: Vec<(DVec2, egui::TextureId, f32)>,
+    /// The others of a session, where they work.
+    pub people: Vec<(DVec2, openmapper_collab::Peer)>,
     lines: Vec<(Line, Vec<DVec2>)>,
     /// The lines drawn into a small picture, once (the whole map is tens of thousands of
     /// splines: as shapes they were tessellated again in every frame) and the key it was made
@@ -328,6 +330,9 @@ impl Minimap {
         let accent = Color32::from_rgb(232, 120, 40);
         painter.add(Shape::convex_polygon(vec![at, at + fwd * reach + side_v, at + fwd * reach - side_v], Color32::from_rgba_unmultiplied(232, 120, 40, 50), Stroke::new(1.0, accent)));
         painter.circle_filled(at, 3.5, accent);
+        for (p, who) in &self.people {
+            crate::collab::presence::badge(&painter, to_screen(*p).clamp(rect.min, rect.max), 8.0, who);
+        }
         painter.rect_stroke(rect.expand(4.0), CornerRadius::same(3), Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
         let resp = resp.on_hover_text(tr("Overview: click or drag to move there · double-click: larger / smaller · M: hide", "Обзор: клик или перетаскивание: переместиться · двойной клик: крупнее / мельче · M: скрыть"));
         if resp.double_clicked() {

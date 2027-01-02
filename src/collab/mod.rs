@@ -8,12 +8,14 @@
 //! and the host is the one who saves the map.
 
 pub mod apart;
+pub mod again;
 pub mod codec;
 pub(crate) mod merge;
 pub mod presence;
 pub mod share;
 pub(crate) mod recovery;
 pub mod sync;
+pub mod tracks;
 #[cfg(test)]
 mod apart_tests;
 #[cfg(test)]
@@ -49,6 +51,9 @@ const CHAT: usize = 200;
 /// the bytes of their parts.
 const MAX_HELD: usize = 4096;
 const MAX_HELD_BYTES: u64 = 512 << 20;
+/// How long the files of a junction are waited for before it is made again: who has them gives them
+/// when they join.
+const LOST: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 2 } else { 20 });
 
 pub struct Collab {
     pub open: bool,
@@ -84,12 +89,23 @@ pub struct Collab {
     keeping: apart::Keeping,
     writing: Option<apart::Writing>,
     shared: std::cell::RefCell<(PathBuf, bool, Instant)>,
+    /// Nobody is at the mouse or the keys now (the app says it): time for what takes a moment.
+    pub quiet: bool,
+    /// What the view looks at, and from how far (the app says it).
+    pub view: Option<[f64; 4]>,
+    /// Files of the map were written and read in again: the app's watch of the folder is told.
+    wrote: bool,
+    /// The connection broke: coming back by itself.
+    pub again: Option<again::Again>,
+    /// The person whose view is followed here, and one to go and look at.
+    pub follow: Option<u32>,
+    pub look_at: Option<u32>,
 }
 
 impl Default for Collab {
     fn default() -> Collab {
         let name = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-        Collab { open: false, name: name.chars().take(32).collect(), address: String::new(), password: String::new(), port: DEFAULT_PORT, lan: true, mods: true, internet: false, no_password: false, asking_no_password: false, error: None, say: String::new(), phase: Phase::Off, joined: None, joined_groups: None, step: Arc::new(Mutex::new(apart::Step::Start)), jobs: Default::default(), told: Vec::new(), keeping: Default::default(), writing: None, shared: std::cell::RefCell::new((PathBuf::new(), false, Instant::now())) }
+        Collab { open: false, name: name.chars().take(32).collect(), address: String::new(), password: String::new(), port: DEFAULT_PORT, lan: true, mods: true, internet: false, no_password: false, asking_no_password: false, error: None, say: String::new(), phase: Phase::Off, joined: None, joined_groups: None, step: Arc::new(Mutex::new(apart::Step::Start)), jobs: Default::default(), told: Vec::new(), keeping: Default::default(), writing: None, shared: std::cell::RefCell::new((PathBuf::new(), false, Instant::now())), quiet: true, view: None, wrote: false, again: None, follow: None, look_at: None }
     }
 }
 
@@ -111,6 +127,11 @@ pub struct Live {
     /// Where each of the others works, and when it was heard.
     pub seen: HashMap<u32, (Presence, Instant)>,
     pub chat: Vec<(u32, String)>,
+    /// What each said last, and when.
+    pub said: HashMap<u32, (String, Instant)>,
+    tracks: tracks::Tracks,
+    /// Since when junctions of the map have been without their files.
+    lost: Option<Instant>,
     /// What of this editor's presence was sent last.
     presence: presence::Sender,
     /// What came from the host while an edit was held open, to put in once it is closed,
@@ -179,6 +200,11 @@ impl Collab {
         matches!(self.phase, Phase::Joining(..) | Phase::Reading(_))
     }
 
+    /// Something of a session goes on, or is to.
+    pub fn busy(&self) -> bool {
+        !matches!(self.phase, Phase::Off) || self.again.is_some() || !self.jobs.is_empty()
+    }
+
     /// The bytes of the map that came so far while joining.
     pub fn got(&self) -> u64 {
         match &self.phase {
@@ -239,8 +265,8 @@ impl Collab {
         // (a map in a folder of its own: who joins gets a copy, and can go on with it alone)
         let share = roots.and_then(|_| crate::vcs::Repo::of(&doc.dir).share_or_new().map_err(|e| log::warn!("multiplayer: no copies can be kept: {e:#}")).ok()).map(|s| s.id).unwrap_or_default();
         let (linked, (ask, asked)) = (!share.is_empty(), mpsc::channel());
-        let versions = linked.then(|| Arc::new(apart::Desk(Mutex::new(ask))) as Arc<dyn openmapper_collab::VersionStore>);
-        let map = MapInfo { folder, name: doc.global.friendly_name.clone(), geo: geo_text(&doc.dir), share };
+        let versions = linked.then(|| Arc::new(apart::Desk(Mutex::new(ask), doc.dir.clone())) as Arc<dyn openmapper_collab::VersionStore>);
+        let map = MapInfo { folder, name: doc.global.friendly_name.clone(), geo: geo_text(&doc.dir), share, mods: self.mods };
         let cfg = HostConfig { bind: (ip, self.port).into(), password: self.password.clone(), open, map, next_id: doc.global.next_id_code.max(doc.highest_id() + 1), max_peers: MAX_PEERS, files: roots.map(share::store), mods: self.mods, versions, ..Default::default() };
         let host = match Host::start(cfg, sync::all_states(doc)) {
             Ok(h) => h,
@@ -280,7 +306,7 @@ impl Collab {
         let sync = Sync::new(&w.states, w.ids, true, doc);
         let addrs = if self.lan { omsi_net::addrs::joinable_addresses().iter().map(|a| (format!("{}:{port}", a.ip), a.label())).collect() } else { Vec::new() };
         let hosting = Hosting { _host: host, _gateway: gw, addrs, tunnel };
-        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: Some(hosting), share: roots.map(|r| share::Share::start(r.clone(), true, self.mods)), dir: doc.dir.clone(), linked, asked: Some(asked) }));
+        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), said: HashMap::new(), tracks: Default::default(), lost: None, presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: Some(hosting), share: roots.map(|r| share::Share::start(r.clone(), true, self.mods)), dir: doc.dir.clone(), linked, asked: Some(asked) }));
         self.keeping = Default::default();
         ed.toast(tr("Hosting this map: others can join it now", "Карта открыта для совместной правки"));
     }
@@ -311,6 +337,7 @@ impl Collab {
     }
 
     pub fn cancel_join(&mut self) {
+        self.again = None;
         if self.joining() {
             self.phase = Phase::Off;
         }
@@ -342,6 +369,7 @@ impl Collab {
         self.keeping = Default::default();
         ed.history.keep_before = false;
         Document::no_own_ids();
+        (self.follow, self.look_at) = (None, None);
         self.phase = Phase::Off;
         self.joined = None;
         self.joined_groups = None;
@@ -360,6 +388,12 @@ impl Collab {
                 l.dir = doc.dir.clone();
             }
         }
+    }
+
+    /// All the files the map names asked about and compared anew.
+    pub fn files_again(&mut self, roots: &Roots) {
+        let mods = self.mods;
+        if let Phase::Live(l) = &mut self.phase { l.share = Some(share::Share::start(roots.clone(), l.hosting.is_some(), mods)) }
     }
 
     /// Files that came from the others, for the app to read.
@@ -398,16 +432,20 @@ impl Collab {
         }
         if let Phase::Joining(rx, _) = &self.phase {
             match rx.try_recv() {
-                Ok(Ok(j)) => self.joined_now(j.client, j.welcome, j.copy, roots),
+                Ok(Ok(j)) => {
+                    if self.again.take().is_some() { ed.toast(tr("Back in the session", "Back in the session")) }
+                    self.joined_now(j.client, j.welcome, j.copy, roots)
+                }
                 Ok(Err(e)) => {
-                    self.error = Some(e);
                     self.phase = Phase::Off;
+                    if !self.once_more(&e) { self.error = Some(e) }
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
                 Err(mpsc::TryRecvError::Disconnected) => self.phase = Phase::Off,
             }
             return;
         }
+        if matches!(self.phase, Phase::Off) { self.come_back(ed, roots) }
         let Phase::Live(l) = &mut self.phase else { return };
         // (the map is opened by the app after joining: until then there is nothing to keep)
         if self.joined_groups.is_some() {
@@ -442,6 +480,7 @@ impl Collab {
                     l.seen.insert(peer, (presence, Instant::now()));
                 }
                 Event::Msg(Msg::Said { peer, text }) => {
+                    l.said.insert(peer, (text.clone(), Instant::now()));
                     l.chat.push((peer, text));
                     if l.chat.len() > CHAT {
                         l.chat.remove(0);
@@ -452,6 +491,7 @@ impl Collab {
                         s.received(m);
                     }
                 }
+                Event::Msg(Msg::Track { key, by, data }) => l.tracks.received(key, by, data),
                 Event::Msg(Msg::Versions { n, of, data }) => versions.push((n, of, data)),
                 Event::Msg(m) => {
                     l.held_bytes += msg_bytes(&m);
@@ -465,6 +505,7 @@ impl Collab {
         }
         let mut notes = Vec::new();
         let mut put = false;
+        let tiles = doc.tiles.len();
         // A drag, a brush stroke or a road being drawn is one history step, open until it
         // ends: the others' edits wait for it (put in its middle they would end the step while
         // the tool still holds its starting state), and so does sending this editor's.
@@ -484,22 +525,40 @@ impl Collab {
             }
         }
         if put {
-            doc.global_rev = next_rev();
+            if doc.tiles.len() != tiles { doc.global_rev = next_rev() }
             keep_selection(ed);
         }
         let Some(doc) = ed.doc.as_mut() else { return };
         if !open && gone.is_none() && !notes.iter().any(|n| matches!(n, Note::RecoveryFailed(_))) {
-            if let Some(m) = l.sync.next_edit(doc) {
-                l.client.send(m);
+            l.sync.strays(doc);
+            if let Some(g) = l.sync.next_edit(doc) {
+                l.client.send_made(move || g.msg());
             }
         }
         if let Some(m) = l.sync.keep_ids(doc) {
             l.client.send(m);
         }
         if let Some(s) = &mut l.share {
-            s.tick(doc, &ed.road_styles, &l.client);
+            s.tick(doc, &ed.road_styles, &l.client, self.view.map(|v| glam::DVec2::new(v[0], v[1])));
         }
-        if let Some(p) = l.presence.next(Instant::now(), presence::mine(ed)) {
+        // (junctions whose files nobody in the session has: made again for their roads, by the host
+        // alone, once all that is to come is here)
+        if let (Some(s), true, false) = (&l.share, l.hosting.is_some(), open) {
+            let lost = l.sync.settled() && s.status.missing.iter().any(|f| crate::editor::is_own_junction(f)) && s.status.left + s.status.asking == 0;
+            match l.lost {
+                None if lost => l.lost = Some(Instant::now()),
+                Some(at) if lost && at.elapsed() > LOST => {
+                    l.lost = Some(Instant::now());
+                    if let Some(roots) = roots {
+                        let n = ed.remake_lost(|f| crate::export::in_content(roots, f).is_some());
+                        if n > 0 { ed.toast(tr("{n} junctions had lost their files: made again for their streets", "{n} junctions had lost their files: made again for their streets").replace("{n}", &n.to_string())) }
+                    }
+                }
+                Some(_) if !lost => l.lost = None,
+                _ => {}
+            }
+        }
+        if let Some(p) = l.presence.next(Instant::now(), Presence { view: self.view, ..presence::mine(ed) }) {
             l.client.send_presence(p);
         }
         // (somebody silent this long has stopped sending: not drawn)
@@ -531,8 +590,13 @@ impl Collab {
         if let Some(why) = gone {
             log::info!("multiplayer: connection closed: {why}");
             let host = l.hosting.is_some();
+            // (who has a copy of the map goes on with it, and comes back by itself)
+            let back = !host && l.linked && !overflow && self.keeping.leaving.is_none();
             self.end(ed);
-            if !host && !overflow {
+            if back {
+                self.again = Some(Default::default());
+                ed.error(tr("The connection to the host was lost: coming back by itself. You can go on meanwhile, what you do is put together then.", "The connection to the host was lost: coming back by itself. You can go on meanwhile, what you do is put together then."));
+            } else if !host && !overflow {
                 ed.error(tr("The connection to the host was lost. The map stays open; it can be saved as a copy.", "Связь с хостом потеряна. Карта остаётся открытой, её можно сохранить как копию."));
             }
         }
@@ -561,7 +625,7 @@ impl Collab {
         let dir = doc.dir.clone();
         self.joined = Some(doc);
         self.joined_groups = Some(groups);
-        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: None, share: Some(share::Share::start(roots.clone(), false, self.mods)), dir, linked, asked: None }));
+        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), said: HashMap::new(), tracks: Default::default(), lost: None, presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: None, share: Some(share::Share::start(roots.clone(), false, self.mods)), dir, linked, asked: None }));
     }
 }
 
@@ -577,7 +641,7 @@ pub(crate) fn geo_text(dir: &std::path::Path) -> String {
     serde_json::to_string(&crate::geo::GeoFile { tiles: Default::default(), pictures: Default::default(), wanted, ..g }).unwrap_or_default()
 }
 
-fn geo_put(text: &str, dir: &std::path::Path) {
+pub(crate) fn geo_put(text: &str, dir: &std::path::Path) {
     let Ok(g) = serde_json::from_str::<crate::geo::GeoFile>(text) else { return };
     if let Err(e) = (crate::geo::GeoFile { tiles: Default::default(), pictures: Default::default(), export_imagery: false, ..g }).save(dir) {
         log::warn!("multiplayer: where the map lies could not be kept: {e}");

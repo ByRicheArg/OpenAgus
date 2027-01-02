@@ -49,6 +49,61 @@ fn answer(f: &mut Friend, side: Option<Side>) -> usize {
     n
 }
 
+/// The line breaks: who joined goes on alone, comes back by itself, and what each did meanwhile
+/// is on both.
+#[test]
+fn a_line_that_breaks_comes_back_by_itself() {
+    let _map = crate::doc::one_map();
+    let (mut ana, mut bruno) = two("again");
+    let k = (1, 0);
+    let count = |f: &Friend, x: f64| f.ed.doc.as_ref().unwrap().tiles.values().flat_map(|t| &t.tile.objects).filter(|o| (o.pos[0] - x).abs() < 1e-6).count();
+    meet(&mut ana, &mut bruno, None);
+    let was = bruno.ed.doc.as_ref().unwrap().tiles[&k].clone();
+    edit(&mut ana, |d| { add(d, 11.0); });
+    quiet(&mut ana, &mut bruno);
+    // (of a tile where a thing was put the ground and the paint are not shown anew)
+    let now = &bruno.ed.doc.as_ref().unwrap().tiles[&k];
+    assert!((now.terrain_rev, now.mask_rev) == (was.terrain_rev, was.mask_rev) && now.content_rev != was.content_rev);
+    // what something changes without a step to undo is the other's too
+    let t = bruno.ed.doc.as_mut().unwrap().tiles.get_mut(&k).unwrap();
+    let mut o = t.tile.objects.last().unwrap().clone();
+    (o.id, o.pos[0]) = (o.id + 7_000_000, 22.0);
+    t.tile.objects.push(o);
+    t.touch_content();
+    let t = Instant::now();
+    while !at(&ana, 22.0) {
+        assert!(t.elapsed() < Duration::from_secs(5));
+        quiet(&mut ana, &mut bruno);
+    }
+    let port = ana.c.live().unwrap().hosting.as_ref().unwrap()._host.addr().port();
+    ana.c.leave(&mut ana.ed);
+    let t = Instant::now();
+    while bruno.c.again.is_none() {
+        bruno.frame();
+        assert!(t.elapsed() < Duration::from_secs(5));
+    }
+    for _ in 0..40 { ana.frame(); bruno.frame(); std::thread::sleep(Duration::from_millis(5)) }
+    edit(&mut ana, |d| { add(d, 33.0); });
+    edit(&mut bruno, |d| { add(d, 44.0); });
+    for _ in 0..100 { ana.frame(); bruno.frame(); std::thread::sleep(Duration::from_millis(5)) }
+    assert!(bruno.c.again.is_some() && bruno.c.live().is_none());
+    ana.c.port = port;
+    ana.c.host(&mut ana.ed, Some(&ana.roots));
+    assert!(ana.c.error.is_none(), "{:?}", ana.c.error);
+    let t = Instant::now();
+    while bruno.c.live().is_none() {
+        ana.frame();
+        bruno.frame();
+        std::thread::sleep(Duration::from_millis(3));
+        assert!(bruno.c.error.is_none() && t.elapsed() < Duration::from_secs(30), "{:?}", bruno.c.error);
+    }
+    quiet(&mut ana, &mut bruno);
+    assert!(bruno.c.again.is_none());
+    for f in [&ana, &bruno] { for x in [11.0, 22.0, 33.0, 44.0] { assert_eq!(count(f, x), 1, "{x}") } }
+    same(&ana, &bruno);
+    bye(ana, bruno);
+}
+
 fn quiet(ana: &mut Friend, bruno: &mut Friend) {
     let t = Instant::now();
     while t.elapsed() < Duration::from_millis(900) || !ana.c.settled() || !bruno.c.settled() {

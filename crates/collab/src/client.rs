@@ -1,15 +1,17 @@
 //! A peer's connection to a host: the handshake, then a thread reading the host's messages
 //! (picked up with `poll`, never waited for) and one writing ours.
 
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::collections::HashMap;
+use std::io::{self, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::wire::{self, MapInfo, Msg, Peer, Presence, Refusal, State, PROTOCOL};
-use crate::auth;
+use crate::lanes::{bulky, Lanes, Out};
+use crate::wire::{self, Came, MapInfo, Msg, Part, Peer, Presence, Refusal, State, PROTOCOL};
+use crate::{auth, delta};
 
 /// The most a host's message may carry (a whole map when joining).
 const MAX_FROM_HOST: u64 = 4 << 30;
@@ -22,8 +24,6 @@ const QUEUE: usize = 64;
 /// Messages from the host waiting to be picked up: room for a long busy frame of the editor's
 /// (a big import) before the reader stops reading and the host lets this editor go as slow.
 const INBOX: usize = 4096;
-/// How often the writer looks for a new presence when nothing else goes out.
-const PRESENCE_EVERY: Duration = Duration::from_millis(50);
 const CONNECT: Duration = Duration::from_secs(8);
 /// A host not heard from this long is gone (it pings every few seconds).
 const SILENCE: Duration = Duration::from_secs(45);
@@ -66,13 +66,72 @@ pub enum Event {
     Closed(String),
 }
 
+/// The parts worked on, as the host has them too: what is sent of them, either way, is what
+/// changed. Packed: a big edit is on a hundred tiles.
+#[derive(Default)]
+struct Kept {
+    parts: HashMap<Part, (u64, Vec<u8>)>,
+    /// The parts of the edits the host has not answered yet.
+    away: HashMap<u64, Vec<(Part, Option<Vec<u8>>)>>,
+}
+
+impl Kept {
+    fn keep(&mut self, part: Part, version: u64, packed: Option<Vec<u8>>) {
+        match packed {
+            Some(b) => self.parts.insert(part, (version, b)),
+            None => self.parts.remove(&part),
+        };
+    }
+
+    fn at(&self, part: &Part, version: u64) -> Option<Vec<u8>> {
+        self.parts.get(part).filter(|k| k.0 == version).and_then(|k| wire::unpack(&k.1))
+    }
+
+    /// An edit on its way out.
+    fn goes(&mut self, m: &mut Msg) {
+        let Msg::Edit { seq, base, states } = m else { return };
+        let mut away = Vec::with_capacity(states.len());
+        for s in states {
+            away.push((s.part, s.data.as_deref().map(wire::pack)));
+            let Some(v) = base.iter().find(|b| b.0 == s.part).map(|b| b.1) else { continue };
+            if let (Some(now), Some(was)) = (&s.data, self.at(&s.part, v)) {
+                if let Some(d) = delta::make(&was, v, now) { s.data = Some(d) }
+            }
+        }
+        self.away.insert(*seq, away);
+    }
+
+    /// What came from the host, its parts whole again. Err: one cannot be.
+    fn came(&mut self, m: &mut Msg) -> Result<(), String> {
+        match m {
+            Msg::Applied { seq: Some(seq), states, .. } => {
+                for (part, data) in self.away.remove(seq).unwrap_or_default() {
+                    let Some(v) = states.iter().find(|s| s.part == part).map(|s| s.version) else { continue };
+                    self.keep(part, v, data);
+                }
+            }
+            Msg::Applied { seq: None, states, .. } => {
+                for s in states {
+                    if let Some(from) = s.data.as_deref().and_then(delta::of) {
+                        let whole = self.at(&s.part, from).and_then(|was| delta::put(&was, s.data.as_deref().unwrap_or_default(), MAX_UPDATE as usize));
+                        s.data = Some(whole.ok_or_else(|| format!("{:?} does not fit what is here", s.part))?);
+                    }
+                    self.keep(s.part, s.version, s.data.as_deref().map(wire::pack));
+                }
+            }
+            Msg::Rejected { seq, states, .. } => {
+                self.away.remove(seq);
+                for s in states { self.keep(s.part, s.version, s.data.as_deref().map(wire::pack)) }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
 /// A connection to a host; dropping it leaves.
 pub struct Client {
-    out: SyncSender<Msg>,
-    /// The latest presence not sent yet (a newer one replaces it).
-    presence: Arc<Mutex<Option<Presence>>>,
-    /// Messages of files not written out yet.
-    files: Arc<AtomicUsize>,
+    lanes: Arc<Lanes>,
     events: Receiver<Event>,
     stream: TcpStream,
 }
@@ -117,68 +176,78 @@ impl Client {
             Msg::Refused(why) => return Err(JoinError::Refused(why)),
             _ => return Err(JoinError::NotAHost),
         };
-        let (out, queue) = mpsc::sync_channel::<Msg>(QUEUE);
         let (tx, events) = mpsc::sync_channel(INBOX);
-        let presence = Arc::new(Mutex::new(None));
         let w = stream.try_clone().map_err(JoinError::Io)?;
-        let p = presence.clone();
-        let files = Arc::new(AtomicUsize::new(0));
-        let f = files.clone();
-        std::thread::Builder::new().name("collab write".into()).spawn(move || write_loop(w, queue, p, f)).map_err(JoinError::Io)?;
+        let (lanes, kept) = (Arc::new(Lanes::default()), Arc::new(Mutex::new(Kept::default())));
+        let (l, k) = (lanes.clone(), kept.clone());
+        let held = |k: &Mutex<Kept>, f: &mut dyn FnMut(&mut Kept)| f(&mut k.lock().unwrap_or_else(|e| e.into_inner()));
+        std::thread::Builder::new().name("collab write".into()).spawn(move || l.write(w, PING_EVERY, |m| held(&k, &mut |k| k.goes(m)))).map_err(JoinError::Io)?;
+        let l = lanes.clone();
         std::thread::Builder::new()
             .name("collab read".into())
-            .spawn(move || loop {
-                match wire::read(&mut r, MAX_UPDATE) {
-                    Ok(Msg::Ping) => {}
-                    Ok(m) => {
-                        if tx.send(Event::Msg(m)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Event::Closed(e.to_string()));
-                        break;
+            .spawn(move || {
+                let mut slices = wire::Slices::default();
+                let mut next = move || -> Result<Option<Msg>, String> {
+                    let mut m = match wire::read_any(&mut r, MAX_UPDATE, &mut slices).map_err(|e| e.to_string())? {
+                        Came::Msg(Msg::Ping) => return Ok(None),
+                        Came::Msg(Msg::Took(n)) => { l.took(n); return Ok(None) }
+                        Came::Msg(m) => m,
+                        Came::Slice(n, m) => { l.came(n); let Some(m) = m else { return Ok(None) }; m }
+                    };
+                    let mut r = Ok(());
+                    held(&kept, &mut |k| r = k.came(&mut m));
+                    r.map(|_| Some(m))
+                };
+                loop {
+                    match next() {
+                        Ok(None) => {}
+                        Ok(Some(m)) => if tx.send(Event::Msg(m)).is_err() { break },
+                        Err(why) => { let _ = tx.send(Event::Closed(why)); break }
                     }
                 }
             })
             .map_err(JoinError::Io)?;
-        Ok((Client { out, presence, files, events, stream }, welcome))
+        Ok((Client { lanes, events, stream }, welcome))
+    }
+
+    fn put(&self, o: Out, bulk: bool) {
+        let fits = if bulk { self.lanes.send_bulk(o, usize::MAX) } else { self.lanes.send(o, QUEUE) };
+        if !fits { let _ = self.stream.shutdown(Shutdown::Both); }
     }
 
     /// Send a message (queued: never waits). A full queue (the connection stalled) closes
     /// the connection rather than blocking the editor or dropping an edit unseen; the reader
     /// reports it, and the editor keeps its map open to be saved as a copy.
     pub fn send(&self, m: Msg) {
-        if self.out.try_send(m).is_err() {
-            let _ = self.stream.shutdown(Shutdown::Both);
-        }
+        let bulk = bulky(&m);
+        self.put(Out::Msg(Box::new(m)), bulk);
+    }
+
+    /// The same for a message that takes a while to make: the thread that writes makes it.
+    pub fn send_made(&self, make: impl FnOnce() -> Msg + Send + 'static) {
+        self.put(Out::Make(Box::new(make)), false);
     }
 
     /// Send a message if there is room for it now; it is given back if not (files: many, large
     /// and in no hurry; a slow line is not a reason to end the session).
     pub fn offer(&self, m: Msg) -> Result<(), Box<Msg>> {
-        let files = matches!(m, Msg::Files(_));
-        // (what is edited goes behind what waits: never much of it)
-        if files && self.files.load(Ordering::Relaxed) > 0 {
+        // (what is edited goes between what waits)
+        if bulky(&m) && self.lanes.bulk() > 0 {
             return Err(Box::new(m));
         }
-        match self.out.try_send(m) {
-            Ok(()) => {
-                self.files.fetch_add(files as usize, Ordering::Relaxed);
-                Ok(())
-            }
-            Err(mpsc::TrySendError::Full(m)) => Err(Box::new(m)),
-            Err(mpsc::TrySendError::Disconnected(_)) => {
-                let _ = self.stream.shutdown(Shutdown::Both);
-                Ok(())
-            }
-        }
+        self.send(m);
+        Ok(())
     }
 
     /// Send where this editor works: only the latest goes, however often it is called (an
     /// older one not sent yet is replaced, never queued).
     pub fn send_presence(&self, p: Presence) {
-        *self.presence.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+        self.lanes.presence(p);
+    }
+
+    /// The next thing that came, if any.
+    pub fn poll_one(&self) -> Option<Event> {
+        self.events.try_recv().ok()
     }
 
     /// What came since the last call.
@@ -200,36 +269,9 @@ impl Read for Counted {
 
 impl Drop for Client {
     fn drop(&mut self) {
+        self.lanes.close();
         let _ = self.stream.shutdown(Shutdown::Both);
     }
-}
-
-fn write_loop(w: TcpStream, queue: Receiver<Msg>, presence: Arc<Mutex<Option<Presence>>>, files: Arc<AtomicUsize>) {
-    let mut w = BufWriter::new(w);
-    let mut wrote = Instant::now();
-    loop {
-        let mut out = match queue.recv_timeout(PRESENCE_EVERY) {
-            Ok(m) => vec![m],
-            Err(RecvTimeoutError::Timeout) => Vec::new(),
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
-        if let Some(p) = presence.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            out.push(Msg::Presence(p));
-        }
-        if out.is_empty() && wrote.elapsed() >= PING_EVERY {
-            out.push(Msg::Ping);
-        }
-        if out.is_empty() {
-            continue;
-        }
-        if out.iter().try_for_each(|m| w.write_all(&wire::encode(m))).and_then(|_| w.flush()).is_err() {
-            break;
-        }
-        let sent = out.iter().filter(|m| matches!(m, Msg::Files(_))).count();
-        files.fetch_sub(sent.min(files.load(Ordering::Relaxed)), Ordering::Relaxed);
-        wrote = Instant::now();
-    }
-    let _ = w.get_ref().shutdown(Shutdown::Both);
 }
 
 #[cfg(test)]
@@ -242,14 +284,15 @@ mod tests {
         let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (mut remote, _) = listener.accept().unwrap();
         remote.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-        let (out, queue) = mpsc::sync_channel(QUEUE);
         let (_tx, events) = mpsc::sync_channel(QUEUE);
-        let client = Client { out, presence: Default::default(), files: Default::default(), events, stream };
+        let client = Client { lanes: Default::default(), events, stream };
         for _ in 0..QUEUE {
             client.send(Msg::NeedIds);
         }
+        remote.set_nonblocking(true).unwrap();
+        assert!(std::io::Read::read(&mut remote, &mut [0]).is_err());
+        remote.set_nonblocking(false).unwrap();
         client.send(Msg::NeedIds);
-        assert_eq!(queue.try_iter().count(), QUEUE);
         let mut byte = [0];
         assert_eq!(std::io::Read::read(&mut remote, &mut byte).unwrap(), 0);
     }

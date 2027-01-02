@@ -578,14 +578,13 @@ fn body(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, thu
         Tab::Lanes => {
             let mut all = vec![Does::Join];
             all.extend(LANES.into_iter().map(|(w, a)| Does::Lane(w, a)));
-            all.extend([Does::Walk(true), Does::Walk(false)]);
-            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Lane(w, a) => Picture::Lane(*w, *a), Does::Walk(off) => Picture::Walk(*off), _ => Picture::Join })).collect();
+            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Lane(w, a) => Picture::Lane(*w, *a), _ => Picture::Join })).collect();
             if let Some(i) = cards(ui, "lanes", &list) { ed.street.does = all[i] }
         }
         Tab::Humps => {
-            let mut all: Vec<Does> = HUMPS.into_iter().map(Does::Hump).collect();
-            all.extend([Does::Garage, Does::End(false), Does::End(true)]);
-            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Hump(h) => Picture::Hump(*h), Does::End(r) => Picture::End(*r), _ => Picture::Garage })).collect();
+            let mut all: Vec<Does> = vec![Does::Garage, Does::Walk(true), Does::Walk(false)];
+            all.extend(HUMPS.into_iter().map(Does::Hump).chain([Does::End(false), Does::End(true)]));
+            let list: Vec<_> = all.iter().map(|d| (s(street::name(*d)), s(street::hint(*d)), ed.street.does == *d, match d { Does::Hump(h) => Picture::Hump(*h), Does::End(r) => Picture::End(*r), Does::Walk(off) => Picture::Walk(*off), _ => Picture::Garage })).collect();
             if let Some(i) = cards(ui, "humps", &list) { ed.street.does = all[i] }
         }
         Tab::Ways => {

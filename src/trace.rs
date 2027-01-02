@@ -7,7 +7,7 @@ use std::path::Path;
 use glam::DVec2;
 
 /// A bus stop by a track.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stop {
     pub name: String,
     /// Latitude, longitude.
@@ -15,7 +15,7 @@ pub struct Stop {
 }
 
 /// One line of a file: its name and its points (latitude, longitude).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Trace {
     pub name: String,
     pub points: Vec<(f64, f64)>,

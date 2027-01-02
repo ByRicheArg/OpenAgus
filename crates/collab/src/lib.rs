@@ -12,9 +12,11 @@
 
 pub mod auth;
 pub mod client;
+pub mod delta;
 pub mod files;
 pub mod gateway;
 pub mod host;
+pub mod lanes;
 pub mod wire;
 
 pub use client::{Client, Event, JoinError, Welcome};

@@ -275,6 +275,9 @@ impl Editor {
     /// Returns how many went.
     pub fn clean_junction_files(&self) -> usize {
         let (Some(doc), Some(content)) = (self.doc.as_ref(), self.content_dir.as_ref()) else { return 0 };
+        // (of a map others have a copy of: theirs may be on their way here, or be named by what
+        // they did alone. Files of the others that the map did not name yet were deleted so)
+        if self.history.keep_before || crate::vcs::Repo::of(&doc.dir).share().is_some() { return 0 }
         let mut used: std::collections::HashSet<String> = doc
             .tiles
             .values()
@@ -310,6 +313,19 @@ impl Editor {
         self.history.begin(tr("Make the junction again", "Перекрёсток заново"));
         self.pending_rebuild.push(id);
         true
+    }
+
+    /// The junctions of the program's whose file is nowhere here, made again for their roads in one
+    /// undo step. How many.
+    pub fn remake_lost(&mut self, there: impl Fn(&str) -> bool) -> usize {
+        let Some(doc) = self.doc.as_ref() else { return 0 };
+        let mut known = std::collections::HashMap::new();
+        let ids: Vec<i64> = doc.tiles.values().flat_map(|t| &t.tile.objects).filter(|o| is_own_junction(&o.file) && !*known.entry(o.file.to_lowercase()).or_insert_with(|| there(&o.file))).map(|o| o.id).collect();
+        if !ids.is_empty() {
+            self.history.begin(tr("Make the junctions again", "Перестроить перекрёстки"));
+            self.pending_rebuild.extend(ids.iter().copied());
+        }
+        ids.len()
     }
 
     /// Every junction plate of openMapper's made again at the next tick, for the roads it has

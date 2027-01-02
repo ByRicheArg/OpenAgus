@@ -31,7 +31,7 @@ impl Side {
                 Event::Closed(why) => panic!("closed: {why}"),
             }
         }
-        if let Some(m) = self.sync.next_edit(&self.doc) {
+        if let Some(m) = self.sync.next_edit(&self.doc).map(|g| g.msg()) {
             self.client.send(m);
         }
         if let Some(m) = self.sync.keep_ids(&mut self.doc) {
@@ -57,7 +57,7 @@ fn watched() -> History {
 /// Ana hosts a two-tile map, Bruno joins it.
 fn session() -> (Host, Side, Side) {
     let mut doc = flat_map(2);
-    let cfg = HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: String::new(), open: true, work: 10, map: MapInfo { folder: "T".into(), name: "T".into(), geo: String::new(), share: String::new() }, next_id: doc.global.next_id_code, max_peers: 8, ..Default::default() };
+    let cfg = HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: String::new(), open: true, work: 10, map: MapInfo { folder: "T".into(), name: "T".into(), geo: String::new(), share: String::new(), mods: true }, next_id: doc.global.next_id_code, max_peers: 8, ..Default::default() };
     let host = Host::start(cfg, all_states(&doc)).unwrap();
     let (client, w) = Client::connect(&host.addr().to_string(), "Ana", "", false).unwrap();
     let sync = Sync::new(&w.states, w.ids, true, &mut doc);
@@ -239,7 +239,7 @@ fn a_guest_map_lands_in_a_folder_of_its_own() {
     let doc = flat_map(1);
     let mut states = all_states(&doc);
     states.iter_mut().for_each(|s| s.version = 1);
-    let w = openmapper_collab::Welcome { you: openmapper_collab::Peer { id: 2, name: "B".into(), color: [0; 3] }, map: MapInfo { folder: "../Grundorf".into(), name: "G".into(), geo: String::new(), share: String::new() }, ids: (1, 2), peers: vec![], states };
+    let w = openmapper_collab::Welcome { you: openmapper_collab::Peer { id: 2, name: "B".into(), color: [0; 3] }, map: MapInfo { folder: "../Grundorf".into(), name: "G".into(), geo: String::new(), share: String::new(), mods: true }, ids: (1, 2), peers: vec![], states };
     let g = super::guest_doc(&roots, &w).unwrap();
     // (the folder name sent cannot lead out of the maps; the one there already is left alone)
     assert_eq!(g.dir, content.join("maps").join("Grundorf_multiplayer2"));
@@ -529,7 +529,7 @@ fn the_same_road_changed_by_both_is_the_first_ones() {
     // (Ana's is at the host; Bruno sends before he looks at what came)
     let ch = bruno.history.take_changed(&bruno.doc);
     bruno.sync.edited(ch, &mut bruno.doc, &mut bruno.history);
-    bruno.client.send(bruno.sync.next_edit(&bruno.doc).unwrap());
+    bruno.client.send(bruno.sync.next_edit(&bruno.doc).unwrap().msg());
     settle(&mut ana, &mut bruno);
     same(&ana.doc, &bruno.doc);
     assert_eq!(bruno.doc.tiles[&(0, 0)].tile.splines[0].length, 50.0);

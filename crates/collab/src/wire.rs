@@ -7,10 +7,15 @@ use serde::{Deserialize, Serialize};
 
 /// The protocol's version: host and peer must have the same.
 /// (2: the files the editors make go with the map; 3: and the mods' objects somebody lacks;
-/// 4: and the versions of a map each has a copy of)
-pub const PROTOCOL: u32 = 4;
+/// 4: and the versions of a map each has a copy of; 5: what changed of a part rather than all of
+/// it, and files in slices between the edits)
+pub const PROTOCOL: u32 = 5;
 
 const MAGIC: &[u8; 4] = b"OMMP";
+/// A slice of a message that goes between others.
+const SLICED: &[u8; 4] = b"OMMS";
+/// The largest slice read.
+const MAX_SLICE: usize = 1 << 20;
 /// The largest header read (the parts' bytes come after it).
 const MAX_HEADER: usize = 4 << 20;
 
@@ -83,6 +88,9 @@ pub struct MapInfo {
     /// What tells one map apart, however its copies are called (empty: no copies are kept of it).
     #[serde(default)]
     pub share: String,
+    /// Whether the host passes on what somebody lacks of the mods the map uses.
+    #[serde(default)]
+    pub mods: bool,
 }
 
 /// Where somebody is working, passed on to the others (not kept).
@@ -94,6 +102,9 @@ pub struct Presence {
     pub selected: Vec<(i32, i32, i64)>,
     /// The tool in hand, as the editor names it.
     pub tool: String,
+    /// What their view looks at, and from how far (world metres).
+    #[serde(default)]
+    pub view: Option<[f64; 4]>,
 }
 
 /// Why a host turned an edit down.
@@ -180,6 +191,19 @@ pub enum Msg {
     /// The host's word on versions sent to it: put into its map, or why not.
     VersionsTaken(Result<(), String>),
 
+    /// Both ways: a GPS track somebody put up for everybody, by what tells it apart (none: taken
+    /// away). `by`: who, from the host.
+    Track {
+        key: u64,
+        #[serde(default)]
+        by: u32,
+        #[serde(with = "present")]
+        data: Option<Vec<u8>>,
+    },
+
+    /// Both ways: this many bytes more of the slices are there.
+    Took(u32),
+
     /// Both ways, to know the other is still there.
     Ping,
 }
@@ -196,7 +220,7 @@ impl Msg {
     fn blobs(&self) -> Vec<&Vec<u8>> {
         match self {
             Msg::Files(f) => f.iter().filter_map(|f| f.data.as_ref()).collect(),
-            Msg::Versions { data, .. } => data.iter().collect(),
+            Msg::Versions { data, .. } | Msg::Track { data, .. } => data.iter().collect(),
             _ => self.states().into_iter().flatten().filter_map(|s| s.data.as_ref()).collect(),
         }
     }
@@ -204,7 +228,7 @@ impl Msg {
     fn blobs_mut(&mut self) -> Vec<&mut Vec<u8>> {
         match self {
             Msg::Files(f) => f.iter_mut().filter_map(|f| f.data.as_mut()).collect(),
-            Msg::Versions { data, .. } => data.iter_mut().collect(),
+            Msg::Versions { data, .. } | Msg::Track { data, .. } => data.iter_mut().collect(),
             _ => self.states_mut().into_iter().flatten().filter_map(|s| s.data.as_mut()).collect(),
         }
     }
@@ -217,6 +241,18 @@ impl Msg {
     }
 }
 
+/// Bytes packed to be kept.
+pub(crate) fn pack(b: &[u8]) -> Vec<u8> {
+    let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+    z.write_all(b).expect("writing to memory");
+    z.finish().expect("writing to memory")
+}
+
+pub(crate) fn unpack(b: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    flate2::read::DeflateDecoder::new(b).read_to_end(&mut out).ok().map(|_| out)
+}
+
 /// A message as it goes over the stream.
 pub fn encode(m: &Msg) -> Vec<u8> {
     let head = serde_json::to_vec(m).expect("a message is always written");
@@ -225,13 +261,53 @@ pub fn encode(m: &Msg) -> Vec<u8> {
     out.extend_from_slice(&(head.len() as u32).to_le_bytes());
     out.extend_from_slice(&head);
     for d in m.blobs() {
-        let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-        z.write_all(d).expect("writing to memory");
-        let z = z.finish().expect("writing to memory");
+        let z = pack(d);
         out.extend_from_slice(&(z.len() as u32).to_le_bytes());
         out.extend_from_slice(&z);
     }
     out
+}
+
+pub(crate) fn write_slice(w: &mut impl Write, b: &[u8], last: bool) -> io::Result<()> {
+    w.write_all(SLICED)?;
+    w.write_all(&(b.len() as u32).to_le_bytes())?;
+    w.write_all(&[last as u8])?;
+    w.write_all(b)
+}
+
+/// The slices of the message that is coming between the others.
+#[derive(Default)]
+pub struct Slices(Vec<u8>);
+
+/// What one read gives.
+pub enum Came {
+    Msg(Msg),
+    /// A slice of this many bytes, and the message it was the last of.
+    Slice(usize, Option<Msg>),
+}
+
+/// Read a message or a slice of one; `limit` as in [`read`], for the slices too.
+pub fn read_any(r: &mut impl Read, limit: u64, slices: &mut Slices) -> io::Result<Came> {
+    let bad = |what: &str| io::Error::new(io::ErrorKind::InvalidData, what.to_string());
+    let mut magic = [0u8; 4];
+    r.read_exact(&mut magic)?;
+    if &magic != SLICED {
+        return read(&mut magic.as_slice().chain(r), limit).map(Came::Msg);
+    }
+    let n = read_u32(r)? as usize;
+    let mut last = [0u8];
+    r.read_exact(&mut last)?;
+    if n > MAX_SLICE || (slices.0.len() + n) as u64 > limit {
+        return Err(bad("message too large"));
+    }
+    let from = slices.0.len();
+    slices.0.resize(from + n, 0);
+    r.read_exact(&mut slices.0[from..])?;
+    if last[0] == 0 {
+        return Ok(Came::Slice(n, None));
+    }
+    let all = std::mem::take(&mut slices.0);
+    Ok(Came::Slice(n, Some(read(&mut all.as_slice(), limit)?)))
 }
 
 /// Read one message; `limit`: the most bytes its parts may come to (unpacked).

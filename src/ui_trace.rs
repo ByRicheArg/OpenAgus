@@ -47,9 +47,45 @@ pub struct TraceWindow {
     stop_kind: Option<Kind>,
     placed: Option<(String, String)>,
     stops: Vec<Option<(Whose, Vec<Stop>)>>,
+    /// What tells each track apart in a session, made when the list changes.
+    keys: Vec<u64>,
+    /// In a session: the list is everybody's.
+    shared: bool,
 }
 
 impl TraceWindow {
+    /// The tracks here and those of the others of a session made one list. Who put one up since.
+    pub fn share(&mut self, c: &mut crate::collab::Collab, ed: &mut Editor) {
+        use crate::collab::tracks::{key, News};
+        self.shared = c.live().is_some();
+        if !self.shared { self.keys.clear(); return }
+        if self.keys.len() != self.traces.len() { self.keys = self.traces.iter().map(key).collect() }
+        let mine: Vec<(u64, &Trace)> = self.keys.iter().copied().zip(&self.traces).collect();
+        let dir = ed.doc.as_ref().map(|d| d.dir.clone());
+        let news = c.tracks(&mine, || dir.map(|d| crate::collab::geo_text(&d)).unwrap_or_default());
+        if news.is_empty() { return }
+        for n in news {
+            match n {
+                News::Put(t, who) => {
+                    ed.toast(format!("{}: {}", tr("{who} put up a GPS track", "{who} put up a GPS track").replace("{who}", &who), t.name));
+                    self.add(vec![*t]);
+                }
+                News::Gone(k) => if let Some(i) = self.keys.iter().position(|q| *q == k) { self.forget(i) },
+            }
+            self.keys = self.traces.iter().map(key).collect();
+        }
+    }
+
+    fn forget(&mut self, i: usize) {
+        self.unfolded = None;
+        self.traces.remove(i);
+        self.worlds.truncate(self.traces.len());
+        if i < self.keys.len() { self.keys.remove(i); }
+        if i < self.stops.len() { self.stops.remove(i); }
+        if i < self.reports.len() { self.reports.remove(i); }
+        self.shown_key = None;
+    }
+
     pub fn add_file(&mut self, path: &std::path::Path) {
         match crate::trace::load(path) {
             Ok(t) => {
@@ -224,6 +260,9 @@ impl TraceWindow {
                 self.add(t);
             }
             ui.separator();
+            if self.shared {
+                ui.label(RichText::new(tr("Everybody in the session sees these. Each shows or hides them for themselves; one forgotten goes for all.", "Everybody in the session sees these. Each shows or hides them for themselves; one forgotten goes for all.")).small().color(pal().accent));
+            }
             if self.traces.is_empty() {
                 ui.label(RichText::new(tr("None loaded", "Ничего не загружено")).italics().color(pal().text_dim));
             }
@@ -242,6 +281,7 @@ impl TraceWindow {
                     }
                     if ui.small_button(tr("Forget all", "Forget all")).clicked() {
                         self.traces.clear();
+                        self.keys.clear();
                         self.reports.clear();
                         self.stops.clear();
                         self.worlds.clear();
@@ -310,18 +350,7 @@ impl TraceWindow {
             if let Some(i) = unfold {
                 self.unfolded = (self.unfolded != Some(i)).then_some(i);
             }
-            if let Some(i) = remove {
-                self.unfolded = None;
-                self.traces.remove(i);
-                self.worlds.truncate(self.traces.len());
-                if i < self.stops.len() {
-                    self.stops.remove(i);
-                }
-                if i < self.reports.len() {
-                    self.reports.remove(i);
-                }
-                self.shown_key = None;
-            }
+            if let Some(i) = remove { self.forget(i) }
             let mut assets = assets;
             if let (Some((i, stops)), Some(a)) = (put, assets.as_deref_mut()) {
                 let got = ed.place_line_stops(a, &stops, &self.worlds[i].0, self.stop_kind.unwrap_or(Kind::Pole), None);
@@ -461,6 +490,57 @@ mod tests {
         let lib = Library::default();
         let g = Georef::Local { at: DVec2::ZERO, lat: -34.64, lon: -58.62, rot: 0.0 };
         w.window(ctx, ed, &lib, Some(g), None);
+    }
+
+    /// A track one loads is in the other's list, and who forgets it takes it from both.
+    #[test]
+    fn a_track_is_everybodys_in_a_session() {
+        use crate::collab::together::{joined, Friend};
+        let _map = crate::doc::one_map();
+        let (ra, rb) = (crate::doc::tests::scratch("tracks-a"), crate::doc::tests::scratch("tracks-b"));
+        let mut ed = Editor::default();
+        ed.open(crate::doc::tests::sample_map(&ra));
+        let moron = crate::geo::Anchor { tile: [0, 0], lat: -34.65, lon: -58.62, rotation: 0.0, scale: 1.0 };
+        let dir = ed.doc.as_ref().unwrap().dir.clone();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut ana = Friend::new("Ana", ed, ra.clone());
+        let (mut wa, mut wb) = (TraceWindow::default(), TraceWindow::default());
+        wa.add(vec![track(1)]);
+        ana.c.host(&mut ana.ed, Some(&ra));
+        ana.c.leave(&mut ana.ed);
+        let (mut ana, mut bruno) = joined(ana, rb.clone());
+        // (placed on the Earth once they are together)
+        crate::geo::GeoFile { anchor: Some(moron), ..Default::default() }.save(&dir).unwrap();
+        let mut go = |wa: &mut TraceWindow, wb: &mut TraceWindow| for _ in 0..60 {
+            ana.frame();
+            bruno.frame();
+            wa.share(&mut ana.c, &mut ana.ed);
+            wb.share(&mut bruno.c, &mut bruno.ed);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let names = |w: &TraceWindow| { let mut n: Vec<_> = w.traces.iter().map(|t| t.name.clone()).collect(); n.sort(); n };
+        go(&mut wa, &mut wb);
+        assert_eq!(names(&wb), names(&wa));
+        assert!(wb.traces.len() == 1 && wb.traces[0].points.len() == 40 && wb.traces[0].shown);
+        wb.add(vec![track(2), track(3)]);
+        go(&mut wa, &mut wb);
+        assert!(names(&wa) == names(&wb) && wa.traces.len() == 3);
+        // (hidden by one: shown for the other still)
+        wa.traces.iter_mut().for_each(|t| t.shown = false);
+        go(&mut wa, &mut wb);
+        assert!(wb.traces.iter().all(|t| t.shown) && wa.traces.iter().all(|t| !t.shown));
+        let i = wa.traces.iter().position(|t| t.name == track(2).name).unwrap();
+        wa.forget(i);
+        go(&mut wa, &mut wb);
+        assert!(names(&wa) == names(&wb) && wb.traces.len() == 2, "{:?}", names(&wb));
+        drop(go);
+        assert_eq!(serde_json::from_str::<crate::geo::GeoFile>(&bruno.c.take_geo().unwrap()).unwrap().anchor, Some(moron));
+        // the session over, each keeps them
+        bruno.c.cancel_join();
+        ana.c.leave(&mut ana.ed);
+        wa.share(&mut ana.c, &mut ana.ed);
+        assert_eq!(wa.traces.len(), 2);
+        for r in [&ra, &rb] { let _ = std::fs::remove_dir_all(&r.content); }
     }
 
     /// Tracks that come are drawn in the view, those there already do not come twice, and a

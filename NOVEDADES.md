@@ -4,6 +4,41 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.32 - 2027-01-02
+
+### Multijugador: los cruces y los archivos llegan
+- **No se pierden más cruces.** Al guardar, el programa borraba los archivos de cruces que creía sin uso, y en un mapa compartido podían ser los que hizo el otro. Ya no borra nada de un mapa compartido.
+- **Los que ya se perdieron se rehacen solos**, con las calles que tienen, y les llegan a todos.
+- **Primero baja lo que estás mirando**, y cada cruce o casa aparece apenas está completo. Antes había que esperar a que llegaran cientos juntos.
+- Botón **Volver a pedir lo que falta**, y el cartel de lo que falta dice por qué: un archivo que no tiene nadie, la opción de pasar mods apagada, o un mod que hay que instalar.
+
+### La sincronización no se queda trabada
+- Si el anfitrión **minimiza la ventana**, los demás pueden entrar y seguir trabajando igual.
+- Si **se corta la conexión**, vuelve a entrar solo. Mientras tanto podés seguir, y lo que hizo cada uno se junta al volver.
+- Mientras los mapas se están juntando no se puede tocar el mapa: lo que se hacía en ese momento se perdía.
+- Si alguien espera para entrar mientras estás dibujando, te avisa.
+- Al entrar a un mapa no se rehace nada por su cuenta: eso le llegaba al otro como cambios tuyos.
+
+### Menos lag
+- Por la conexión va **solo lo que cambió**, no todo el pedazo de mapa.
+- Los archivos pesados van de a tramos, **sin frenar lo que hace el otro**.
+- El guardado de cada tanto se hace de fondo, y cuando no estás tocando nada.
+- De un pedazo de mapa donde cambió una casa ya no se vuelven a dibujar el terreno ni la pintura.
+
+### Saber quién es quién
+- Cada persona tiene **su color**, el mismo cuando vuelve a entrar, y un puntero grande con su nombre y lo que está haciendo. Lo que tiene seleccionado se ve con su color y su nombre.
+- Si está en otra parte del mapa, **una flecha en el borde** dice para dónde y a cuánto. También aparece en el minimapa.
+- Un clic en su nombre, arriba a la izquierda, te lleva con él. Doble clic **sigue su vista** hasta que muevas la tuya.
+- Lo que escribe en el chat aparece al lado de su puntero.
+
+### Track GPS para todos
+- Cuando uno carga un **track GPS** o el recorrido de una línea, **lo ven todos**, también quien entra después. Cada uno lo muestra u oculta para sí; si uno lo quita, se quita para todos.
+
+### Veredas
+- **Solo cordón, sin vereda** y **Devolver la vereda** están ahora en **Sobre la calle**, junto a las entradas de garaje.
+
+**Todos los que se conecten tienen que tener esta versión.** Las pruebas de dos personas se hicieron en una sola computadora, con una conexión lenta simulada; falta probarlo entre dos casas.
+
 ## 0.9.31 - 2027-01-01
 
 ### Dos personas, un mismo mapa, cada una por su cuenta

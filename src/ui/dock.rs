@@ -501,6 +501,9 @@ fn heads(ui: &mut egui::Ui, st: &mut UiState, ed: &mut Editor, lib: &Library, ta
                 });
             }
         }
+        if matches!(tab, Tab::Favourites | Tab::Streets) && pill(ui, Icon::Road, if narrow { "" } else { tr("Earth street", "Earth street") }, false).on_hover_text(tr("A street of trodden earth with no kerb, to draw with", "A street of trodden earth with no kerb, to draw with")).clicked() {
+            actions.push(Action::EarthStreet);
+        }
         if matches!(tab, Tab::Favourites | Tab::Streets | Tab::Avenues) && pill(ui, Icon::Satellite, if narrow { "" } else { tr("Streets of a zone", "Streets of a zone") }, false).on_hover_text(tr("Mark a rectangle and make its real streets, measured on the satellite picture", "Mark a rectangle and make its real streets, measured on the satellite picture")).clicked() {
             actions.push(Action::ZoneStreets);
         }

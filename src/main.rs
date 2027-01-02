@@ -28,6 +28,7 @@ mod descriptions;
 mod doc;
 mod drive;
 mod driveway;
+mod earth_street;
 mod draw;
 mod export;
 mod gamecheck;

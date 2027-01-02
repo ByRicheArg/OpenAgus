@@ -43,7 +43,7 @@ const ROAD: &str = "Splines\\openMapper\\Calle.sli";
 const PIC: &str = "Splines\\openMapper\\texture\\a.dds";
 
 fn session(folder: Arc<Folder>) -> (Host, Client, Client) {
-    let cfg = HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: "p".into(), work: 10, map: MapInfo { folder: "M".into(), name: "M".into(), geo: String::new() }, files: Some(folder), ..Default::default() };
+    let cfg = HostConfig { bind: "127.0.0.1:0".parse().unwrap(), password: "p".into(), work: 10, map: MapInfo { folder: "M".into(), name: "M".into(), geo: String::new(), share: String::new() }, files: Some(folder), ..Default::default() };
     let h = Host::start(cfg, vec![State { part: Part::Global, version: 0, data: Some(b"g".to_vec()) }]).unwrap();
     let join = |n: &str| Client::connect(&h.addr().to_string(), n, "p", true).unwrap().0;
     let (a, b) = (join("Ana"), join("Bruno"));

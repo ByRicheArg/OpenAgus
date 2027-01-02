@@ -3,6 +3,8 @@
 
 use egui::{Color32, RichText};
 
+use crate::collab::apart::Step;
+use crate::vcs::{bundle::EXTENSION, merge::Side};
 use crate::collab::{Collab, TunnelState, MIN_PASSWORD};
 use crate::editor::Editor;
 use crate::i18n::tr;
@@ -19,10 +21,8 @@ pub fn window(ctx: &egui::Context, c: &mut Collab, ed: &mut Editor, roots: Optio
         if c.live().is_some() {
             live(ui, c, ed);
         } else if c.joining() {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(tr("Joining… (a big map takes a while to come)", "Подключение… (большая карта передаётся не сразу)"));
-            });
+            if clashes(ui, c) { return }
+            steps(ui, c);
             if c.got() > 100_000 {
                 ui.label(RichText::new(tr("The map is coming: {n} MB so far", "The map is coming: {n} MB so far").replace("{n}", &format!("{:.1}", c.got() as f64 / 1e6))).small().color(pal().text_dim));
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
@@ -56,7 +56,8 @@ fn start(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor, roots: Option<&crat
             }
         }
     }
-    ui.label(RichText::new(tr("Edit one map together: one of you hosts it, the others join. Roads, objects, ground and paint are shared as they are made, and so are the streets, junctions, buildings and stops Open Agus makes. The timetable, the traffic and the descriptions stay the host's, and the host saves the map. An object of a mod the other has not installed comes to them once it is placed on the map.", "Edit one map together: one of you hosts it, the others join. Roads, objects, ground and paint are shared as they are made, and so are the streets, junctions, buildings and stops Open Agus makes. The timetable, the traffic and the descriptions stay the host's, and the host saves the map. An object of a mod the other has not installed comes to them once it is placed on the map.")).small().color(pal().text_dim));
+    ui.label(RichText::new(tr("Edit one map together: one of you hosts it, the others join. Roads, objects, ground and paint are shared as they are made, and so are the streets, junctions, buildings and stops Open Agus makes. The timetable, the traffic and the descriptions are changed by the host alone while you are together. An object of a mod the other has not installed comes to them once it is placed on the map.", "Edit one map together: one of you hosts it, the others join. Roads, objects, ground and paint are shared as they are made, and so are the streets, junctions, buildings and stops Open Agus makes. The timetable, the traffic and the descriptions are changed by the host alone while you are together. An object of a mod the other has not installed comes to them once it is placed on the map.")).small().color(pal().text_dim));
+    ui.label(RichText::new(tr("Everybody keeps a copy of the map. Each can go on with theirs alone, and when you meet here again what each did is put together and saved on both computers.", "Everybody keeps a copy of the map. Each can go on with theirs alone, and when you meet here again what each did is put together and saved on both computers.")).small());
     ui.add_space(4.0);
     egui::Grid::new("collab who").num_columns(2).show(ui, |ui| {
         ui.label(tr("Your name", "Ваше имя"));
@@ -121,8 +122,77 @@ fn start(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor, roots: Option<&crat
     }
     let can_join = !c.address.trim().is_empty() && !c.name.trim().is_empty() && !unsaved;
     if ui.add_enabled(can_join, egui::Button::new(icons::labelled(Icon::Login, tr("Join", "Подключиться")))).clicked() {
-        c.join();
+        c.join(roots);
     }
+    ui.separator();
+    ui.heading(tr("Without connecting", "Without connecting"));
+    ui.label(RichText::new(tr("The map with what you did, in a file to send (by WhatsApp, by mail…). Whoever has a copy of it puts it together with theirs; who has none gets the map.", "The map with what you did, in a file to send (by WhatsApp, by mail…). Whoever has a copy of it puts it together with theirs; who has none gets the map.")).small().color(pal().text_dim));
+    ui.horizontal_wrapped(|ui| {
+        let save = ui.add_enabled(ed.doc.is_some() && roots.is_some(), egui::Button::new(icons::labelled(Icon::Save, tr("My map to a file…", "My map to a file…")))).on_disabled_hover_text(tr("Open a map first", "Сначала откройте карту"));
+        if save.clicked() {
+            let name = ed.doc.as_ref().and_then(|d| d.dir.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            if let Some(p) = rfd::FileDialog::new().set_file_name(format!("{name}.{EXTENSION}")).add_filter("Open Agus", &[EXTENSION]).save_file() { c.give_file(p) }
+        }
+        let read = ui.add_enabled(!unsaved && roots.is_some(), egui::Button::new(icons::labelled(Icon::Open, tr("Put a file together with mine…", "Put a file together with mine…")))).on_disabled_hover_text(tr("Save the map first", "Сначала сохраните карту"));
+        if let (true, Some(r)) = (read.clicked(), roots) {
+            if let Some(p) = rfd::FileDialog::new().add_filter("Open Agus", &[EXTENSION]).pick_file() { c.take_file(p, r) }
+        }
+    });
+}
+
+/// How far joining has come.
+fn steps(ui: &mut egui::Ui, c: &Collab) {
+    let (text, part) = match &*c.step.lock().unwrap_or_else(|e| e.into_inner()) {
+        Step::Start => (tr("Joining… the host's map is saved first", "Joining… the host's map is saved first"), None),
+        Step::Coming(a, b) => (tr("The host's map is coming", "The host's map is coming"), Some(*a as f32 / (*b).max(1) as f32)),
+        Step::Together | Step::Ask(..) => (tr("What each did is being put together", "What each did is being put together"), None),
+        Step::Going(a, b) => (tr("What you did is on its way", "What you did is on its way"), Some(*a as f32 / (*b).max(1) as f32)),
+        Step::There => (tr("The other side is putting it into the map", "The other side is putting it into the map"), None),
+        Step::Map => (tr("Joining… (a big map takes a while to come)", "Подключение… (большая карта передаётся не сразу)"), None),
+    };
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.label(text);
+    });
+    if let Some(p) = part { ui.add(egui::ProgressBar::new(p).desired_height(6.0)); }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+}
+
+/// What both changed in two ways, each to choose. Whether there is any.
+fn clashes(ui: &mut egui::Ui, c: &mut Collab) -> bool {
+    let steps = c.step.clone();
+    let mut step = steps.lock().unwrap_or_else(|e| e.into_inner());
+    let Step::Ask(parts, answer) = &*step else { return false };
+    let id = egui::Id::new("collab clashes");
+    let mut choice: crate::collab::apart::Choice = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    ui.label(RichText::new(tr("You both changed the same: which one stays?", "You both changed the same: which one stays?")).strong());
+    ui.label(RichText::new(tr("All the rest of what each did is kept. The versions of before stay in the map's history.", "All the rest of what each did is kept. The versions of before stay in the map's history.")).small().color(pal().text_dim));
+    ui.horizontal(|ui| {
+        for (t, s) in [(tr("All mine", "All mine"), Side::Mine), (tr("All the other's", "All the other's"), Side::Theirs)] {
+            if ui.small_button(t).clicked() { for p in parts { choice.insert(p.key.clone(), s); } }
+        }
+    });
+    egui::ScrollArea::vertical().id_salt("clashes").max_height(320.0).show(ui, |ui| {
+        for p in parts {
+            let now = choice.entry(p.key.clone()).or_insert(Side::Mine);
+            ui.horizontal(|ui| {
+                ui.selectable_value(now, Side::Mine, tr("Keep mine", "Keep mine"));
+                ui.selectable_value(now, Side::Theirs, tr("Keep the other's", "Keep the other's"));
+                let at = p.at.map(|a| format!("  ({:.0}, {:.0})", a.x, a.y)).unwrap_or_default();
+                ui.label(RichText::new(format!("{}{at}", p.label)).small());
+            });
+        }
+    });
+    let mut done = None;
+    ui.horizontal(|ui| {
+        if ui.button(icons::labelled(Icon::Check, tr("Put together", "Put together"))).clicked() { done = Some(Some(choice.clone())) }
+        if ui.button(tr("Cancel", "Отмена")).clicked() { done = Some(None) }
+    });
+    let over = done.is_some();
+    if let Some(d) = done { let _ = answer.send(d); }
+    ui.data_mut(|d| if over { d.remove::<crate::collab::apart::Choice>(id); } else { d.insert_temp(id, choice); });
+    if over { *step = Step::Together }
+    true
 }
 
 fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
@@ -164,7 +234,7 @@ fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
                 }
             }
             None => {
-                ui.label(tr("You joined this map. The host saves it.", "Вы подключены к этой карте. Сохраняет её хост."));
+                ui.label(if l.linked() { tr("You joined this map. It is kept on your computer too: when you leave you can go on with it alone.", "You joined this map. It is kept on your computer too: when you leave you can go on with it alone.") } else { tr("You joined this map. The host saves it.", "Вы подключены к этой карте. Сохраняет её хост.") });
             }
         }
         ui.label(RichText::new(if settled { tr("Everything of yours is with the others", "Все ваши правки у остальных") } else { tr("Sending your edits…", "Отправка ваших правок…") }).small().color(pal().text_dim));
@@ -203,6 +273,13 @@ fn live(ui: &mut egui::Ui, c: &mut Collab, ed: &mut Editor) {
         r.request_focus();
     }
     ui.separator();
+    if c.is_leaving() {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(tr("Saving the map here before leaving…", "Saving the map here before leaving…"));
+        });
+        return;
+    }
     if ui.button(icons::labelled(Icon::Logout, tr("Leave", "Выйти"))).clicked() {
         leave = true;
     }

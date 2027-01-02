@@ -7,12 +7,15 @@
 //! the descriptions stay the host's in this version (a guest's change of them is put back),
 //! and the host is the one who saves the map.
 
+pub mod apart;
 pub mod codec;
 pub(crate) mod merge;
 pub mod presence;
 pub mod share;
 pub(crate) mod recovery;
 pub mod sync;
+#[cfg(test)]
+mod apart_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -72,19 +75,30 @@ pub struct Collab {
     /// Its groups, put in once it is open (opening reads them from its folder): the session
     /// waits until then.
     joined_groups: Option<Vec<crate::mapgroups::MapGroup>>,
+    /// How far joining, or reading a file in, has come.
+    pub step: apart::Steps,
+    /// What waits for the map to be saved.
+    jobs: std::collections::VecDeque<apart::Job>,
+    /// Answers told once all of the map's is with the server.
+    told: Vec<(Instant, std::sync::mpsc::Sender<Result<(), String>>, Result<(), String>)>,
+    keeping: apart::Keeping,
+    writing: Option<apart::Writing>,
+    shared: std::cell::RefCell<(PathBuf, bool, Instant)>,
 }
 
 impl Default for Collab {
     fn default() -> Collab {
         let name = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-        Collab { open: false, name: name.chars().take(32).collect(), address: String::new(), password: String::new(), port: DEFAULT_PORT, lan: true, mods: true, internet: false, no_password: false, asking_no_password: false, error: None, say: String::new(), phase: Phase::Off, joined: None, joined_groups: None }
+        Collab { open: false, name: name.chars().take(32).collect(), address: String::new(), password: String::new(), port: DEFAULT_PORT, lan: true, mods: true, internet: false, no_password: false, asking_no_password: false, error: None, say: String::new(), phase: Phase::Off, joined: None, joined_groups: None, step: Arc::new(Mutex::new(apart::Step::Start)), jobs: Default::default(), told: Vec::new(), keeping: Default::default(), writing: None, shared: std::cell::RefCell::new((PathBuf::new(), false, Instant::now())) }
     }
 }
 
 enum Phase {
     Off,
     /// (and the bytes that came so far)
-    Joining(Receiver<Result<(Client, Welcome), String>>, Arc<AtomicU64>),
+    Joining(Receiver<Result<Box<apart::Joined>, String>>, Arc<AtomicU64>),
+    /// A map read from a file somebody gave.
+    Reading(Receiver<Result<Box<Document>, String>>),
     Live(Box<Live>),
 }
 
@@ -108,6 +122,16 @@ pub struct Live {
     pub share: Option<share::Share>,
     /// The folder of the map the session is about (another map opened ends it).
     dir: PathBuf,
+    /// Everybody here has a copy of the map of their own, kept at the end too.
+    linked: bool,
+    /// What the host's threads ask of this editor.
+    asked: Option<Receiver<apart::Request>>,
+}
+
+impl Live {
+    pub fn linked(&self) -> bool {
+        self.linked
+    }
 }
 
 pub struct Hosting {
@@ -152,7 +176,7 @@ impl Collab {
     }
 
     pub fn joining(&self) -> bool {
-        matches!(self.phase, Phase::Joining(..))
+        matches!(self.phase, Phase::Joining(..) | Phase::Reading(_))
     }
 
     /// The bytes of the map that came so far while joining.
@@ -172,6 +196,21 @@ impl Collab {
     /// In a session somebody else hosts (the host saves the map, not this editor).
     pub fn is_guest(&self) -> bool {
         self.live().map(|l| l.hosting.is_none()).unwrap_or(false)
+    }
+
+    /// A guest whose map is the host's alone: there is nothing here to save it to.
+    pub fn only_looks(&self) -> bool {
+        self.live().is_some_and(|l| l.hosting.is_none() && !l.linked)
+    }
+
+    /// In a session of a map each has a copy of.
+    pub fn is_linked(&self) -> bool {
+        self.live().is_some_and(|l| l.linked)
+    }
+
+    /// Waiting for the last version before leaving.
+    pub fn is_leaving(&self) -> bool {
+        self.keeping.leaving.is_some()
     }
 
     pub fn settled(&self) -> bool {
@@ -197,8 +236,12 @@ impl Collab {
         ed.history.keep_before = true;
         let ip: std::net::IpAddr = if self.lan { std::net::Ipv4Addr::UNSPECIFIED.into() } else { std::net::Ipv4Addr::LOCALHOST.into() };
         let folder = doc.dir.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        let map = MapInfo { folder, name: doc.global.friendly_name.clone(), geo: geo_text(&doc.dir) };
-        let cfg = HostConfig { bind: (ip, self.port).into(), password: self.password.clone(), open, map, next_id: doc.global.next_id_code.max(doc.highest_id() + 1), max_peers: MAX_PEERS, files: roots.map(share::store), mods: self.mods, ..Default::default() };
+        // (a map in a folder of its own: who joins gets a copy, and can go on with it alone)
+        let share = roots.and_then(|_| crate::vcs::Repo::of(&doc.dir).share_or_new().map_err(|e| log::warn!("multiplayer: no copies can be kept: {e:#}")).ok()).map(|s| s.id).unwrap_or_default();
+        let (linked, (ask, asked)) = (!share.is_empty(), mpsc::channel());
+        let versions = linked.then(|| Arc::new(apart::Desk(Mutex::new(ask))) as Arc<dyn openmapper_collab::VersionStore>);
+        let map = MapInfo { folder, name: doc.global.friendly_name.clone(), geo: geo_text(&doc.dir), share };
+        let cfg = HostConfig { bind: (ip, self.port).into(), password: self.password.clone(), open, map, next_id: doc.global.next_id_code.max(doc.highest_id() + 1), max_peers: MAX_PEERS, files: roots.map(share::store), mods: self.mods, versions, ..Default::default() };
         let host = match Host::start(cfg, sync::all_states(doc)) {
             Ok(h) => h,
             Err(e) => {
@@ -237,17 +280,21 @@ impl Collab {
         let sync = Sync::new(&w.states, w.ids, true, doc);
         let addrs = if self.lan { omsi_net::addrs::joinable_addresses().iter().map(|a| (format!("{}:{port}", a.ip), a.label())).collect() } else { Vec::new() };
         let hosting = Hosting { _host: host, _gateway: gw, addrs, tunnel };
-        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: Some(hosting), share: roots.map(|r| share::Share::start(r.clone(), true, self.mods)), dir: doc.dir.clone() }));
+        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: Some(hosting), share: roots.map(|r| share::Share::start(r.clone(), true, self.mods)), dir: doc.dir.clone(), linked, asked: Some(asked) }));
+        self.keeping = Default::default();
         ed.toast(tr("Hosting this map: others can join it now", "Карта открыта для совместной правки"));
     }
 
     /// Join the host at the address typed (a LAN `host:port` or a tunnel's `https://…`).
-    pub fn join(&mut self) {
+    pub fn join(&mut self, roots: Option<&Roots>) {
         self.error = None;
         let (address, name, password) = (self.address.trim().to_string(), self.name.clone(), self.password.clone());
         let (tx, rx) = mpsc::channel();
         let got = Arc::new(AtomicU64::new(0));
         let count = got.clone();
+        let (mods, roots) = (self.mods, roots.cloned());
+        let step: apart::Steps = Arc::new(Mutex::new(apart::Step::Start));
+        self.step = step.clone();
         std::thread::spawn(move || {
             let r = (|| {
                 let target = match gateway::tunnel_url(&address) {
@@ -256,7 +303,7 @@ impl Collab {
                     None if address.contains(':') => address,
                     None => format!("{address}:{DEFAULT_PORT}"),
                 };
-                Client::connect_counted(&target, &name, &password, true, count).map_err(|e| join_error(&e))
+                apart::Who { target, name, password, mods, roots, step, got: count }.join().map(Box::new)
             })();
             let _ = tx.send(r);
         });
@@ -269,14 +316,30 @@ impl Collab {
         }
     }
 
+    /// End the session, with what was done kept first where each has a copy of the map.
+    pub fn leave(&mut self, ed: &mut Editor) {
+        if self.is_linked() && self.is_guest() && self.keeping.leaving.is_none() {
+            self.keeping.leaving = Some(Instant::now());
+            return;
+        }
+        self.end(ed);
+    }
+
     /// End the session (hosting stops with it). The next IDCode handed out is past every one
     /// the map has: the others' blocks may lie above this editor's.
-    pub fn leave(&mut self, ed: &mut Editor) {
+    fn end(&mut self, ed: &mut Editor) {
+        let linked = self.live().filter(|l| l.linked).map(|l| l.you.id as i64);
         if let (Phase::Live(_), Some(doc)) = (&self.phase, ed.doc.as_mut()) {
             let top = doc.tiles.values().flat_map(|t| t.tile.objects.iter().map(|o| o.id).chain(t.tile.splines.iter().map(|s| s.id))).max().unwrap_or(0);
             doc.global.next_id_code = doc.global.next_id_code.max(top + 1);
             doc.global_dirty = true;
+            if let Some(who) = linked {
+                doc.global.next_id_code = top + 1;
+                apart::number_apart(doc, who);
+                self.jobs.push_back(apart::Job::Own);
+            }
         }
+        self.keeping = Default::default();
         ed.history.keep_before = false;
         Document::no_own_ids();
         self.phase = Phase::Off;
@@ -316,9 +379,26 @@ impl Collab {
 
     /// Each frame: what came in, what was changed here, what goes out.
     pub fn tick(&mut self, ed: &mut Editor, roots: Option<&Roots>) {
+        self.apart_tick(ed);
+        if let Phase::Reading(rx) = &self.phase {
+            match rx.try_recv() {
+                Ok(Ok(doc)) => {
+                    self.joined = Some(*doc);
+                    self.phase = Phase::Off;
+                    ed.toast(tr("The map is here, with what each did", "The map is here, with what each did"));
+                }
+                Ok(Err(e)) => {
+                    self.error = Some(e);
+                    self.phase = Phase::Off;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => self.phase = Phase::Off,
+            }
+            return;
+        }
         if let Phase::Joining(rx, _) = &self.phase {
             match rx.try_recv() {
-                Ok(Ok((client, w))) => self.joined_now(client, w, roots),
+                Ok(Ok(j)) => self.joined_now(j.client, j.welcome, j.copy, roots),
                 Ok(Err(e)) => {
                     self.error = Some(e);
                     self.phase = Phase::Off;
@@ -350,6 +430,7 @@ impl Collab {
         // (everything that came is read now, whatever the editor is doing: a reader left
         // waiting would fill the host's queue for this editor, and the host would let it go)
         let mut gone = None;
+        let mut versions = Vec::new();
         for e in l.client.poll() {
             match e {
                 Event::Closed(why) => gone = Some(why),
@@ -371,6 +452,7 @@ impl Collab {
                         s.received(m);
                     }
                 }
+                Event::Msg(Msg::Versions { n, of, data }) => versions.push((n, of, data)),
                 Event::Msg(m) => {
                     l.held_bytes += msg_bytes(&m);
                     l.held.push_back(m);
@@ -449,20 +531,22 @@ impl Collab {
         if let Some(why) = gone {
             log::info!("multiplayer: connection closed: {why}");
             let host = l.hosting.is_some();
-            self.leave(ed);
+            self.end(ed);
             if !host && !overflow {
                 ed.error(tr("The connection to the host was lost. The map stays open; it can be saved as a copy.", "Связь с хостом потеряна. Карта остаётся открытой, её можно сохранить как копию."));
             }
         }
+        for (n, of, data) in versions { self.kept_piece(ed, n, of, data) }
     }
 
-    fn joined_now(&mut self, client: Client, w: Welcome, roots: Option<&Roots>) {
+    fn joined_now(&mut self, client: Client, w: Welcome, copy: Option<Document>, roots: Option<&Roots>) {
         let Some(roots) = roots else {
             self.error = Some(tr("No OMSI 2 installation: the map has nowhere to go", "Нет установки OMSI 2: карте некуда сохраниться").into());
             self.phase = Phase::Off;
             return;
         };
-        let mut doc = match guest_doc(roots, &w) {
+        let linked = copy.is_some();
+        let mut doc = match copy.map(Ok).unwrap_or_else(|| guest_doc(roots, &w)) {
             Ok(d) => d,
             Err(e) => {
                 self.error = Some(e);
@@ -472,18 +556,19 @@ impl Collab {
         };
         let groups = w.states.iter().find(|s| s.part == Part::Groups).and_then(|s| s.data.as_deref()).and_then(|b| serde_json::from_slice(b).ok()).unwrap_or_default();
         let sync = Sync::new(&w.states, w.ids, false, &mut doc);
-        geo_put(&w.map.geo, &doc.dir);
+        if !linked { geo_put(&w.map.geo, &doc.dir) }
+        self.keeping = Default::default();
         let dir = doc.dir.clone();
         self.joined = Some(doc);
         self.joined_groups = Some(groups);
-        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: None, share: Some(share::Share::start(roots.clone(), false, self.mods)), dir }));
+        self.phase = Phase::Live(Box::new(Live { client, sync, you: w.you, peers: w.peers, map: w.map, seen: HashMap::new(), chat: Vec::new(), presence: Default::default(), held: Default::default(), held_bytes: 0, hosting: None, share: Some(share::Share::start(roots.clone(), false, self.mods)), dir, linked, asked: None }));
     }
 }
 
 /// Where the map lies on the Earth, for the others to make streets, buildings and heights of the
 /// same place, and see the same satellite picture under it (the pictures themselves stay here:
 /// theirs are loaded from the same source, for the same tiles).
-fn geo_text(dir: &std::path::Path) -> String {
+pub(crate) fn geo_text(dir: &std::path::Path) -> String {
     let g = crate::geo::GeoFile::load(dir);
     let wanted: Vec<String> = g.tiles.iter().filter(|(_, t)| t.imagery.is_some()).map(|(n, _)| n.clone()).collect();
     if g.anchor.is_none() && wanted.is_empty() {

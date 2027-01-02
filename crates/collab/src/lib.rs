@@ -19,7 +19,7 @@ pub mod wire;
 
 pub use client::{Client, Event, JoinError, Welcome};
 pub use host::{Host, HostConfig};
-pub use files::FileStore;
+pub use files::{FileStore, VersionStore};
 pub use wire::{File, MapInfo, Msg, Part, Peer, Presence, Refusal, State, Why, PROTOCOL};
 
 /// The port a host listens on when none is given.

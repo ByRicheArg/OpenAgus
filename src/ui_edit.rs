@@ -1484,9 +1484,10 @@ fn hump_rows(ui: &mut egui::Ui, ed: &mut Editor, id: i64, now: crate::junction::
 fn entry_rows(ui: &mut egui::Ui, ed: &mut Editor, id: i64, now: crate::junction::kerbs::Entry, mut new: crate::junction::Options) {
     use crate::editor::street_tool::WayIn;
     let mut set = None;
-    for (asphalt, w) in [(false, WayIn::Lowered), (true, WayIn::Mouth)] {
+    use crate::junction::kerbs::Kind;
+    for (kind, w) in [(Kind::Flat, WayIn::Lowered), (Kind::Road, WayIn::Mouth), (Kind::Earth, WayIn::Earth)] {
         let (t, more) = crate::ui_street_tool::way_in(w);
-        if ui.radio(now.asphalt == asphalt, t).on_hover_text(more).clicked() && now.asphalt != asphalt { set = Some(crate::junction::kerbs::Entry { asphalt, ..now }) }
+        if ui.radio(now.kind == kind, t).on_hover_text(more).clicked() && now.kind != kind { set = Some(crate::junction::kerbs::Entry { kind, ..now }) }
     }
     let tid = egui::Id::new(("entry", id));
     let mut m: (f64, f64) = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(tid, || (now.wide, now.into)));

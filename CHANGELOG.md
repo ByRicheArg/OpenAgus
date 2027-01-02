@@ -4,6 +4,18 @@ Releases are tagged `v<version>`; the downloads are on the
 [Releases](https://github.com/turbo-devv/openMapper/releases) page, each with the notes of its
 version from this file.
 
+## 0.9.31 - 2027-01-01
+
+### One map, a copy for each
+- In multiplayer everybody keeps a copy of the map. Each can go on alone; when they meet again what each did is put together and saved on both computers, with the files the other lacks. What both changed in two ways is asked about.
+- The same by a file to send, without connecting.
+
+### Streets up and down with a key
+- Page Up and Page Down on a selected street take it up or down between its junctions, the ground with it.
+
+### Earth streets
+- A street of earth ready to draw with, and entrances of earth on any street.
+
 ## 0.9.30 - 2027-01-01
 
 ### Bus yards

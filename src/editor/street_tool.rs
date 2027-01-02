@@ -27,6 +27,8 @@ pub enum WayIn {
     Lowered,
     /// The street's asphalt going in between rounded kerbs, as a junction.
     Mouth,
+    /// Trodden earth, on any street.
+    Earth,
 }
 
 pub struct Tool {
@@ -68,7 +70,7 @@ impl Editor {
             Does::Garage if self.street.way_in == WayIn::Over => { self.driveway_at(assets, &roots, c, self.street.wide); }
             Does::Garage => match self.street_by(c) {
                 Some((k, id, at)) => {
-                    let e = crate::junction::kerbs::Entry { out: 0.0, right: true, wide: self.street.wide, asphalt: self.street.way_in == WayIn::Mouth, into: self.street.into };
+                    let e = crate::junction::kerbs::Entry { out: 0.0, right: true, wide: self.street.wide, kind: match self.street.way_in { WayIn::Mouth => crate::junction::kerbs::Kind::Road, WayIn::Earth => crate::junction::kerbs::Kind::Earth, _ => crate::junction::kerbs::Kind::Flat }, into: self.street.into };
                     self.insert_entrance(assets, k, id, at, c, e);
                 }
                 None => self.error(tr("No kerb with a footway here", "Здесь нет бордюра с тротуаром")),

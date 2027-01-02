@@ -635,7 +635,7 @@ impl Editor {
     }
 
     /// Whether one of the junctions' connectors lies at `p`.
-    fn known_joint(&self, p: DVec2) -> bool {
+    pub(super) fn known_joint(&self, p: DVec2) -> bool {
         let Some(doc) = self.doc.as_ref() else { return false };
         doc.tiles.iter().any(|(k, t)| t.tile.objects.iter().any(|o| self.known_helpers.get(&o.file.to_lowercase()).is_some_and(|(abs, h)| selection::helper_points(doc, *k, o.id, *abs, h).iter().any(|q| (q.0.truncate() - p).length() < 1.0)))) || self.own_plates_at(p)
     }

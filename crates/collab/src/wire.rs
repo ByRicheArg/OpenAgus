@@ -6,8 +6,9 @@ use std::io::{self, Read, Write};
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version: host and peer must have the same.
-/// (2: the files the editors make go with the map; 3: and the mods' objects somebody lacks)
-pub const PROTOCOL: u32 = 3;
+/// (2: the files the editors make go with the map; 3: and the mods' objects somebody lacks;
+/// 4: and the versions of a map each has a copy of)
+pub const PROTOCOL: u32 = 4;
 
 const MAGIC: &[u8; 4] = b"OMMP";
 /// The largest header read (the parts' bytes come after it).
@@ -79,6 +80,9 @@ pub struct MapInfo {
     /// Where it lies on the Earth, for the editors to read (empty: nowhere yet).
     #[serde(default)]
     pub geo: String,
+    /// What tells one map apart, however its copies are called (empty: no copies are kept of it).
+    #[serde(default)]
+    pub share: String,
 }
 
 /// Where somebody is working, passed on to the others (not kept).
@@ -162,6 +166,20 @@ pub enum Msg {
     /// Both ways: files, from an editor before the edit that uses them, from the host when asked.
     Files(Vec<File>),
 
+    /// The map's last version, please, and those it was made from that are not among these (the
+    /// host's editor saves it first).
+    WantVersions(Vec<String>),
+    /// Both ways: a piece of versions packed (`n` of `of`, from 0). From a host none at all: it
+    /// could not be.
+    Versions {
+        n: u32,
+        of: u32,
+        #[serde(with = "present")]
+        data: Option<Vec<u8>>,
+    },
+    /// The host's word on versions sent to it: put into its map, or why not.
+    VersionsTaken(Result<(), String>),
+
     /// Both ways, to know the other is still there.
     Ping,
 }
@@ -178,6 +196,7 @@ impl Msg {
     fn blobs(&self) -> Vec<&Vec<u8>> {
         match self {
             Msg::Files(f) => f.iter().filter_map(|f| f.data.as_ref()).collect(),
+            Msg::Versions { data, .. } => data.iter().collect(),
             _ => self.states().into_iter().flatten().filter_map(|s| s.data.as_ref()).collect(),
         }
     }
@@ -185,6 +204,7 @@ impl Msg {
     fn blobs_mut(&mut self) -> Vec<&mut Vec<u8>> {
         match self {
             Msg::Files(f) => f.iter_mut().filter_map(|f| f.data.as_mut()).collect(),
+            Msg::Versions { data, .. } => data.iter_mut().collect(),
             _ => self.states_mut().into_iter().flatten().filter_map(|s| s.data.as_mut()).collect(),
         }
     }

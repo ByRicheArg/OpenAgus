@@ -78,7 +78,7 @@ fn a_whole_line_comes_to_a_friend() {
     let mut bruno = Friend::new("Bruno", crate::editor::Editor::default(), rb.clone());
     bruno.c.address = format!("127.0.0.1:{port}");
     let start = Instant::now();
-    bruno.c.join();
+    bruno.c.join(Some(&bruno.roots));
     let mut lib = crate::library::Library::default();
     let quality = crate::render::quality::Quality::Low;
     let gpu = crate::gpu::Gpu::headless(640, 360, quality.samples()).unwrap();

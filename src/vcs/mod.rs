@@ -5,6 +5,7 @@
 //! list of them (`commits/`), the branches in `refs.json`.
 
 pub mod blame;
+pub mod bundle;
 pub mod diff;
 pub mod merge;
 pub mod patch;
@@ -202,10 +203,11 @@ impl Repo {
         let of_a = self.ancestors(a);
         let mut seen = BTreeSet::new();
         let mut todo = VecDeque::from([b.to_string()]);
-        let mut root = None;
+        let (mut root, mut shared) = (None, Vec::new());
         while let Some(id) = todo.pop_front() {
             if of_a.contains(&id) {
-                return Some(id);
+                shared.push(id);
+                continue;
             }
             if !seen.insert(id.clone()) {
                 continue;
@@ -216,7 +218,9 @@ impl Repo {
                 None => {}
             }
         }
-        root
+        // (of several, one that none of the others was made from: the two went on apart after it)
+        let older: BTreeSet<String> = if shared.len() > 1 { shared.iter().flat_map(|s| self.ancestors(s).into_iter().filter(move |x| x != s)).collect() } else { BTreeSet::new() };
+        shared.into_iter().find(|s| !older.contains(s)).or(root)
     }
 
     /// The map's files as they are on disk now, each kept in the store. Only the files whose
@@ -421,6 +425,11 @@ impl Repo {
     /// Merge `theirs` into the branch the map is on with what `choice` says for each part, write
     /// the result and keep it as a version with both parents.
     pub fn merge_into_head(&self, theirs: &str, choice: &BTreeMap<String, merge::Side>, author: &str) -> anyhow::Result<Commit> {
+        self.merge_told(theirs, choice, author).map(|m| m.0)
+    }
+
+    /// The same, and the IDCodes of theirs that were numbered on.
+    pub fn merge_told(&self, theirs: &str, choice: &BTreeMap<String, merge::Side>, author: &str) -> anyhow::Result<(Commit, BTreeMap<i64, i64>)> {
         let _l = lock();
         self.snapshot_held(crate::i18n::tr("Changes before merging", "Изменения перед слиянием"), author)?;
         let Some(mine) = self.head() else { anyhow::bail!("no version yet") };
@@ -433,7 +442,7 @@ impl Repo {
         self.write_files(&m.files, &case)?;
         let msg = format!("{} «{}» ({})", crate::i18n::tr("Merged", "Слияние"), their.branch, first_line(&their.message));
         let r = self.refs();
-        self.record(m.files, case, vec![mine.id, their.id], &r.head, &msg, author)
+        self.record(m.files, case, vec![mine.id, their.id], &r.head, &msg, author).map(|c| (c, m.renumbered))
     }
 }
 

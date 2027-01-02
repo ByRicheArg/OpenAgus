@@ -76,6 +76,8 @@ pub struct HostConfig {
     pub files_bytes: u64,
     /// Whether what somebody lacks of the mods the map uses is passed on too.
     pub mods: bool,
+    /// Where the versions of the map are kept (none: nobody has a copy of it).
+    pub versions: Option<Arc<dyn crate::VersionStore>>,
 }
 
 impl Default for HostConfig {
@@ -85,7 +87,7 @@ impl Default for HostConfig {
             password: String::new(),
             open: false,
             work: auth::WORK,
-            map: MapInfo { folder: String::new(), name: String::new(), geo: String::new() },
+            map: MapInfo { folder: String::new(), name: String::new(), geo: String::new(), share: String::new() },
             next_id: 1,
             max_peers: 16,
             handshake: Duration::from_secs(10),
@@ -95,6 +97,7 @@ impl Default for HostConfig {
             files: None,
             files_bytes: 2 << 30,
             mods: false,
+            versions: None,
         }
     }
 }
@@ -128,7 +131,10 @@ impl Host {
         let (store, mods, answers) = (cfg.files.clone(), cfg.mods, tx.clone());
         // (it ends with the hub, which holds the other end)
         std::thread::Builder::new().name("collab files desk".into()).spawn(move || desk(asked, answers, store, mods))?;
-        let hub = Hub::new(cfg, states, ask);
+        let (ask_versions, asked_versions) = mpsc::channel();
+        let (store, answers) = (cfg.versions.clone(), tx.clone());
+        std::thread::Builder::new().name("collab versions desk".into()).spawn(move || versions_desk(asked_versions, answers, store))?;
+        let hub = Hub::new(cfg, states, ask, ask_versions);
         let accept = {
             let (stop, open) = (stop.clone(), open.clone());
             std::thread::Builder::new().name("collab accept".into()).spawn(move || accept_loop(listener, tx, gate, open, stop))?
@@ -214,6 +220,34 @@ enum Ask {
     Bundles(Vec<String>),
     Files(Vec<String>),
     Mod(String),
+}
+
+/// What is asked about the map's versions: answered apart from the files, for the host's editor
+/// saves the map first, and puts what comes into it.
+enum AskVersions {
+    Give(Vec<String>),
+    Take(Vec<u8>, String),
+}
+
+fn versions_desk(rx: Receiver<(u64, AskVersions)>, tx: Sender<Event>, store: Option<Arc<dyn crate::VersionStore>>) {
+    for (conn, ask) in rx {
+        let none = || "this host keeps no versions".to_string();
+        let out = match ask {
+            AskVersions::Give(have) => match store.as_ref().ok_or_else(none).and_then(|s| s.give(have)) {
+                Ok(b) => files::in_pieces(&b),
+                Err(e) => {
+                    log::warn!("multiplayer: the versions could not be given: {e}");
+                    vec![Msg::Versions { n: 0, of: 0, data: None }]
+                }
+            },
+            AskVersions::Take(b, from) => vec![Msg::VersionsTaken(store.as_ref().ok_or_else(none).and_then(|s| s.take(b, &from)))],
+        };
+        for m in out {
+            if tx.send(Event::Answer { conn, bytes: Arc::new(wire::encode(&m)) }).is_err() {
+                return;
+            }
+        }
+    }
 }
 
 /// As many of the files asked for as fit in a message.
@@ -371,11 +405,14 @@ struct Member {
     peer: Peer,
     out: SyncSender<Out>,
     stream: TcpStream,
+    /// Versions of the map it is sending.
+    pieces: files::Pieces,
 }
 
 struct Hub {
     cfg: HostConfig,
     ask: Sender<(u64, Ask)>,
+    ask_versions: Sender<(u64, AskVersions)>,
     parts: BTreeMap<Part, (u64, Option<Vec<u8>>)>,
     /// The last version given out (every new state gets the next).
     clock: u64,
@@ -394,7 +431,7 @@ struct Hub {
 }
 
 impl Hub {
-    fn new(cfg: HostConfig, states: Vec<State>, ask: Sender<(u64, Ask)>) -> Hub {
+    fn new(cfg: HostConfig, states: Vec<State>, ask: Sender<(u64, Ask)>, ask_versions: Sender<(u64, AskVersions)>) -> Hub {
         let parts: BTreeMap<Part, (u64, Option<Vec<u8>>)> = states.into_iter().map(|s| (s.part, (1, s.data))).collect();
         let held = parts.values().map(|p| size(&p.1)).sum::<u64>();
         let keys = parts.keys().filter_map(|p| match p {
@@ -411,7 +448,7 @@ impl Hub {
         let m = cfg.margin.max(0);
         let tiles = (x0.saturating_sub(m), x1.saturating_add(m), y0.saturating_sub(m), y1.saturating_add(m));
         let (max_bytes, max_parts) = (held + cfg.room_bytes, parts.len() + cfg.room_parts);
-        Hub { cfg, ask, parts, clock: 1, members: HashMap::new(), next_peer: 1, held, max_bytes, max_parts, files_in: 0, lent: HashMap::new(), tiles }
+        Hub { cfg, ask, ask_versions, parts, clock: 1, members: HashMap::new(), next_peer: 1, held, max_bytes, max_parts, files_in: 0, lent: HashMap::new(), tiles }
     }
 
     fn run(mut self, rx: Receiver<Event>, stop: Arc<AtomicBool>) {
@@ -478,7 +515,7 @@ impl Hub {
         peers.sort_by_key(|p| p.id);
         let welcome = Msg::Welcome { you: peer.clone(), map: self.cfg.map.clone(), ids, peers, states };
         log::info!("multiplayer: {} joined", peer.name);
-        self.members.insert(conn, Member { peer, out, stream });
+        self.members.insert(conn, Member { peer, out, stream, pieces: Default::default() });
         // (a whole map to pack: by the thread that writes it)
         self.put(conn, Out::Msg(Box::new(welcome)));
         self.send_peers();
@@ -508,6 +545,20 @@ impl Hub {
             Msg::WantMod(of) => self.ask(conn, Ask::Mod(of)),
             Msg::WantFiles(paths) => self.ask(conn, Ask::Files(paths)),
             Msg::Files(f) => self.files(conn, f),
+            Msg::WantVersions(have) => {
+                let _ = self.ask_versions.send((conn, AskVersions::Give(have)));
+            }
+            Msg::Versions { n, of, data } => {
+                let Some(m) = self.members.get_mut(&conn) else { return };
+                match m.pieces.add(n, of, data.unwrap_or_default()) {
+                    Ok(Some(all)) => {
+                        let from = m.peer.name.clone();
+                        let _ = self.ask_versions.send((conn, AskVersions::Take(all, from)));
+                    }
+                    Ok(None) => {}
+                    Err(_) => self.drop_member(conn),
+                }
+            }
             Msg::Ping => {}
             // (what only a host sends, or a second hello)
             _ => self.drop_member(conn),

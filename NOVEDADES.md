@@ -4,6 +4,25 @@ Cada versión lleva acá sus notas. Cuando `Cargo.toml` trae una versión nueva,
 programa y publica el release con el texto de su sección y las imágenes de
 `docs/capturas/<versión>/`, en el orden y con los textos de su `pies.txt`.
 
+## 0.9.31 - 2027-01-01
+
+### Dos personas, un mismo mapa, cada una por su cuenta
+- En **Multijugador**, a cada uno le queda **una copia del mapa en su computadora**. Después cada uno puede seguir solo, a la hora que quiera.
+- **Al volver a conectarse se junta lo que hizo cada uno** y queda guardado en las dos computadoras: calles, objetos, terreno, pintura, horarios y líneas, con los archivos que le falten al otro.
+- Si los dos cambiaron lo mismo (el mismo objeto, la misma calle), al que se conecta le pregunta cuál queda. Todo lo demás se junta solo.
+- Antes de juntar se guarda la versión de cada uno en el historial del mapa: siempre se puede volver atrás.
+- Mientras están conectados se guarda solo cada tanto, y también al salir.
+- **Sin conectarse**: «Mi mapa a un archivo…» hace un archivo para mandar por WhatsApp o mail, y «Juntar un archivo con el mío…» lo une con lo tuyo.
+- Los dos tienen que tener esta versión. Los mapas que ya compartieron antes no tienen ese historial en común: conéctense una vez y a partir de ahí funciona.
+
+### Bajar y subir calles con el teclado
+- Seleccioná una calle y usá **Re Pág / Av Pág**: baja o sube de a 25 cm (con Shift, de a 5 cm), entera de cruce a cruce. Los cruces quedan a su altura, la calle se acomoda con pendientes suaves y el terreno la acompaña.
+- Mientras dibujás, **Shift + Re Pág / Av Pág** cambia la altura de a 25 cm.
+
+### Calles de tierra
+- Botón **Calle de tierra** en Calles: una calle de tierra pisada, sin cordón, lista para dibujar, de 6 y de 8 metros.
+- **Entradas de tierra** en Sobre la calle → Entrada de garaje → De tierra: con los bordes desparejos, en una calle de tierra o en una asfaltada.
+
 ## 0.9.30 - 2027-01-01
 
 ### Depósitos de colectivos

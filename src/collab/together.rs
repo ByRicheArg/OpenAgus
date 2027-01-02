@@ -30,6 +30,11 @@ impl Friend {
     pub fn frame(&mut self) {
         self.a.poll();
         self.c.tick(&mut self.ed, Some(&self.roots));
+        if self.c.wants_save(&self.ed) {
+            let d = self.ed.doc.as_mut().unwrap();
+            if d.is_dirty() || d.fresh { crate::doc::save(d).unwrap() }
+            self.c.saved(&mut self.ed, Some(&self.roots), true);
+        }
         if let Some(d) = self.c.take_joined() {
             self.ed.open(d);
             self.ed.content_dir = Some(self.roots.content.clone());
@@ -70,7 +75,7 @@ pub(crate) fn joined(mut host: Friend, roots: Roots) -> (Friend, Friend) {
     let port = host.c.live().unwrap().hosting.as_ref().map(|h| h._host.addr().port()).unwrap();
     let mut guest = Friend::new("Bruno", Editor::default(), roots);
     guest.c.address = format!("127.0.0.1:{port}");
-    guest.c.join();
+    guest.c.join(Some(&guest.roots));
     let until = Instant::now() + Duration::from_secs(20);
     while guest.ed.doc.is_none() {
         host.frame();

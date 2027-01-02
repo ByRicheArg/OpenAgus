@@ -309,3 +309,38 @@ fn what_a_big_maps_first_version_costs() {
     assert!(repo.snapshot("again", "tester").unwrap().is_none());
     eprintln!("{} files: first version {:.1} s, the same again {:.2} s, kept {} files, {:.0} MB", c.files.len(), first.as_secs_f64(), t.elapsed().as_secs_f64(), walk(&repo.root), size(&repo.root) as f64 / 1e6);
 }
+
+/// A street each put something else in place of: one side's goes, not both on top of each other.
+#[test]
+fn a_street_made_again_by_both_is_laid_once() {
+    let _map = crate::doc::one_map();
+    let (roots, repo) = setup("again");
+    let again = |parts: usize, x: f64| move |d: &mut Document| {
+        let k = (1, 0);
+        let old = d.tiles[&k].tile.splines[0].clone();
+        let place = add_object(d, x);
+        assert!(place > 0);
+        d.tiles.get_mut(&k).unwrap().tile.splines.remove(0);
+        for i in 0..parts {
+            let id = d.new_id();
+            let mut s = old.clone();
+            (s.id, s.length) = (id, old.length / parts as f64);
+            let c = omsi_geometry::SplineCurve::from_map(&old, glam::DVec2::ZERO);
+            let p = c.point_at(s.length * i as f64);
+            (s.pos[0], s.pos[1]) = (p.x, p.y);
+            d.tiles.get_mut(&k).unwrap().tile.splines.push(s);
+        }
+    };
+    let t = two_sides(&roots, &repo, again(2, 30.0), again(3, 60.0));
+    let mine = repo.head().unwrap();
+    let base = repo.commit(&repo.merge_base(&mine.id, &t.id).unwrap()).unwrap();
+    let was = load(&roots, &repo).tiles[&(1, 0)].tile.splines.len();
+    for (side, more) in [(Side::Mine, 0), (Side::Theirs, 1)] {
+        let m = merge::merge(&repo, &base.files, &mine.files, &t.files, &BTreeMap::from([("again:tile_1_0.map".to_string(), side)])).unwrap();
+        assert_eq!(m.parts.iter().filter(|p| p.conflict).count(), 1, "{:?}", m.parts);
+        let tile = diff::parse_tile("tile_1_0.map", &repo.get(&m.files["tile_1_0.map"]).unwrap());
+        assert_eq!(tile.splines.len(), was + more);
+        assert_eq!(tile.objects.iter().filter(|o| o.file.contains("new.sco")).count(), 2, "the rest of both stays");
+    }
+    let _ = std::fs::remove_dir_all(&roots.content);
+}

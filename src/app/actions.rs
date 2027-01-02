@@ -770,7 +770,7 @@ impl App {
     }
 
     pub(super) fn save(&mut self) -> bool {
-        if self.collab.is_guest() {
+        if self.collab.only_looks() {
             self.ed.error(tr("In multiplayer the host saves the map. Leave the session to save this as a copy of your own.", "В совместной правке карту сохраняет хост. Выйдите из сессии, чтобы сохранить копию для себя."));
             return false;
         }
@@ -782,7 +782,7 @@ impl App {
 
     /// Ctrl+S: the files are written on another thread, and the view keeps drawing.
     pub(super) fn save_smooth(&mut self) {
-        if self.collab.is_guest() {
+        if self.collab.only_looks() {
             self.ed.error(tr("In multiplayer the host saves the map. Leave the session to save this as a copy of your own.", "В совместной правке карту сохраняет хост. Выйдите из сессии, чтобы сохранить копию для себя."));
             return;
         }
@@ -808,7 +808,7 @@ impl App {
 
     /// A save that has to be finished before the next step (a test drive, closing).
     pub(super) fn save_blocking(&mut self) -> bool {
-        if self.collab.is_guest() {
+        if self.collab.only_looks() {
             self.ed.error(tr("In multiplayer the host saves the map. Leave the session to save this as a copy of your own.", "В совместной правке карту сохраняет хост. Выйдите из сессии, чтобы сохранить копию для себя."));
             return false;
         }
@@ -897,6 +897,15 @@ impl App {
         let Some(doc) = self.ed.doc.as_mut() else { return };
         if crate::doc::save::apply_stamp(doc, &stamp) {
             self.after_saved();
+        }
+    }
+
+    /// The map saved for the others of a shared one, and what waited for that done.
+    pub(super) fn save_for_others(&mut self) {
+        if !self.collab.wants_save(&self.ed) || self.save_flight.is_some() || self.mouse.left { return }
+        let ok = !self.ed.doc.as_ref().is_some_and(|d| d.is_dirty() || d.fresh || d.source.is_some()) || self.save_blocking();
+        if self.collab.saved(&mut self.ed, self.roots.as_ref(), ok) {
+            self.sync.rebase(self.ed.doc.as_ref());
         }
     }
 
@@ -1629,6 +1638,17 @@ impl App {
             }
             a @ (Action::Landmarks { .. } | Action::Texalar) => {
                 self.land(!matches!(a, Action::Landmarks { put: false }), matches!(a, Action::Texalar));
+            }
+            Action::EarthStreet => {
+                let Some(r) = self.roots.clone() else { return };
+                match crate::earth_street::make(&r) {
+                    Ok(v) => {
+                        self.ed.road_type = v.into_iter().next();
+                        self.lib.start_scan(&r);
+                        self.ed.toast(tr("Draw the street: click where it starts and where it ends. A wider one is among the streets too", "Draw the street: click where it starts and where it ends. A wider one is among the streets too"));
+                    }
+                    Err(e) => self.ed.error(format!("{e:#}")),
+                }
             }
             Action::ZoneStreets => {
                 self.erase.close();

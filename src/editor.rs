@@ -2144,6 +2144,7 @@ mod ramp_tool;
 pub(crate) mod zebra_tool;
 mod junctions;
 pub mod bridges;
+mod street_height;
 pub mod level_crossings;
 pub mod stop_tool;
 pub mod busway_tool;
@@ -2213,6 +2214,7 @@ mod streets;
 mod design_build;
 mod design_paths;
 pub use design_build::{DesignLooks, DesignReport, OwnType};
+pub(crate) use design_build::installed_earth;
 mod street_rings;
 pub use streets::*;
 

@@ -35,6 +35,7 @@ impl App {
         // alone, so a press there only picks, as it does in those editors)
         self.ed.press_drags = Preset::of(&self.prefs.keys_set, self.prefs.omsi_controls) == Preset::Mapper;
         self.collab.tick(&mut self.ed, self.roots.as_ref());
+        self.save_for_others();
         if self.prefs.live && self.frames == 2 && !self.live.on() && std::env::var_os("OPENMAPPER_SHOT").is_none() {
             self.live.switch(true);
         }

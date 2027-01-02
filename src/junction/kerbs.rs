@@ -21,6 +21,25 @@ const LEFT: f64 = 0.02;
 /// Where a ramp lies on an arm with no zebra crossing: in from the road's end (m).
 const IN: f64 = 2.0;
 
+/// What an entrance is like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// The kerb and the footway lowered flat, in concrete.
+    Flat,
+    /// A mouth of the street's own surface between rounded kerbs.
+    Road,
+    /// Trodden earth, its edges where the wheels left them.
+    Earth,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Flat, Kind::Road, Kind::Earth];
+
+    fn word(self) -> &'static str {
+        match self { Kind::Flat => "flat", Kind::Road => "road", Kind::Earth => "earth" }
+    }
+}
+
 /// An entrance cut into a street: a piece of it with the kerb and the footway of one side down.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Entry {
@@ -29,26 +48,25 @@ pub struct Entry {
     pub right: bool,
     /// Its width at the far side of the footway (m).
     pub wide: f64,
-    /// A mouth of asphalt with rounded kerbs; else the footway lowered flat.
-    pub asphalt: bool,
+    pub kind: Kind,
     /// How far it goes on past the footway, into the plot (m).
     pub into: f64,
 }
 
 impl Entry {
     pub(super) fn words(&self) -> String {
-        format!(" entry={:.1},{},{:.1},{},{:.1}", self.out, if self.right { "r" } else { "l" }, self.wide, if self.asphalt { "road" } else { "flat" }, self.into)
+        format!(" entry={:.1},{},{:.1},{},{:.1}", self.out, if self.right { "r" } else { "l" }, self.wide, self.kind.word(), self.into)
     }
 
     pub(super) fn read(v: &str) -> Option<Entry> {
         let p: Vec<&str> = v.split(',').collect();
         let [out, side, wide, kind, into] = p[..] else { return None };
-        Some(Entry { out: out.parse().ok()?, right: side == "r", wide: wide.parse().ok()?, asphalt: kind == "road", into: into.parse().ok()? })
+        Some(Entry { out: out.parse().ok()?, right: side == "r", wide: wide.parse().ok()?, kind: Kind::ALL.into_iter().find(|k| k.word() == kind)?, into: into.parse().ok()? })
     }
 
     /// How much of the street it takes (m).
     pub fn gap(&self) -> f64 {
-        (self.wide + if self.asphalt { 2.0 * ROUND + 1.0 } else { 2.6 }).max(crate::crossing_insert::GAP)
+        (self.wide + if self.kind == Kind::Road { 2.0 * ROUND + 1.0 } else { 2.6 }).max(crate::crossing_insert::GAP)
     }
 }
 
@@ -115,6 +133,12 @@ impl Place {
         let top = Some(over(0.4)).filter(high)?;
         let deep = (4..90).map(|i| i as f64 * 0.1).take_while(|x| high(&over(*x))).last()?;
         Some((deep + 0.05, top))
+    }
+
+    /// Whether what lies beside the roadway is as high as it, or there is nothing.
+    fn level<T>(&self, shapes: &[(Vec<Vert>, T)]) -> bool {
+        let p = self.to(0.0, 0.4);
+        shapes.iter().filter(|q| normal(&q.0).z > 0.7).filter_map(|q| height(&q.0, p)).all(|h| (h - self.z).abs() < 0.06)
     }
 }
 
@@ -214,35 +238,81 @@ pub(crate) struct Look<'a, T> {
 /// An entrance at a kerb; `ground`: the land's height. None: no footway there.
 pub(crate) fn entrance<T: Clone>(shapes: Vec<(Vec<Vert>, T)>, road: Road, k: &Place, e: &Entry, look: &Look<T>, ground: &dyn Fn(DVec2) -> f64) -> Result<Vec<(Vec<Vert>, T)>, Vec<(Vec<Vert>, T)>> {
     let half = e.wide / 2.0;
-    let Some((deep, top)) = k.footway(&shapes, 0.0) else { return Err(shapes) };
-    let mut out = if e.asphalt { mouth(shapes, road, k, half, (deep, top), look) } else {
+    let Some((deep, top)) = k.footway(&shapes, 0.0) else {
+        // (a street with no kerb: laid over its side as it is)
+        return if k.level(&shapes) { Ok(spread(shapes, k, e, look, ground)) } else { Err(shapes) };
+    };
+    let mut out = if e.kind == Kind::Road { mouth(shapes, road, k, half, (deep, top), look) } else {
         lower(shapes, k, road, (half, 1.0), (deep + 0.6, deep + 0.6), &|s, x| Some((look.way.clone(), (look.uv)(k.to(s, x)))))
     };
     // on into the plot, over the land as it lies but no steeper than one in eight
-    let n = e.into.ceil().max(0.0) as usize;
+    let rough = e.kind == Kind::Earth;
+    let n = (e.into / if rough { 0.7 } else { 1.0 }).ceil().max(0.0) as usize;
     let mut z = k.road_z(road, k.to(0.0, deep)) + LEFT;
-    let mut rows = vec![(deep - 0.01, z)];
+    let mut rows = vec![Row { x: deep - 0.13, z: z + 0.003, side: [half; 2] }];
     for i in 1..=n {
         let x = deep + e.into * i as f64 / n as f64;
         let want = [-half, 0.0, half].map(|s| ground(k.to(s, x))).into_iter().fold(f64::MIN, f64::max) + 0.05;
-        let step = (x - rows.last().unwrap().0) / 8.0;
+        let step = (x - rows.last().unwrap().x) / 8.0;
         z = want.clamp(z - step, z + step);
-        rows.push((x, z));
+        rows.push(Row { x, z, side: if rough { uneven(half, i) } else { [half; 2] } });
     }
+    way(&mut out, k, &rows, look);
+    Ok(out)
+}
+
+/// A line across a way in: how far in, how high, how wide to either side.
+struct Row {
+    x: f64,
+    z: f64,
+    side: [f64; 2],
+}
+
+/// As wide as the wheels left it, more here and less there.
+fn uneven(half: f64, n: usize) -> [f64; 2] {
+    [0usize, 1].map(|j| { let h = ((n * 2 + j) as u32).wrapping_mul(2_654_435_761) >> 20; half + (h as f64 / 4096.0 - 0.5) * 0.34 })
+}
+
+/// The way over these lines, with its sides down into the land.
+fn way<T: Clone>(out: &mut Vec<(Vec<Vert>, T)>, k: &Place, rows: &[Row], look: &Look<T>) {
     let v = |s: f64, x: f64, z: f64, n: DVec3, uv: DVec2| (k.to(s, x).extend(z), n, uv);
     for w in rows.windows(2) {
-        let ((x0, z0), (x1, z1)) = (w[0], w[1]);
-        let c = [(-half, x0, z0), (half, x0, z0), (half, x1, z1), (-half, x1, z1)];
+        let (a, b) = (&w[0], &w[1]);
+        let c = [(-a.side[0], a.x, a.z), (a.side[1], a.x, a.z), (b.side[1], b.x, b.z), (-b.side[0], b.x, b.z)];
         out.push((c.map(|(s, x, z)| v(s, x, z, DVec3::Z, (look.uv)(k.to(s, x)))).to_vec(), look.way.clone()));
-        for sg in [-1.0, 1.0] {
+        for (j, sg) in [(0, -1.0), (1, 1.0)] {
             let n = (k.along * sg).extend(0.0);
-            let mut q = vec![v(half * sg, x0, z0, n, DVec2::new(x0 / 2.0, 0.3)), v(half * sg, x0, z0 - 0.5, n, DVec2::new(x0 / 2.0, 0.9)), v(half * sg, x1, z1 - 0.5, n, DVec2::new(x1 / 2.0, 0.9)), v(half * sg, x1, z1, n, DVec2::new(x1 / 2.0, 0.3))];
-            if sg < 0.0 { q.reverse() }
+            let (s0, s1) = (a.side[j] * sg, b.side[j] * sg);
+            let mut q = vec![v(s0, a.x, a.z, n, DVec2::new(a.x / 2.0, 0.3)), v(s0, a.x, a.z - 0.5, n, DVec2::new(a.x / 2.0, 0.9)), v(s1, b.x, b.z - 0.5, n, DVec2::new(b.x / 2.0, 0.9)), v(s1, b.x, b.z, n, DVec2::new(b.x / 2.0, 0.3))];
             facing(&mut q, n);
             out.push((q, look.kerb.clone()));
         }
     }
-    Ok(out)
+}
+
+/// An entrance on a street without kerbs: from the roadway's edge over its side, wider where
+/// the wheels turn, and on into the plot.
+fn spread<T: Clone>(shapes: Vec<(Vec<Vert>, T)>, k: &Place, e: &Entry, look: &Look<T>, ground: &dyn Fn(DVec2) -> f64) -> Vec<(Vec<Vert>, T)> {
+    let half = e.wide / 2.0;
+    let near: Vec<&Vec<Vert>> = shapes.iter().map(|q| &q.0).filter(|q| normal(q).z > 0.7).collect();
+    let top = |s: f64, x: f64| { let p = k.to(s, x); near.iter().filter_map(|q| height(q, p)).fold(f64::MIN, f64::max) };
+    let deep = (1..90).map(|i| i as f64 * 0.1).take_while(|x| top(0.0, *x) > f64::MIN).last().unwrap_or(0.0);
+    let (r, rough) = (if e.kind == Kind::Road { ROUND } else { 1.3 }, e.kind == Kind::Earth);
+    let (from, to) = (-0.12, deep + e.into.max(0.3));
+    let n = ((to - from) / 0.5).ceil() as usize;
+    let mut rows: Vec<Row> = Vec::new();
+    for i in 0..=n {
+        let x = from + (to - from) * i as f64 / n as f64;
+        let t = (1.0 - x.max(0.0) / r).max(0.0);
+        let more = r * (1.0 - (1.0 - t * t).max(0.0).sqrt());
+        let side = if rough && i > 0 { uneven(half + more, i) } else { [half + more; 2] };
+        let lies = [-side[0], 0.0, side[1]].map(|s| { let h = top(s, x); if h > f64::MIN { h + 0.012 } else { ground(k.to(s, x)) + 0.05 } }).into_iter().fold(f64::MIN, f64::max);
+        let z = rows.last().map_or(lies, |l| { let step = (x - l.x) / 8.0; lies.clamp(l.z - step, l.z + step) });
+        rows.push(Row { x, z, side });
+    }
+    let mut out = shapes;
+    way(&mut out, k, &rows, look);
+    out
 }
 
 /// Turned round where it faces away from `want`.
@@ -364,7 +434,16 @@ pub(super) fn lay_entrance(mesh: &mut Mesh, arms: &[ArmGeo], e: &Entry, asphalt_
     let wide = arms.iter().map(|g| if roads::right(g.out).dot(way) > 0.0 { g.right_w } else { g.left_w }).fold(f64::MAX, f64::min);
     let place = Place::find(&|p| mesh.roadway_z(p), way * (wide - 0.7), way, 5.0).ok_or_else(|| anyhow::anyhow!("no kerb there"))?;
     let kerb = mesh.material(Some(tex_dir.join(KERB_FILE)));
-    let (mat, slab) = if e.asphalt { (0, None) } else {
+    if e.kind == Kind::Earth {
+        let earth = crate::street_photo::plain(tex_dir, crate::street_photo::Road::Dirt).ok_or_else(|| anyhow::anyhow!("the earth's picture could not be written"))?;
+        let mat = mesh.material(Some(earth));
+        let uv = |p: DVec2| p / crate::street_photo::PLAIN_M;
+        let mut fine = true;
+        reshaped(mesh, |m, s| entrance(s, &|p| m.roadway_z(p), &place, e, &Look { way: mat, uv: &uv, kerb: mat }, ground).unwrap_or_else(|s| { fine = false; s }));
+        anyhow::ensure!(fine, "no footway there");
+        return Ok(());
+    }
+    let (mat, slab) = if e.kind == Kind::Road { (0, None) } else {
         crate::surfaces::keep(tex_dir, SLAB_FILE, slab_picture)?;
         (mesh.material(Some(tex_dir.join(SLAB_FILE))), Some(|p: DVec2| { let (s, x) = place.of(p); DVec2::new(s / 3.0 + 0.5, x / 3.0) }))
     };
@@ -475,19 +554,21 @@ mod tests {
         let k = Place::find(&road, DVec2::new(0.0, 3.3), DVec2::Y, 5.0).unwrap();
         let uv = |p: DVec2| p / 6.0;
         let look = Look { way: 7u8, uv: &uv, kerb: 8 };
-        let e = Entry { out: 90.0, right: false, wide: 4.0, asphalt: false, into: 3.0 };
+        let e = Entry { out: 90.0, right: false, wide: 4.0, kind: Kind::Flat, into: 3.0 };
         let s = entrance(street(), &road, &k, &e, &look, &|_| 0.0).ok().unwrap();
         for y in [4.1, 5.5, 6.9] { assert!((top(&s, 1.9, y) - 0.12).abs() < 1e-6, "{y}: {}", top(&s, 1.9, y)) }
         assert!((top(&s, 3.05, 5.0) - 0.25).abs() < 1e-6);
         assert!((top(&s, 0.0, 9.9) - 0.05).abs() < 0.01, "down to the land: {}", top(&s, 0.0, 9.9));
-        let s = entrance(street(), &road, &k, &Entry { asphalt: true, ..e }, &look, &|_| 0.1).ok().unwrap();
+        let s = entrance(street(), &road, &k, &Entry { kind: Kind::Road, ..e }, &look, &|_| 0.1).ok().unwrap();
         assert!((top(&s, 3.9, 4.05) - 0.1).abs() < 0.02, "wide at the kerb: {}", top(&s, 3.9, 4.05));
         assert!((top(&s, 3.9, 5.5) - 0.25).abs() < 0.01 && (top(&s, 1.9, 6.9) - 0.12).abs() < 0.01, "narrow beyond");
         assert!((top(&s, 2.07, 6.8) - 0.254).abs() < 1e-3, "its kerb");
         // (the old kerb does not stand across it)
         assert!(!s.iter().any(|q| q.1 == 1 && q.0.iter().map(|v| v.0.x).fold(f64::MAX, f64::min) < 3.0 && q.0.iter().map(|v| v.0.x).fold(f64::MIN, f64::max) > -3.0));
         assert!(s.iter().filter(|q| q.1 == 7).all(|q| normal(&q.0).z > 0.9), "faces up");
-        assert!(entrance(vec![street().remove(0)], &road, &k, &e, &look, &|_| 0.0).is_err(), "no footway");
+        // a street with no kerb and no footway: laid on, wider at the roadway, down to the land
+        let s = entrance(vec![street().remove(0)], &road, &k, &Entry { kind: Kind::Earth, ..e }, &look, &|_| 0.0).ok().unwrap();
+        assert!((top(&s, 0.0, 3.95) - 0.112).abs() < 0.02 && top(&s, 2.8, 4.02) > 0.0 && top(&s, 2.8, 5.9) < 0.0 && (top(&s, 0.0, 6.9) - 0.05).abs() < 0.02, "{}", top(&s, 0.0, 6.9));
         assert_eq!(Entry::read(e.words().trim().strip_prefix("entry=").unwrap()), Some(e));
     }
 

@@ -44,6 +44,7 @@ pub fn way_in(w: WayIn) -> (&'static str, &'static str) {
     match w {
         WayIn::Lowered => (tr("Footway lowered flat", "Footway lowered flat"), tr("The kerb and the whole footway come down to the street, with a slope either side", "The kerb and the whole footway come down to the street, with a slope either side")),
         WayIn::Mouth => (tr("Mouth of asphalt, for buses", "Mouth of asphalt, for buses"), tr("The street's asphalt goes in between rounded kerbs, as at a junction: for depots and terminals", "The street's asphalt goes in between rounded kerbs, as at a junction: for depots and terminals")),
+        WayIn::Earth => (tr("Of earth", "Of earth"), tr("Trodden earth with uneven edges, on an earth street or a paved one", "Trodden earth with uneven edges, on an earth street or a paved one")),
         WayIn::Over => (tr("Ramp over the kerb", "Ramp over the kerb"), tr("Laid on top: the street is not cut. For gates close together", "Laid on top: the street is not cut. For gates close together")),
     }
 }
@@ -56,12 +57,12 @@ pub fn rows(ui: &mut egui::Ui, ed: &mut Editor) {
     match d {
         Does::Garage => {
             let was = ed.street.way_in;
-            for w in [WayIn::Lowered, WayIn::Mouth, WayIn::Over] {
+            for w in [WayIn::Lowered, WayIn::Mouth, WayIn::Earth, WayIn::Over] {
                 let (t, more) = way_in(w);
                 ui.radio_value(&mut ed.street.way_in, w, t).on_hover_text(more);
             }
             // (a yard's is as wide as a bus needs to turn in)
-            if was != ed.street.way_in { (ed.street.wide, ed.street.into) = if ed.street.way_in == WayIn::Mouth { (7.0, 3.0) } else { (3.0, 0.0) } }
+            if was != ed.street.way_in { (ed.street.wide, ed.street.into) = match ed.street.way_in { WayIn::Mouth => (7.0, 3.0), WayIn::Earth => (3.5, 4.0), _ => (3.0, 0.0) } }
             ui.horizontal(|ui| {
                 ui.label(tr("Width", "Ширина"));
                 ui.add(egui::DragValue::new(&mut ed.street.wide).range(2.0..=if ed.street.way_in == WayIn::Over { 8.0 } else { 20.0 }).speed(0.05).max_decimals(1).suffix(" m"));

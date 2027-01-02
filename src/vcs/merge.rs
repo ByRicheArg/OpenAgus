@@ -67,6 +67,13 @@ pub fn merge(repo: &Repo, base: &Files, mine: &Files, theirs: &Files, choice: &B
         tiles.insert(rel.clone(), [read(base, rel)?, read(mine, rel)?, read(theirs, rel)?]);
     }
 
+    // a street each split, a junction each made again: both kept, they would lie one on the other
+    let mut cx = Ctx { choice, parts: Vec::new() };
+    for (rel, v) in tiles.iter_mut() {
+        let k = diff::tile_of_file(&keys, rel).unwrap_or((0, 0));
+        if let [Some(b), Some(m), Some(t)] = v { made_again(&mut cx, rel, k, b, m, t) }
+    }
+
     // both sides took the same new IDCodes (each from the same next one): theirs are numbered on
     let next_of = |f: &Files| -> i64 { f.get("global.cfg").and_then(|h| repo.get(h).ok()).map(|b| omsi_map::GlobalCfg::parse(&omsi_cfg::CfgFile::from_bytes("global.cfg", &b)).next_id_code).unwrap_or(0) };
     let ids_of = |i: usize| -> BTreeMap<i64, Element> { tiles.values().filter_map(|v| v[i].as_ref()).flat_map(diff::elements).map(|((_, id), e)| (id, e)).collect() };
@@ -87,13 +94,14 @@ pub fn merge(repo: &Repo, base: &Files, mine: &Files, theirs: &Files, choice: &B
         }
     }
 
-    let mut cx = Ctx { choice, parts: Vec::new() };
     let mut files = Files::new();
     for rel in &all {
         let (b, m, t) = (base.get(rel), mine.get(rel), theirs.get(rel));
         let global = rel == "global.cfg" && !renumbered.is_empty();
         let out: Option<String> = if (t == b || m == t) && !global && !tiles.get(rel).is_some_and(|v| v[2].is_some() && !renumbered.is_empty()) {
             m.cloned()
+        } else if let Some(x) = spots(rel, repo, [b, m, t])? {
+            Some(x)
         } else if m.is_some() && t.is_some() && tiles.contains_key(rel) {
             let k = diff::tile_of_file(&keys, rel).unwrap_or((0, 0));
             let [tb, tm, tt] = tiles.remove(rel).unwrap_or_default();
@@ -116,6 +124,9 @@ pub fn merge(repo: &Repo, base: &Files, mine: &Files, theirs: &Files, choice: &B
                 for x in [&mut bb, &mut mb, &mut tb] {
                     *x = set_next_id(x, 0);
                 }
+                // (where the map opens is each one's own)
+                let view = camera(&mb);
+                for x in [&mut bb, &mut tb] { *x = set_camera(x, &view) }
             }
             let mut out = merge_text(&mut cx, rel, &bb, &mb, &tb);
             if rel == "global.cfg" {
@@ -142,6 +153,76 @@ pub fn merge(repo: &Repo, base: &Files, mine: &Files, theirs: &Files, choice: &B
         }
     }
     Ok(Merged { files, parts: cx.parts, renumbered })
+}
+
+/// The ground's heights, the water and the painting of a tile put together spot by spot, where
+/// all three versions are of one size: of a spot both changed, mine. None: not such a file, or
+/// another size.
+fn spots(rel: &str, repo: &Repo, [b, m, t]: [Option<&String>; 3]) -> anyhow::Result<Option<String>> {
+    let wide = if rel.ends_with(".terrain") || rel.ends_with(".water") { 4 } else if rel.starts_with("texture/map/") && rel.ends_with(".dds") { 1 } else { return Ok(None) };
+    let (Some(b), Some(m), Some(t)) = (b, m, t) else { return Ok(None) };
+    let (b, m, t) = (repo.get(b)?, repo.get(m)?, repo.get(t)?);
+    // (the picture's heading is its first 128 bytes; a packed one has no spots to speak of)
+    if b.len() != m.len() || b.len() != t.len() || (wide == 1 && (b.len() < 128 || b[..128] != m[..128] || b[..128] != t[..128] || b.len() - 128 != pixels(&b))) { return Ok(None) }
+    let out: Vec<u8> = b.chunks(wide).zip(m.chunks(wide)).zip(t.chunks(wide)).flat_map(|((b, m), t)| if m == b { t } else { m }).copied().collect();
+    Ok(Some(repo.put(&out)?))
+}
+
+/// How many bytes a picture of one byte a pixel has, by its heading.
+fn pixels(b: &[u8]) -> usize {
+    let n = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
+    n(12).saturating_mul(n(16))
+}
+
+/// What both sides put in place of a street or a junction both took away: one side's goes, by one
+/// choice for the tile.
+fn made_again(cx: &mut Ctx, rel: &str, k: TileKey, b: &Tile, m: &mut Tile, t: &mut Tile) {
+    let line = |s: &omsi_map::MapSpline| { let c = omsi_geometry::SplineCurve::from_map(s, DVec2::ZERO); let n = (s.length / 4.0).ceil().max(1.0) as usize; (0..=n).map(|i| c.point_at(s.length * i as f64 / n as f64).truncate()).collect::<Vec<_>>() };
+    let own = |o: &omsi_map::MapObject| crate::editor::is_own_junction(&o.file) || crate::cjunction::is_creator_object(&o.file);
+    let (has_s, has_o) = (|t: &Tile, id: i64| t.splines.iter().any(|s| s.id == id), |t: &Tile, id: i64| t.objects.iter().any(|o| o.id == id));
+    let mut gone: Vec<DVec2> = b.splines.iter().filter(|s| !has_s(m, s.id) && !has_s(t, s.id)).flat_map(&line).collect();
+    gone.extend(b.objects.iter().filter(|o| own(o) && !has_o(m, o.id) && !has_o(t, o.id)).map(|o| DVec2::new(o.pos[0], o.pos[1])));
+    if gone.is_empty() { return }
+    let near = |p: DVec2, far: f64| gone.iter().any(|g| (*g - p).length() < far);
+    // (what a side laid there, and what hangs on it: a junction's lights)
+    let laid = |x: &Tile| -> BTreeSet<i64> {
+        let mut ids: BTreeSet<i64> = x.splines.iter().filter(|s| !has_s(b, s.id) && line(s).iter().any(|p| near(*p, 3.5))).map(|s| s.id).collect();
+        ids.extend(x.objects.iter().filter(|o| !has_o(b, o.id) && own(o) && near(DVec2::new(o.pos[0], o.pos[1]), 14.0)).map(|o| o.id));
+        let hung: Vec<i64> = x.objects.iter().filter(|o| !has_o(b, o.id) && o.parent_id.iter().chain(&o.var_parent).any(|p| ids.contains(p))).map(|o| o.id).collect();
+        ids.extend(hung);
+        ids
+    };
+    let (of_m, of_t) = (laid(m), laid(t));
+    let what = |t: &Tile, ids: &BTreeSet<i64>| (t.splines.iter().filter(|s| ids.contains(&s.id)).map(|s| format!("{:?}{:?}{}", s.pos, s.length, s.file)).collect::<Vec<_>>(), t.objects.iter().filter(|o| ids.contains(&o.id)).map(|o| format!("{:?}{}", o.pos, o.file)).collect::<Vec<_>>());
+    if of_m.is_empty() || of_t.is_empty() || (of_m == of_t && what(m, &of_m) == what(t, &of_t)) { return }
+    let side = cx.pick(format!("again:{rel}"), tr("The same street or junction changed by both", "The same street or junction changed by both").to_string(), Some(diff::world(k, gone[gone.len() / 2])), true);
+    let (x, ids) = if side == Side::Mine { (t, of_t) } else { (m, of_m) };
+    let places: Vec<i64> = x.splines.iter().map(|s| s.id).collect();
+    x.spline_attachments.retain(|a| places.get(a.spline_index.max(0) as usize).is_none_or(|s| !ids.contains(s)));
+    x.splines.retain(|s| !ids.contains(&s.id));
+    for a in x.spline_attachments.iter_mut() {
+        if let Some(n) = places.get(a.spline_index.max(0) as usize).and_then(|id| x.splines.iter().position(|s| s.id == *id)) { a.spline_index = n as i32 }
+    }
+    x.objects.retain(|o| !ids.contains(&o.id));
+}
+
+/// The lines of global.cfg that say where the map opens.
+fn camera(b: &[u8]) -> Vec<Vec<u8>> {
+    let (l, _) = lines(b);
+    camera_at(&l).map(|r| l[r].to_vec()).unwrap_or_default()
+}
+
+fn camera_at(l: &[Vec<u8>]) -> Option<std::ops::Range<usize>> {
+    let text = |x: &Vec<u8>| String::from_utf8_lossy(x).trim().to_lowercase();
+    let i = l.iter().position(|x| text(x) == "[mapcam]")?;
+    let n = l[i + 1..].iter().take_while(|x| text(x).parse::<f64>().is_ok()).count();
+    Some(i..i + 1 + n)
+}
+
+fn set_camera(b: &[u8], view: &[Vec<u8>]) -> Vec<u8> {
+    let (mut l, wide) = lines(b);
+    if let (Some(r), false) = (camera_at(&l), view.is_empty()) { l.splice(r, view.iter().cloned()); }
+    unlines(&l, wide)
 }
 
 /// A file merged line by line: not a tile's terrain, painting or water, nor one with zero bytes in

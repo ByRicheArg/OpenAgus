@@ -147,6 +147,8 @@ pub enum Action {
     /// The window of the buildings that fill whole blocks, picked on the map.
     ZoneBlocks,
     ZoneStreets,
+    /// A street of earth to draw with.
+    EarthStreet,
     /// The window that deletes buildings, streets, trees... by kind.
     EraseKinds,
     /// The window that looks the junctions over; the one with the ways to lay two close

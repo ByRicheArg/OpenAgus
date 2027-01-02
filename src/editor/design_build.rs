@@ -174,6 +174,11 @@ fn paving_only(src: &std::path::Path, dir: &std::path::Path, name: &str) -> Opti
     Some(out)
 }
 
+/// The installation's own picture of earth.
+pub(crate) fn installed_earth(omsi: &std::path::Path) -> Option<std::path::PathBuf> {
+    installed(omsi, &["erde1.bmp", "dreck.bmp", "Tel_Sandweg.bmp"])
+}
+
 impl Looks {
     pub fn new(base: &DesignLooks, omsi: &std::path::Path, content: &std::path::Path) -> Looks {
         let tex_dir = content.join("Splines").join("openMapper").join("texture");

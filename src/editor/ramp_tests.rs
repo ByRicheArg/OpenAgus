@@ -112,14 +112,14 @@ fn entrances_cut_into_a_street() {
     look(&mut ed, &mut a, &d, "entrada_plana3", (100., 104.), 12., 20., 28.);
     look(&mut ed, &mut a, &d, "entrada_plana2", (200., 94.), 14., 35., 25.);
     // changed in its properties, and taken out
-    let (k, id) = *pieces.iter().find(|p| ed.junction_options_of(p.0, p.1).entry.is_some_and(|e| e.asphalt)).unwrap();
+    let (k, id) = *pieces.iter().find(|p| ed.junction_options_of(p.0, p.1).entry.is_some_and(|e| e.kind == crate::junction::kerbs::Kind::Road)).unwrap();
     let mut o = ed.junction_options_of(k, id);
     let e = o.entry.unwrap();
     o.entry = Some(crate::junction::kerbs::Entry { right: !e.right, ..e });
     ed.set_junction_options(id, o);
     settle(&mut ed, &mut a);
     assert!(wearing(&ed, &d, "om_entrance_kerb").iter().any(|p| (p.x - 150.).abs() < 8. && p.y > 103.));
-    let (_, id) = ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file)).map(|o| (*k, o.id))).collect::<Vec<_>>().into_iter().find(|p| ed.junction_options_of(p.0, p.1).entry.is_some_and(|e| e.asphalt)).unwrap();
+    let (_, id) = ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file)).map(|o| (*k, o.id))).collect::<Vec<_>>().into_iter().find(|p| ed.junction_options_of(p.0, p.1).entry.is_some_and(|e| e.kind == crate::junction::kerbs::Kind::Road)).unwrap();
     ed.set_junction_options(id, Default::default());
     settle(&mut ed, &mut a);
     assert_eq!(ed.own_plates().len(), 2);
@@ -159,6 +159,37 @@ fn a_street_keeps_its_kerb_alone() {
         for _ in 0..3 { settle(&mut ed, &mut a) }
     }
     assert_eq!(walks(&ed), was, "{:?}", ed.toasts.iter().map(|t| &t.text).collect::<Vec<_>>());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// An earth street, its junction with another, and entrances of earth on it and on a paved one.
+#[test]
+fn earth_streets_have_earth_entrances() {
+    let (mut ed, mut a, d) = super::line236_tests::begin("earth");
+    let roots = crate::install::Roots { omsi: d.join("omsi"), content: d.join("content") };
+    let paved = ed.road_type.clone().unwrap();
+    let rels = crate::earth_street::make(&roots).unwrap();
+    assert!(a.spline_wait(&rels[0], 8000).is_some_and(|m| m.joinable()));
+    super::line236_tests::draw(&mut ed, &mut a, &[DVec2::new(60., 150.), DVec2::new(240., 150.)]);
+    ed.road_type = Some(rels[0].clone());
+    super::line236_tests::draw(&mut ed, &mut a, &[DVec2::new(150., 60.), DVec2::new(150., 240.)]);
+    for _ in 0..3 { settle(&mut ed, &mut a) }
+    assert!(!ed.own_plates().is_empty());
+    assert!(!super::zebra_tool::paved(&mut a, &rels[0]) && super::zebra_tool::paved(&mut a, &paved));
+    ed.road_tools_off();
+    (ed.street.on, ed.street.does, ed.street.way_in, ed.street.wide, ed.street.into) = (true, Does::Garage, WayIn::Earth, 3.5, 5.0);
+    for (x, y) in [(156., 200.), (144., 90.), (200., 156.)] {
+        ed.cursor = Some(DVec3::new(x, y, 0.));
+        ed.street_click(&mut a);
+        for _ in 0..3 { settle(&mut ed, &mut a) }
+    }
+    let pieces = ed.doc.as_ref().unwrap().tiles.iter().flat_map(|(k, t)| t.tile.objects.iter().filter(|o| is_own_junction(&o.file)).map(|o| (*k, o.id))).collect::<Vec<_>>().into_iter().filter(|p| ed.junction_options_of(p.0, p.1).entry.is_some()).count();
+    assert_eq!(pieces, 3, "{:?}", ed.toasts.iter().map(|t| &t.text).collect::<Vec<_>>());
+    let (far, bad) = super::tour_tests::drive(&ed, &mut a, &d.join("content"));
+    assert!(far > 0. && !bad.iter().any(|b| b.fall || b.middle), "{bad:?}");
+    look(&mut ed, &mut a, &d, "tierra_cruce", (150., 156.), 34., 20., 32.);
+    look(&mut ed, &mut a, &d, "tierra_entrada", (154., 200.), 15., 120., 27.);
+    look(&mut ed, &mut a, &d, "tierra_en_asfalto", (200., 155.), 15., 200., 27.);
     let _ = std::fs::remove_dir_all(d);
 }
 

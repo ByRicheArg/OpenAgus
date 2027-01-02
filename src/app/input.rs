@@ -150,7 +150,16 @@ impl App {
                 self.ed.raise_selection(if k == KeyCode::PageUp { step } else { -step });
             }
             // Page Up / Down while roads are drawn: the road's end higher or lower
-            Some(k @ (KeyCode::PageUp | KeyCode::PageDown)) if !ctrl && self.ed.tool == crate::editor::Tool::Roads => self.ed.raise_road(if k == KeyCode::PageUp { 1.0 } else { -1.0 }),
+            Some(k @ (KeyCode::PageUp | KeyCode::PageDown)) if !ctrl && self.ed.tool == crate::editor::Tool::Roads => {
+                // (Shift: a little at a time, for a street on the ground)
+                let n = if shift { 0.1 } else { 1.0 };
+                self.ed.raise_road(if k == KeyCode::PageUp { n } else { -n });
+            }
+            // and on the selected street: all of it from junction to junction, 25 cm (Shift: 5 cm)
+            Some(k @ (KeyCode::PageUp | KeyCode::PageDown)) if !ctrl && !self.keys.alt && self.ed.tool == crate::editor::Tool::Select && self.assets.as_mut().is_some_and(|a| self.ed.street_selected(a)) => {
+                let step = if shift { 0.05 } else { 0.25 };
+                if let Some(a) = self.assets.as_mut() { self.ed.step_streets(a, if k == KeyCode::PageUp { step } else { -step }); }
+            }
             Some(KeyCode::Backspace) | Some(KeyCode::Delete) => self.ed.delete_selected(),
             _ => {
                 if let Some(c) = cmd {

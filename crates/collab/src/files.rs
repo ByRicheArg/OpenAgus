@@ -29,6 +29,57 @@ pub trait FileStore: Send + Sync {
     }
 }
 
+/// The versions of the map a host has, packed for those who have a copy of it. Called from a
+/// thread of their own: an answer may take as long as it needs.
+pub trait VersionStore: Send + Sync {
+    /// The last version, with those before it that are not among `have`.
+    fn give(&self, have: Vec<String>) -> Result<Vec<u8>, String>;
+    /// Somebody's put into the map.
+    fn take(&self, packed: Vec<u8>, from: &str) -> Result<(), String>;
+}
+
+/// How much of packed versions goes in one message, and the most of them in all.
+pub const PIECE: usize = 4 << 20;
+pub const PIECES: u32 = 200;
+
+/// Packed versions as messages.
+pub fn in_pieces(packed: &[u8]) -> Vec<crate::Msg> {
+    let of = packed.len().div_ceil(PIECE).max(1) as u32;
+    (0..of).map(|n| crate::Msg::Versions { n, of, data: Some(packed[(n as usize * PIECE).min(packed.len())..((n as usize + 1) * PIECE).min(packed.len())].to_vec()) }).collect()
+}
+
+/// Pieces put together again as they come, in order.
+#[derive(Default)]
+pub struct Pieces {
+    got: Vec<u8>,
+    next: u32,
+    of: u32,
+}
+
+/// A piece that was not the one due.
+#[derive(Debug, PartialEq)]
+pub struct Broken;
+
+impl Pieces {
+    /// One more: all of it once the last is there.
+    pub fn add(&mut self, n: u32, of: u32, data: Vec<u8>) -> Result<Option<Vec<u8>>, Broken> {
+        if n == 0 {
+            *self = Pieces { of, ..Default::default() };
+        }
+        if n != self.next || of != self.of || of == 0 || of > PIECES || data.len() > PIECE {
+            *self = Pieces::default();
+            return Err(Broken);
+        }
+        self.got.extend_from_slice(&data);
+        self.next += 1;
+        Ok((self.next == of).then(|| std::mem::take(self).got))
+    }
+
+    pub fn so_far(&self) -> (u32, u32) {
+        (self.next, self.of)
+    }
+}
+
 /// FNV-1a of a file's bytes, its length mixed in.
 pub fn hash(b: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ b.len() as u64;

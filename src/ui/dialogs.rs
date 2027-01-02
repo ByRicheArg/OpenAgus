@@ -146,6 +146,7 @@ pub(super) fn controls(ctx: &egui::Context, st: &mut UiState, prefs: &Prefs, act
             (tr("Arrow keys", "Стрелки"), tr("move over the map (Shift: faster)", "двигаться по карте (Shift: быстрее)")),
             ("Ctrl+1…9", tr("go to a saved view (Shift: keep the view there)", "к сохранённому виду (Shift: запомнить вид туда)")),
             (tr("Alt + arrows", "Alt + стрелки"), tr("move the selection a grid step (Shift: 10 cm)", "сдвинуть выделение на шаг сетки (Shift: 10 см)")),
+            (tr("Page Up / Down, a street selected", "Page Up / Down, a street selected"), tr("the street up / down 25 cm between its junctions (Shift: 5 cm), the ground with it", "the street up / down 25 cm between its junctions (Shift: 5 cm), the ground with it")),
             (tr("Alt + Page Up / Down", "Alt + Page Up / Down"), tr("selection up / down 10 cm (Shift: 1 m)", "выделение выше / ниже на 10 см (Shift: 1 м)")),
             ("Shift+click", tr("add to / take from the selection", "добавить к выделению / убрать из него")),
             (tr("Shift / Ctrl + drag on empty ground", "Shift / Ctrl + тянуть по пустой земле"), tr("select with a box (Shift adds)", "выделить рамкой (Shift: добавить)")),
